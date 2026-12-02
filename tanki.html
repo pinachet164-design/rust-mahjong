@@ -386,7 +386,7 @@ addEventListener('storage',e=>{if(e.key=='tk'&&(!started||over)&&storedRev()>myR
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!started||over)&&storedRev()>myRev)staleTab()});
 
 /* ===== вход через Steam (общий с меню и маджонгом) и рейтинг волн ===== */
-const API='https://rust-mahjong-api.rust-pve.workers.dev';
+const API='https://rust-mahjong-api.pinachet164.workers.dev';
 let tok=null,me=null,runTok=null,bosses=0;
 function b64d(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new TextDecoder().decode(u)}
 try{const t=localStorage.getItem('rm-token');if(t){const q=JSON.parse(b64d(t.split('.')[0]));if(q.k==='s'&&q.exp>Date.now()){tok=t;me=q}else localStorage.removeItem('rm-token')}}catch(e){}
