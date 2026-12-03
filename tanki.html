@@ -386,7 +386,7 @@ addEventListener('storage',e=>{if(e.key=='tk'&&(!started||over)&&storedRev()>myR
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!started||over)&&storedRev()>myRev)staleTab()});
 
 /* ===== вход через Steam (общий с меню и маджонгом) и рейтинг волн ===== */
-const API='https://rust-mahjong-api.pinachet164.workers.dev';
+const API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
 let tok=null,me=null,runTok=null,bosses=0;
 function b64d(s){s=s.replace(/-/g,'+').replace(/_/g,'/');const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return new TextDecoder().decode(u)}
 try{const t=localStorage.getItem('rm-token');if(t){const q=JSON.parse(b64d(t.split('.')[0]));if(q.k==='s'&&q.exp>Date.now()){tok=t;me=q}else localStorage.removeItem('rm-token')}}catch(e){}
@@ -1384,7 +1384,7 @@ function adTypes(host){
 const INP='padding:7px;border-radius:8px;border:1px solid #3a4a6a;background:#0e1a33;color:inherit;width:100%;box-sizing:border-box';
 
 /* --- Украшения: создание рамок, украшений и подложек прямо в игре --- */
-const REPO='pinachet164-design/rust-mahjong',COS_DIR='img/cos',cosDir=k=>k=='av'?'img/avatar':COS_DIR;
+const REPO=location.hostname.indexOf('pinachet164')>=0?'pinachet164-design/rust-mahjong':'kut86/rust-mahjong',COS_DIR='img/cos',cosDir=k=>k=='av'?'img/avatar':COS_DIR;
 const COSF={ // поля: [ключ, подпись, тип n|b|i, значение по умолчанию, подсказка]
  fr:[['ring','Бегущая обводка, px (0 — нет)','n',3],['bolts','Молнии наружу, шт (0 — нет)','n',8],['len','Длина молний (0–1)','n',.3],['width','Толщина линий','n',2.4],['img','Картинка','i',''],['imgScale','Размер картинки (×аватар)','n',1.35],['spin','Вращение картинки, с за оборот (0 — нет)','n',0],['pulse','Пульсация картинки','b',0]],
  dc:[['arcs','Молнии дугами по кругу, шт','n',4],['bolts','Молнии наружу, шт','n',0],['sparks','Искры, шт','n',8],['len','Длина молний (0–1)','n',.4],['width','Толщина линий','n',2],['img','Картинка (крылья, нимб…)','i',''],['imgScale','Размер картинки (×аватар)','n',1.7],['spin','Вращение картинки, с за оборот (0 — нет)','n',0],['pulse','Пульсация картинки','b',0]],
