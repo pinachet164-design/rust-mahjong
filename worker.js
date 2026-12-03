@@ -1375,7 +1375,7 @@ function cosClean(kind, d) { // оставляем только известны
   return out;
 }
 // Аватары: адрес картинки на сайте, заглушка для тех, у кого нет своего аватара
-const siteBase = (env) => String(env.SITE_URL || 'https://kut86.github.io/rust-mahjong/').replace(/\/?$/, '/');
+const siteBase = (env) => String(env.SITE_URL || 'https://pinachet164-design.github.io/rust-mahjong/').replace(/\/?$/, '/');
 function avUrl(env, defs, id) { const x = defs[id]; return x && x.d && x.d.img && id.startsWith('av:') ? siteBase(env) + x.d.img : ''; }
 // бесплатные аватары; первым идёт заглушка: отмеченная «по умолчанию», иначе с кодом default, иначе первый по алфавиту
 function avFree(defs) { const w = (k) => (defs[k].d.def ? 0 : k === 'av:default' ? 1 : 2); return Object.keys(defs).filter((k) => k.startsWith('av:') && defs[k].d && defs[k].d.free && defs[k].d.img).sort((a, b) => w(a) - w(b) || (a < b ? -1 : 1)); }
