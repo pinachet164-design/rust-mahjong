@@ -113,6 +113,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
   <button id="lbclose">Закрыть</button>
 </div></div>
 
+<script src="frames.js"></script>
 <script>
 // ====== НАСТРОЙКИ ======
 // Адрес вашего сервера (Cloudflare Worker), см. README.md
@@ -517,6 +518,7 @@ function loadPromos(){
   api('/api/promos').then(function(j){for(var n=1;n<=LEVELS.length;n++)if(hasReward(n)&&j.promos[n])setCard(n,j.promos[n],j.exp&&j.exp[n])}).catch(function(){});
 }
 loadSession();renderAuth();loadPromos();
+if(window.UPD)UPD.init(); // сервис-воркер: офлайн-режим и автодоставка правок (кнопка обновления есть только в танках и на главной)
 probeImages(build);
 </script>
 </body>
