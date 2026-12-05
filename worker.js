@@ -2084,8 +2084,22 @@ async function payLogWrite(env, rec) { // журнал не должен лом�
 // плюс тот же op 'ym:<номер операции>' в tk_inv_log — повторная запись с существующим ключом невозможна.
 // Если начисление оборвалось и строка осталась в 'crediting', через 2 минуты её можно повторить: кристаллы
 // второй раз не придут, invAdd вернёт 'duplicate' (ключ тот же).
+async function payQueueFind(env, op) { // платёж, который не дошёл до базы, лежит только в KV-очереди 'ympend'
+  try { return ((await env.RATING.get('ympend', 'json')) || []).find((x) => x && String(x.op) === op) || null; } catch (e) { return null; }
+}
+async function payQueueSeed(env, x) { // завести строку журнала из очереди, чтобы начислить её той же кнопкой и тем же защищённым путём
+  const op = String((x && x.op) || '').slice(0, 80), sid = String((x && x.sid) || ''), gems = Math.floor(Number(x && x.gems) || 0);
+  if (!op || !sid || gems < 1) return null;
+  await payTables(env);
+  await env.DB.prepare("INSERT OR IGNORE INTO pay_log (op, sid, label, amount, gems, st, t, fwd, sign_ok, note) VALUES (?1, ?2, '', NULL, ?3, 'pending_db_down', ?4, '', 1, 'queue')").bind(op, sid, gems, Number(x.t) || Date.now()).run();
+  return await env.DB.prepare('SELECT * FROM pay_log WHERE op = ?1').bind(op).first();
+}
 async function payRetry(env, adm, op) {
-  const r = await env.DB.prepare('SELECT * FROM pay_log WHERE op = ?1').bind(op).first();
+  let r = await env.DB.prepare('SELECT * FROM pay_log WHERE op = ?1').bind(op).first();
+  if (!r) { // платёж ещё в очереди: строку журнала делаем из неё, дальше всё как обычно
+    const q = await payQueueFind(env, op);
+    if (q) r = await payQueueSeed(env, q);
+  }
   if (!r) return { e: 'no_pay', code: 404 };
   if (r.st === 'bad_sign') return { e: 'bad_sign', code: 400 };
   if (!r.sid) return { e: 'no_player', code: 400 };
@@ -2114,10 +2128,23 @@ async function apiAdminPay(req, env, json) {
   await payTables(env);
   const b = a.body || {};
   if (b.list) {
-    const list = (await env.DB.prepare('SELECT op, sid, label, amount, gems, st, t, fwd, sign_ok, note, adm, ct FROM pay_log ORDER BY t DESC LIMIT 100').all()).results || [];
+    let list = (await env.DB.prepare('SELECT op, sid, label, amount, gems, st, t, fwd, sign_ok, note, adm, ct FROM pay_log ORDER BY t DESC LIMIT 100').all()).results || [];
     let last = null, pend = 0;
     try { last = await env.RATING.get('ymlast', 'json'); } catch (e) { /* пусто */ }
-    try { pend = ((await env.RATING.get('ympend', 'json')) || []).length; } catch (e) { /* пусто */ }
+    try { // платежи, не дошедшие до базы, лежат только в KV: показываем их в списке, чтобы их можно было начислить
+      const q = ((await env.RATING.get('ympend', 'json')) || []).filter((x) => x && x.op);
+      if (q.length) {
+        const known = new Set(), ops = q.map((x) => String(x.op));
+        for (let i = 0; i < ops.length; i += 90) { // в D1 ограничено число привязанных параметров, поэтому пачками
+          const part = ops.slice(i, i + 90);
+          const have = (await env.DB.prepare('SELECT op FROM pay_log WHERE op IN (' + part.map((_, j) => '?' + (j + 1)).join(',') + ')').bind(...part).all()).results || [];
+          for (const h of have) known.add(h.op);
+        }
+        const queued = q.filter((x) => !known.has(String(x.op))).map((x) => ({ op: String(x.op), sid: x.sid || '', label: '', amount: null, gems: Math.floor(Number(x.gems) || 0), st: 'queued', t: Number(x.t) || 0, fwd: '', sign_ok: 1, note: 'queue', adm: '', ct: null }));
+        list = list.concat(queued).sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
+        pend = queued.length; // счётчик = ровно те платежи из очереди, что видны в списке
+      }
+    } catch (e) { /* очередь недоступна — показываем только журнал */ }
     return json({ ok: true, list, last, pend, rate: gemRate(env), on: !!env.YM_SECRET, wallet: env.YM_WALLET || '410018619534692', fwd: !!env.YM_FORWARD_URL });
   }
   if (b.retry) {
