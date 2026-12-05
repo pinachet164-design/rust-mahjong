@@ -2404,7 +2404,12 @@ async function apiAdminCfgLoad(req, env, json) {
     diff[p] = d;
   }
   const hash = await restoreHash(f);
-  if (b.dry) return json({ ok: true, dry: true, hash, parts: diff, v: b.file.v || 0 });
+  if (b.dry) { // разделы cos и ach заменяются целиком: показываем, что именно пропадёт из рабочей копии
+    const lost = {};
+    if (f.cos) lost.cos = Object.keys(cur.cos).filter((k) => f.cos[k] === undefined).map((k) => ({ id: k, n: cur.cos[k].n || '' }));
+    if (f.ach) { const fa = Object.fromEntries(f.ach.map((x) => [x.id, x])); lost.ach = Object.keys(cur.ach).filter((k) => fa[k] === undefined).map((k) => ({ id: k, n: cur.ach[k].t || '' })); }
+    return json({ ok: true, dry: true, hash, parts: diff, lost, v: b.file.v || 0 });
+  }
   if (String(b.expect || '') !== hash) return json({ error: 'changed', hash }, 409);
 
   const now = Date.now();
