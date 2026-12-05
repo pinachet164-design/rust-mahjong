@@ -1533,7 +1533,7 @@ function adPay(host){
  load();
 }
 function adBackup(host){
- host.innerHTML='<p>Скачать копию базы одним файлом JSON: рейтинги, профили игроков и их украшения, инвентарь, монеты сезона и журнал платежей. Настройки и служебные таблицы в файл не попадают. Дамп только читается: в базе ничего не меняется.</p><div class="dt" style="text-align:left"><div class="oa"><button id="bk-g">⬇ Скачать бэкап</button></div><small id="bk-m" style="display:block;opacity:.7;margin-top:6px">Таблицы: рейтинги, профили, украшения, инвентарь, монеты сезона, журнал платежей.</small></div>';
+ host.innerHTML='<p>Скачать копию базы одним файлом JSON: рейтинги, профили игроков и их украшения, инвентарь, монеты сезона и журнал платежей. Настройки и служебные таблицы в файл не попадают. Дамп только читается: в базе ничего не меняется.</p><div class="dt" style="text-align:left"><div class="oa"><button id="bk-g">⬇ Скачать бэкап</button></div><small id="bk-m" style="display:block;opacity:.7;margin-top:6px">Таблицы: рейтинги, профили, украшения, инвентарь, монеты сезона, журнал платежей.</small></div><div class="dt" style="text-align:left"><div class="dh"><div><b>Восстановление из файла</b></div></div><p style="margin:6px 0">Выберите скачанный JSON. «Проверить файл» ничего не пишет: панель покажет по каждой таблице, сколько строк добавится, заменится и уже совпадает. «Записать в базу» примет только тот же файл — сверка по отпечатку.</p><input id="bk-f" type="file" accept=".json,application/json" style="'+INP+'"><div class="oa" style="margin-top:8px"><button id="bk-c">📂 Проверить файл</button><button id="bk-r" disabled>⤵ Записать в базу</button></div><small id="bk-rm"></small><small style="display:block;opacity:.6;margin-top:6px">За раз — до 500 строк и 1 МБ (лимиты D1). Целый большой дамп восстанавливается через wrangler — README, раздел 5.2.</small></div>';
  const E2=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),m=$('#bk-m'),b=$('#bk-g');
  b.onclick=()=>{if(b.disabled)return;b.disabled=true;m.textContent='Собираю дамп…';
   api('/api/admin/dump',{dump:1}).then(j=>{b.disabled=false;if(!j||j.error)throw j;
@@ -1544,6 +1544,29 @@ function adBackup(host){
    const cut=Array.isArray(j.cut)?j.cut:[];
    m.innerHTML='✅ Файл готов. Таблиц: '+ks.length+', строк: '+rows+(empty.length?' · нет в базе: '+E2(empty.join(', ')):'')+(cut.length?' · <b style="color:#ffb36b">обрезано по '+E2(j.limit)+' строк: '+E2(cut.join(', '))+'</b>':'');
   }).catch(e=>{b.disabled=false;m.textContent='Не удалось: '+E2((e&&e.error)||'нет связи')})};
+  const f=$('#bk-f'),c=$('#bk-c'),w=$('#bk-r'),rm=$('#bk-rm');
+  let BK=null,BKH='';
+  const rerr=e=>({no_file:'Сначала выберите файл бэкапа.',bad_dump:'Это не файл бэкапа: в нём нет поля tables.',bad_table:'В файле есть чужая таблица: '+((e&&e.table)||'?'),too_big:'Слишком много за раз: строк '+((e&&e.rows)||'?')+', а можно до '+((e&&e.limit)||500)+' (файл до '+Math.round(((e&&e.bytes)||1000000)/1000)+' КБ).',expect_required:'Сначала нажмите «Проверить файл».',stale_dump:'Файл не тот, что проверяли: выберите его заново и проверьте ещё раз.',no_table:'В базе нет нужных таблиц: откройте сайт и вкладку «Платежи» один раз.',no_key:'У таблицы нет первичного ключа — импортом она не восстанавливается.',bad_columns:'В файле другие поля, чем в базе (другая версия игры) — строки не записаны.',unauthorized:'Сессия истекла: обновите страницу и войдите снова.',forbidden:'Нужны права администратора.'}[e&&e.error]||(e&&e.error)||'нет связи');
+  const rep=j=>{
+   let h=(j.dry?'Проверка (в базу ничего не записано)':'Записано')+' · строк '+j.rows+' · добавить '+j.add+' · заменить '+j.replace+' · уже совпадает '+j.same;
+   if(j.bad)h+=' · <b style="color:#ff8b8b">не пойдёт '+j.bad+'</b>';
+   if(j.wrote!=null)h+=' · записано строк '+j.wrote;
+   h+='<div style="margin-top:6px">'+Object.keys(j.tables||{}).map(function(k){
+    const r=j.tables[k];let x='<div style="padding:2px 0">'+E2(k)+' · в файле '+r.rows;
+    if(r.error)x+=' · <b style="color:#ff8b8b">'+E2(rerr(r))+'</b>';
+    else{x+=' · +'+r.add+' ↻'+r.replace+' ='+r.same;if(r.bad)x+=' ✖'+r.bad;if(r.dup)x+=' · повторов '+r.dup}
+    return x+'</div>'}).join('')+'</div>';
+   if((j.cut||[]).length)h+='<div style="color:#ffb36b;margin-top:4px">⚠ В файле обрезаны таблицы: '+E2(j.cut.join(', '))+' — вернётся только часть их строк.</div>';
+   h+='<div style="margin-top:4px;opacity:.6">отпечаток файла '+E2(j.hash)+'</div>';
+   rm.innerHTML=h};
+  f.onchange=()=>{BK=null;BKH='';w.disabled=true;rm.textContent=''};
+  const pick=()=>new Promise((ok,no)=>{const g=f.files&&f.files[0];if(!g){no({error:'no_file'});return}if(g.size>1200000){no({error:'too_big',rows:'?',limit:500,bytes:1000000});return}g.text().then(t=>{try{BK=JSON.parse(t);ok()}catch(e){no({error:'bad_dump'})}},()=>no({error:'bad_dump'}))});
+  c.onclick=()=>{if(c.disabled)return;c.disabled=w.disabled=true;BKH='';rm.textContent='Читаю файл и сверяю с базой…';
+   pick().then(()=>api('/api/admin/restore',{dump:BK,dry:1})).then(j=>{c.disabled=false;BKH=j.hash;w.disabled=false;rep(j)}).catch(e=>{c.disabled=false;w.disabled=true;rm.textContent='Не проверено: '+E2(rerr(e))})};
+  w.onclick=()=>{if(w.disabled||!BK||!BKH)return;
+   if(!confirm('Записать строки из файла в базу? Строки с теми же ключами будут заменены, остальные данные не тронутся.'))return;
+   c.disabled=w.disabled=true;rm.textContent='Записываю…';
+   api('/api/admin/restore',{dump:BK,expect:BKH}).then(j=>{c.disabled=false;BKH='';rep(j)}).catch(e=>{c.disabled=false;w.disabled=false;rm.textContent='Не записано: '+E2(rerr(e))})};
 }
 function adGive(host){
  host.innerHTML='<p>Выдача и изъятие всего: украшения, роли, кристаллы, ключи, сундуки, расходники. Игрок — ник, имя в рейтинге или номер аккаунта. Каждое действие записывается в журнал.</p><div class="dt" style="text-align:left"><input id="gv-w" placeholder="Ник или номер аккаунта" style="'+INP+'"><select id="gv-k" style="'+INP+';margin-top:6px"><option value="inv">Предмет</option><option value="cos">Украшение или роль</option></select><select id="gv-i" style="'+INP+';margin-top:6px"></select><input id="gv-n" type="number" value="1" min="1" style="'+INP+';margin-top:6px"><div class="oa" style="margin-top:8px"><button id="gv-g">🎁 Выдать</button><button id="gv-t">Забрать</button></div><small id="gv-m"></small></div><div class="dt" style="text-align:left"><div class="dh"><div><b>Журнал</b></div></div><div id="gv-l" style="font-size:12px;opacity:.9"></div></div>';
