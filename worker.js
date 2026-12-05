@@ -3012,9 +3012,13 @@ async function cmdGive(env, p) {
   const T = { gem: '💎', key: '🔑', chest: '📦', shield: '🛡', salvo: '💥', dbl: '⚡', aim: '🎯', repair: '🔧' };
   return { content: '✅ Готово. Теперь у игрока: ' + Object.entries(r.items).map(([k, v]) => T[k] + ' ' + v).join(' · ') };
 }
+// Права на сервере Discord (ADMINISTRATOR 8, MANAGE_GUILD 32) считаются админскими только при DISCORD_TRUST_SERVER_ADMINS=1:
+// иначе /выдать и /боссадмин доступны ровно тем, кто перечислен в BOSS_ADMIN_IDS, и «Управление сервером» не даёт кристаллов.
+const dcTrustAdmins = (env) => /^(1|true|on|yes)$/i.test(String(env.DISCORD_TRUST_SERVER_ADMINS || '').trim());
 function dcIsAdmin(p, env) {
   const uid = (p.member && p.member.user && p.member.user.id) || (p.user && p.user.id) || '';
-  if (uid && String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).includes(uid)) return true;
+  if (uid && String(env.BOSS_ADMIN_IDS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(uid)) return true;
+  if (!dcTrustAdmins(env)) return false; // по умолчанию — только список админов
   try { const pm = BigInt((p.member && p.member.permissions) || '0'); return (pm & 8n) !== 0n || (pm & 32n) !== 0n; } catch (e) { return false; }
 }
 async function cmdBossAdmin(env, p) {
