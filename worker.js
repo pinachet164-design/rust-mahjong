@@ -3319,6 +3319,12 @@ async function apiAdminSup(req, env, json) {
   if (b.unban) {
     const p = await who(b.unban);
     if (p.error) return json({ error: p.error }, 404);
+    const bn = await env.DB.prepare('SELECT adm FROM sup_ban WHERE acc = ?1').bind(p.sid).first();
+    // Свой бан снять можно; чужой — только если ты выше автора: бан админа своего уровня и главного снимает главный админ
+    if (bn && bn.adm && bn.adm !== adm) {
+      const dn = await adminTargetDeny(env, bn.adm, a.lvl, { admin: 'unban_peer', owner: 'unban_owner' });
+      if (dn) return json({ error: dn }, 400);
+    }
     await env.DB.prepare('DELETE FROM sup_ban WHERE acc = ?1').bind(p.sid).run();
     banC = null;
     await admLog(env, adm, p.sid, 'unban', '', 0, '');
