@@ -2271,6 +2271,8 @@ async function apiAdminRestore(req, env, json) {
     ok: true, dry: !!b.dry, hash, rows: total, add, replace, same, bad, tables: report,
     t: typeof b.dump.t === 'string' ? b.dump.t.slice(0, 40) : null,
     cut: (Array.isArray(b.dump.cut) ? b.dump.cut : []).filter((x) => DUMP_TABLES.includes(x)),
+    // отпечаток всего файла считает браузер: возвращаем его же, чтобы в отчёте была одна метка на весь импорт
+    file: typeof b.file === 'string' ? b.file.slice(0, 40) : null,
   };
   if (b.dry) return json(out);
   if (!b.expect) return json({ ...out, ok: false, error: 'expect_required' }, 400);
