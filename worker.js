@@ -3431,6 +3431,9 @@ async function apiAdminSup(req, env, json) {
   if (b.restore) { // вернуть данные из копии
     const r = await env.DB.prepare('SELECT * FROM sup_bak WHERE id = ?1').bind(Number(b.restore) || 0).first();
     if (!r) return json({ error: 'no_backup' }, 404);
+    const tl = await adminLevel(env, r.acc); // откат меняет те же данные, что и сброс, поэтому уровни те же
+    if (tl >= 2) return json({ error: 'back_owner' }, 400); // копию главного админа не возвращает никто, в том числе он сам
+    if (tl >= a.lvl) return json({ error: 'back_admin' }, 400); // админ не возвращает копию админа своего уровня и выше
     let d = {};
     try { d = JSON.parse(r.data); } catch (e) { return json({ error: 'bad_backup' }, 500); }
     await tkTables(env);
