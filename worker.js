@@ -1317,10 +1317,11 @@ const COS_KIND = {
   av: { free: 'b', def: 'b' }, // аватар: только картинка из img/avatar/; free — доступен всем; def — заглушка по умолчанию (одна), её видят те, кто ничего не выбрал
 };
 let cosdReady = false, cosdCache = null, cosdAt = 0;
+const cosTable = (env) => env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_cosdef (id TEXT PRIMARY KEY, name TEXT, data TEXT, t INTEGER)').run();
 async function cosWork(env) { // рабочая копия описаний украшений (D1): для админки и выгрузки в config.json
   const m = {};
   try {
-    if (!cosdReady) { await env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_cosdef (id TEXT PRIMARY KEY, name TEXT, data TEXT, t INTEGER)').run(); cosdReady = true; }
+    if (!cosdReady) { await cosTable(env); cosdReady = true; }
     for (const r of (await env.DB.prepare('SELECT id, name, data FROM tk_cosdef').all()).results || []) { try { m[r.id] = { n: r.name, d: JSON.parse(r.data) }; } catch (e) { /* битая запись */ } }
   } catch (e) { /* таблицы нет */ }
   return m;
@@ -2156,8 +2157,9 @@ async function apiAdminPay(req, env, json) {
 }
 
 // ===== Бэкап базы: основные таблицы одним файлом JSON =====
-// Список фиксированный: только пользовательские данные, без настроек и служебных таблиц.
-const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'pay_log'];
+// Список фиксированный: пользовательские данные и созданные в админке украшения, роли и погоны (tk_cosdef),
+// без настроек, ТТХ и служебных таблиц.
+const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'pay_log', 'tk_cosdef'];
 // Строк на таблицу: дамп собирается в памяти изолята, поэтому большая таблица читается не целиком.
 // Берём на одну строку больше лимита, чтобы честно сказать в файле, что данные обрезаны.
 const DUMP_ROWS = 20000;
@@ -2217,6 +2219,8 @@ async function apiAdminRestore(req, env, json) {
     total += list.length;
   }
   if (total > RESTORE_ROWS) return json({ error: 'too_big', rows: total, limit: RESTORE_ROWS, bytes: RESTORE_BYTES }, 413);
+  // определения украшений и погонов: на новой базе таблицы ещё нет — создаём, иначе строки некуда возвращать
+  if (tabs.tk_cosdef) { try { await cosTable(env); } catch (e) { /* отчёт по таблице скажет no_table */ } }
 
   const hash = await restoreHash(tabs);
   const report = {}, plan = [];
@@ -2287,6 +2291,7 @@ async function apiAdminRestore(req, env, json) {
       wrote += stmts.length;
     }
   }
+  if (plan.some((p) => p.t === 'tk_cosdef')) { cosdCache = null; pubCache = null; } // админка и страницы сразу видят вернувшиеся украшения
   return json({ ...out, dry: false, wrote });
 }
 
