@@ -3406,7 +3406,11 @@ export default {
     const url = new URL(req.url);
     // Адрес сайта запоминаем до подмешивания настроек: содержимое config.json не должно менять проверку источника запроса
     const gameOrigin = String(env.GAME_ORIGIN || '').replace(/\/+$/, '');
-    if (env.DB && req.method !== 'OPTIONS') { const c = await cfgAll(env); if (Object.keys(c).length) env = { ...env, ...c, __base: env }; } // правки экономики из игры
+    if (env.DB && req.method !== 'OPTIONS') { // правки экономики из игры: только ключи из CFG_DEF, иначе config.json подменил бы GAME_ORIGIN, SESSION_SECRET и прочие переменные воркера
+      const c = await cfgAll(env), safe = {};
+      for (const k of Object.keys(c || {})) if (CFG_DEF[k]) safe[k] = c[k];
+      if (Object.keys(safe).length) env = { ...env, ...safe, __base: env };
+    }
     const cors = {
       'Access-Control-Allow-Origin': env.GAME_ORIGIN,
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
