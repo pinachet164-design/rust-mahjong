@@ -2065,6 +2065,69 @@ async function ymSha1(p, secret) {
   const str = [p.notification_type, p.operation_id, p.amount, p.currency, p.datetime, p.sender, p.codepro, secret, p.label].join('&');
   return hexOf(await crypto.subtle.digest('SHA-1', enc.encode(str)));
 }
+// ===== Журнал платежей: одна строка на уведомление ЮMoney =====
+// Отдельная таблица: tk_inv_log сворачивает старые записи в 'snap', а история платежей должна остаться.
+let payReady = false;
+async function payTables(env) {
+  if (payReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS pay_log (op TEXT PRIMARY KEY, sid TEXT, label TEXT, amount REAL, gems INTEGER, st TEXT, t INTEGER, fwd TEXT, sign_ok INTEGER, tries INTEGER DEFAULT 0, note TEXT, adm TEXT, ct INTEGER)").run();
+  payReady = true;
+}
+async function payLogWrite(env, rec) { // журнал не должен ломать приём платежа: любые ошибки глотаем
+  try {
+    await payTables(env);
+    await env.DB.prepare('INSERT INTO pay_log (op, sid, label, amount, gems, st, t, fwd, sign_ok) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(op) DO UPDATE SET sid = excluded.sid, label = excluded.label, amount = excluded.amount, gems = excluded.gems, st = excluded.st, t = excluded.t, fwd = excluded.fwd, sign_ok = excluded.sign_ok')
+      .bind(rec.op, rec.sid || '', rec.label || '', rec.amount == null ? null : Number(rec.amount), rec.gems == null ? null : Math.floor(Number(rec.gems) || 0), rec.st || '', Date.now(), rec.fwd || '', rec.sign_ok ? 1 : 0).run();
+  } catch (e) { /* запись в журнал не удалась — сам платёж важнее */ }
+}
+// Повторное начисление по платежу. Защита от двойного: атомарный захват строки (st = 'crediting')
+// плюс тот же op 'ym:<номер операции>' в tk_inv_log — повторная запись с существующим ключом невозможна.
+// Если начисление оборвалось и строка осталась в 'crediting', через 2 минуты её можно повторить: кристаллы
+// второй раз не придут, invAdd вернёт 'duplicate' (ключ тот же).
+async function payRetry(env, adm, op) {
+  const r = await env.DB.prepare('SELECT * FROM pay_log WHERE op = ?1').bind(op).first();
+  if (!r) return { e: 'no_pay', code: 404 };
+  if (r.st === 'bad_sign') return { e: 'bad_sign', code: 400 };
+  if (!r.sid) return { e: 'no_player', code: 400 };
+  const gems = Math.floor(Number(r.gems) || 0);
+  if (gems < 1) return { e: 'no_gems', code: 400 };
+  const now = Date.now(), claim = await env.DB.prepare("UPDATE pay_log SET st = 'crediting', ct = ?2, adm = ?3, tries = COALESCE(tries, 0) + 1 WHERE op = ?1 AND (st NOT IN ('credited', 'duplicate', 'crediting') OR (st = 'crediting' AND COALESCE(ct, 0) < ?4))").bind(op, now, adm, now - 120000).run();
+  if (!claim.meta || !claim.meta.changes) return { e: 'not_retryable', st: r.st, code: 409 };
+  try {
+    await invTables(env);
+    const added = await invAdd(env, r.sid, op, 'gem', gems);
+    await env.DB.prepare("UPDATE pay_log SET st = ?2, note = 'retry', ct = ?3 WHERE op = ?1").bind(op, added ? 'credited' : 'duplicate', Date.now()).run();
+    try { // убрать платёж из отложенной очереди, если он туда попал
+      const q = (await env.RATING.get('ympend', 'json')) || [], left = q.filter((x) => x.op !== op);
+      if (left.length !== q.length) { if (left.length) await env.RATING.put('ympend', JSON.stringify(left)); else await env.RATING.delete('ympend'); }
+    } catch (e) { /* очередь разберётся сама */ }
+    await admLog(env, adm, r.sid, 'payretry', op, gems, added ? 'начислено' : 'уже было');
+    return { ok: true, result: added ? 'credited' : 'duplicate', gems, sid: r.sid };
+  } catch (e) { // база отвалилась — вернуть платёж в «ждёт базу», чтобы кнопка осталась
+    try { await env.DB.prepare("UPDATE pay_log SET st = 'pending_db_down', ct = ?2 WHERE op = ?1").bind(op, Date.now()).run(); } catch (e2) { /* пусто */ }
+    return { e: 'db', code: 503 };
+  }
+}
+async function apiAdminPay(req, env, json) {
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  await payTables(env);
+  const b = a.body || {};
+  if (b.list) {
+    const list = (await env.DB.prepare('SELECT op, sid, label, amount, gems, st, t, fwd, sign_ok, note, adm, ct FROM pay_log ORDER BY t DESC LIMIT 100').all()).results || [];
+    let last = null, pend = 0;
+    try { last = await env.RATING.get('ymlast', 'json'); } catch (e) { /* пусто */ }
+    try { pend = ((await env.RATING.get('ympend', 'json')) || []).length; } catch (e) { /* пусто */ }
+    return json({ ok: true, list, last, pend, rate: gemRate(env), on: !!env.YM_SECRET, wallet: env.YM_WALLET || '410018619534692', fwd: !!env.YM_FORWARD_URL });
+  }
+  if (b.retry) {
+    const r = await payRetry(env, a.s.sid, String(b.retry).slice(0, 80));
+    if (r.e) return json({ error: r.e, st: r.st }, r.code);
+    return json(r);
+  }
+  return json({ error: 'bad_request' }, 400);
+}
+
 async function payYoomoney(req, env) {
   if (req.method !== 'POST') return new Response('ok');
   const raw = await req.text();
@@ -2090,7 +2153,12 @@ async function payYoomoney(req, env) {
   let good = false;
   if (p.sign) good = sameStr(await ymSign(p, env.YM_SECRET), String(p.sign).toLowerCase());
   else if (p.sha1_hash) good = sameStr(await ymSha1(p, env.YM_SECRET), String(p.sha1_hash).toLowerCase());
-  const note = async (extra) => { try { await env.RATING.put('ymlast', JSON.stringify({ t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: env.YM_FORWARD_URL ? (fwdFail ? 'fail' : 'ok') : 'off', ...extra })); } catch (e) { /* не критично */ } };
+  const note = async (extra) => {
+    const rec = { t: new Date().toISOString(), type: p.notification_type, op: p.operation_id, label: p.label || '', amount: p.withdraw_amount || p.amount, hasSign: !!p.sign, hasSha1: !!p.sha1_hash, sign_ok: good, fwd: env.YM_FORWARD_URL ? (fwdFail ? 'fail' : 'ok') : 'off', ...extra };
+    try { await env.RATING.put('ymlast', JSON.stringify(rec)); } catch (e) { /* не критично */ }
+    const lb = String(p.label || '').trim();
+    if (p.operation_id && p.operation_id !== 'test-notification') await payLogWrite(env, { op: 'ym:' + String(p.operation_id).slice(0, 60), sid: lb.startsWith('rm:') ? lb.slice(3, 67) : '', label: p.label || '', amount: rec.amount, gems: extra.gems, st: extra.result, fwd: rec.fwd, sign_ok: good });
+  };
   if (!good) { await note({ result: 'bad_sign' }); return new Response('bad sign', { status: badStatus }); }
   const label = String(p.label || '').trim();
   const okRes = () => new Response(fwdFail ? 'fwd failed' : 'ok', { status: fwdFail ? 502 : 200 });
@@ -2995,6 +3063,7 @@ export default {
         case '/api/admin/cos': return await apiAdminCos(req, env, json);
         case '/api/admin/ach': return await apiAdminAch(req, env, json);
         case '/api/admin/sup': return await apiAdminSup(req, env, json);
+        case '/api/admin/pay': return await apiAdminPay(req, env, json);
         case '/api/support': return await apiSupport(req, env, json);
         case '/api/tk/skin': return await apiTkSkin(req, env, json);
         case '/api/tk/ach': return await apiTkAch(req, env, json);
