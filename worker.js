@@ -2155,6 +2155,28 @@ async function apiAdminPay(req, env, json) {
   return json({ error: 'bad_request' }, 400);
 }
 
+// ===== Бэкап базы: основные таблицы одним файлом JSON =====
+// Список фиксированный: только пользовательские данные, без настроек и служебных таблиц.
+const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'pay_log'];
+// Строк на таблицу: дамп собирается в памяти изолята, поэтому большая таблица читается не целиком.
+// Берём на одну строку больше лимита, чтобы честно сказать в файле, что данные обрезаны.
+const DUMP_ROWS = 20000;
+async function apiAdminDump(req, env, json) {
+  const a = await adminAuth(req, env, json);
+  if (a.err) return a.err;
+  const tables = {}, cut = [];
+  for (const t of DUMP_TABLES) {
+    try {
+      const rows = (await env.DB.prepare('SELECT * FROM ' + t + ' LIMIT ' + (DUMP_ROWS + 1)).all()).results || [];
+      if (rows.length > DUMP_ROWS) { tables[t] = rows.slice(0, DUMP_ROWS); cut.push(t); }
+      else tables[t] = rows;
+    } catch (e) { tables[t] = null; } // таблицы может ещё не быть — тогда null, дамп всё равно отдаём
+  }
+  const d = new Date(), p = (n) => String(n).padStart(2, '0');
+  const name = 'rust-mahjong-db-' + d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + '-' + p(d.getUTCHours()) + p(d.getUTCMinutes()) + '.json';
+  return json({ v: 1, t: d.toISOString(), site: env.SITE_URL || '', limit: DUMP_ROWS, cut, tables }, 200, { 'Content-Disposition': 'attachment; filename="' + name + '"', 'Cache-Control': 'no-store' });
+}
+
 async function payYoomoney(req, env) {
   if (req.method !== 'POST') return new Response('ok');
   const raw = await req.text();
@@ -3091,6 +3113,7 @@ export default {
         case '/api/admin/ach': return await apiAdminAch(req, env, json);
         case '/api/admin/sup': return await apiAdminSup(req, env, json);
         case '/api/admin/pay': return await apiAdminPay(req, env, json);
+        case '/api/admin/dump': return await apiAdminDump(req, env, json);
         case '/api/support': return await apiSupport(req, env, json);
         case '/api/tk/skin': return await apiTkSkin(req, env, json);
         case '/api/tk/ach': return await apiTkAch(req, env, json);
