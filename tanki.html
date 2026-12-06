@@ -994,7 +994,7 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[m,l]=b.dataset.v.split(':');install(TK(gtk),m,+l);gmsg='';sync();garage()});
  u.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{gmsg=skUp(TK(gtk),b.dataset.su);sync();garage()});
  u.querySelectorAll('[data-ss]').forEach(b=>b.onclick=()=>{skSel(TK(gtk),b.dataset.ss);gmsg='';sync();garage()});
- u.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const tt=TK(gtk),k=b.dataset.i;if(own(tt.id)&&skX(tt.id,k)&&!skOwn(tt.id,k)&&!skOff(tt,k)&&skG(tt,k)){const price=skP(tt.id,k),nm=String((skX(tt.id,k)||{}).n||'').replace(/</g,'&lt;');gemAsk('скин «'+nm+'»',price,()=>{gmsg='Покупка…';garage();skinGem(tt,k).then(m=>{gmsg=m;sync();pload();garage()})});return}gmsg=skinClick(tt,k);sync();pload();garage()});
+ u.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const tt=TK(gtk),k=b.dataset.i;if(own(tt.id)&&skX(tt.id,k)&&!skOwn(tt.id,k)&&!skOff(tt,k)&&skG(tt,k)){const price=skP(tt,k),nm=String((skX(tt.id,k)||{}).n||'').replace(/</g,'&lt;');gemAsk('скин «'+nm+'»',price,()=>{gmsg='Покупка…';garage();skinGem(tt,k).then(m=>{gmsg=m;sync();pload();garage()})});return}gmsg=skinClick(tt,k);sync();pload();garage()});
  u.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),null));u.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>skEdit(TK(gtk),b.dataset.sx));
  u.querySelector('.cl').onclick=()=>u.classList.add('h')}
 document.querySelectorAll('#sh button').forEach(b=>b.onpointerdown=e=>{e.stopPropagation();if(!started||over||pause||paused)return;selShell(b.dataset.k)});
