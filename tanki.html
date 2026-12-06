@@ -359,7 +359,7 @@ function applyAm(t,d){const pl=planAm(t,d),S=stk(t.id),cap=capOf(t);sv.co-=pl.co
 const needAm=t=>Math.ceil(capOf(t)*MINAM);
 const repCost=t=>EC.rep*t.t;
 function wtabR(){const t=$('#wtabs');if(!t)return;t.innerHTML='';for(const c of['l','m','h']){const mine=sv.tk.map(id=>TK(id)).filter(x=>x.c==c).sort((a,b)=>b.t-a.t),b=document.createElement('button');b.textContent=CN[c]+' · '+sv.mw[c];b.disabled=!mine.length;if(c==TK().c)b.className='on';
- b.onclick=()=>{if(c==TK().c)return;const id=sv.lt[c]&&own(sv.lt[c])&&TK(sv.lt[c]).c==c?sv.lt[c]:mine[0].id;sv.tank=id;svs();TKc=eff(TK());wselR();ovStat()};t.appendChild(b)}}
+ b.onclick=()=>{if(c==TK().c)return;const id=sv.lt[c]&&own(sv.lt[c])&&TK(sv.lt[c]).c==c?sv.lt[c]:mine[0].id;sv.tank=id;svs();TKc=eff(TK());wselR();tankSw()};t.appendChild(b)}}
 function wselR(){const w=$('#wsel');if(!w)return;sv.lt[TK().c]=sv.tank;if(lastC!==TK().c){lastC=TK().c;selW=MW()+1;atFront=true}wtabR();selW=Math.max(1,Math.min(selW,MW()+1));w.innerHTML='';for(let n=1;n<=MW()+1;n++){const b=document.createElement('button');b.textContent=n;if(n%5==0)b.innerHTML=n+'<sup>⚠</sup>';if(n==selW)b.className='on';b.onclick=()=>{selW=n;wselR()};w.appendChild(b)}const on=w.querySelector('.on');if(on)w.scrollLeft=on.offsetLeft-w.offsetLeft-w.clientWidth/2+on.offsetWidth/2} // offsetParent у кнопок — #ov, поэтому центрируем по разнице отступов, а не по абсолютному offsetLeft
 const MW=()=>sv.mw[TK().c];let runKills=0,lastC=null,bossT=-1,tmo=false,RK=null,gdr=null,gdrId=null,selW=1,runFrom=1,atFront=true,waveCred=0,endTtl='🪖 Танчики'; // waveCred — волна, за которую итоги уже начислены; endTtl — заголовок меню, пустой — показываем состояние выбранного танка
 const rewK=()=>Math.max(EC.rwmin,Math.min(1,etier(wave)/TK().t)); // множитель монет и опыта
@@ -578,6 +578,7 @@ function kill(e){if(!e.sm){achK++;if(e.type=='B')achB++}if(e.mini){for(const t o
 function vec(s,k){const dx=s.x-s.ox,dy=s.y-s.oy,h=Math.hypot(dx,dy)||1,m=Math.min(1,h*(k||1)/(S*2.2));return{x:dx/h*m,y:dy/h*m,m}}
 
 function hitP(v,quiet){p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
+function tankSw(){if(endTtl&&endTtl!=='🪖 Танчики')endTtl='';ovStat()} // смена танка: заголовок меню снова по состоянию выбранного танка
 function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();const t=TK(),e=$('#t2'),br=!!sv.brk[sv.tank];e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
 function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
@@ -593,7 +594,7 @@ function tryGo(){if(cloudBusy){$('#t2').textContent='Загрузка прогр
  ppShow('Ваш боекомплект не полный',(T<needAm(t)?'Заряжено '+T+' из '+cap+'. Для боя нужно минимум '+needAm(t)+'.':'Заряжено '+T+' из '+cap+'. Выйти в бой с неполным боекомплектом?'),btns)}
 function endScr(t1){over=true;bossT=-1;if(atFront)selW=MW()+1;wselR();svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h')}
 function desert(){if(!started||over)return;if(wb){$('#dz').classList.remove('s');wbEnd('exit');return}sv.co=Math.max(0,sv.co-WS.co);const t=TK();if(hasWork(t))sv.xp[t.id]=Math.max(0,(sv.xp[t.id]||0)-WS.xp);else sv.fx=Math.max(0,sv.fx-WS.xp);
- if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство','Дезертирство')}
+ if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство')}
 // указка: линия от ствола и кружок в точке попадания; цвет — готовность орудия
 let aimOn=1,aimShow=0;try{aimOn=localStorage.getItem('tk-aim')==='0'?0:1}catch(e){}
 function aimBtn(){const b=$('#dai');if(b)b.textContent='Указка: '+(aimOn?'вкл':'выкл')}
@@ -913,7 +914,7 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-ea]').forEach(b=>b.onclick=()=>geAmmo(TK(gtk)));
  u.querySelectorAll('[data-em]').forEach(b=>b.onclick=()=>{const [m,L]=b.dataset.em.split(':');geBlock(TK(gtk),m,+L)});
  u.querySelectorAll("[data-a='skins']").forEach(b=>b.onclick=()=>{gsk=gsk?0:1;gmsg='';garage()});
- u.querySelectorAll("[data-a='sel']").forEach(b=>b.onclick=()=>{const tt=TK(gtk),o=openInfo(tt);gmsg='';if(!own(gtk)&&!o.lock&&(o.have<o.xp||sv.co<o.gd))gmsg='Не хватает '+(o.have<o.xp?'опыта на предыдущем танке':'монет');tankClick(gtk);sync();pload();if(!gmsg&&sv.tank==gtk)gmsg='Танк «'+tt.n+'» '+(sv.brk[gtk]?'разбит — нужен ремонт':'к бою готов');garage()});
+ u.querySelectorAll("[data-a='sel']").forEach(b=>b.onclick=()=>{const tt=TK(gtk),o=openInfo(tt);gmsg='';if(!own(gtk)&&!o.lock&&(o.have<o.xp||sv.co<o.gd))gmsg='Не хватает '+(o.have<o.xp?'опыта на предыдущем танке':'монет');tankClick(gtk);sync();pload();if(sv.tank==gtk)tankSw();if(!gmsg&&sv.tank==gtk)gmsg='Танк «'+tt.n+'» '+(sv.brk[gtk]?'разбит — нужен ремонт':'к бою готов');garage()});
  u.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{gmsg=research(TK(gtk),b.dataset.m);sync();garage()});
  u.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[m,l]=b.dataset.v.split(':');install(TK(gtk),m,+l);gmsg='';sync();garage()});
  u.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{gmsg=skUp(TK(gtk),b.dataset.su);sync();garage()});
