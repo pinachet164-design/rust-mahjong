@@ -472,7 +472,7 @@ function bindOwner(){let own=null;try{own=localStorage.getItem('tk-own')}catch(e
  if(own&&me&&own!==me.sid){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;try{localStorage.removeItem('tk-bak')}catch(e){}normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co}}
 function cloudLoad(){if(!tok)return Promise.resolve();bindOwner();cloudBusy=true;cloudUI('☁ загрузка…');
  const t0=setTimeout(()=>{if(cloudBusy){cloudBusy=false;cloudUI('☁ нет связи')}},5000);
- return api('/api/tkp',{ops:qIn?[qIn]:[],parts:pendParts(),load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
+ return api('/api/tkp',{ops:qIn?[qIn]:[],parts:Object.keys(sent).length?pendParts():[],load:1}).then(j=>{clearTimeout(t0);const sentOp=qIn;qIn=null;cloudOn=true;try{localStorage.setItem('tk-own',me.sid)}catch(e){}
   try{const ep=String(j.ep|0),old=localStorage.getItem('tk-ep');if(old!==ep&&!(old===null&&ep==='0')&&!started){sv=defSv();wrapCo();qPend=0;qIn=null;cloudForget();adoptQ=null;normSv();TKc=eff(TK());svs();persistQ();$('#co').textContent=sv.co;$('#t2').textContent='Прогресс был сброшен администрацией.'}if(!started)localStorage.setItem('tk-ep',ep);myEp=+ep||0}catch(e){}
   if(j.empty){qIn={op:'init-'+uid(),d:Math.max(0,sv.co-(sentOp?j.bal:0))};qPend=0;cloudFlush()} // на сервере пусто — загружаем локальный прогресс
   else{const loc={};for(const k in PARTS)loc[k]=JSON.parse(JSON.stringify(partOf(k)));
