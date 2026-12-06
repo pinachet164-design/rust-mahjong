@@ -1248,7 +1248,11 @@ function shopOpen(){if(!tok)return needLogin('🛒 Магазин');
   const row=(it,p,nm,ds)=>'<div class="dt"><div class="dh"><span class="di" style="--rc:'+RC[it]+'">'+icon(it)+'</span><div><b>'+nm+'</b><span>'+ds+'</span></div></div><div class="oa sa">'+btn(it,p,1)+btn(it,p,5)+btn(it,p,10)+'</div></div>';
   const w=invWin('<h2>🛒 Магазин</h2><p>У вас <b>'+g+'</b> 💎 <button class="mini" id="shp">Пополнить</button></p>'+row('chest',P,'Сундук','Золото 10–200, редко щит, залп, двойная стрельба или ремкомплект. Открывается ключом.')+row('key',K,'Ключ','Открывает один сундук.'));
   $('#shp').onclick=payOpen;
-  w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P;w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+p*n+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})})})}
+  w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P,cost=p*n;
+  if(g<cost)return;let buy=0;
+  ppShow('Покупка за кристаллы','Вы действительно хотите купить «'+(it=='key'?'Ключ':'Сундук')+'» за '+cost+' 💎?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[['Да, купить за '+cost+' 💎',()=>{if(buy++)return;
+   w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);
+   api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+cost+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})}],['Отмена']])})})}
 function dailyGo(){if(!tok)return needLogin('🎁 Бесплатный сундук');const b=$('#frb');if(b)b.disabled=true;
  api('/api/inv/daily',{}).then(j=>{invSet(j);if(j.coins!==undefined)coFrom({bal:j.coins});const w=$('#evw');w.innerHTML='';w.classList.add('on');chestAnim([j.loot],()=>w.classList.remove('on'))}).catch(e=>{invLoad();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})}
 $('#gemb').onclick=payOpen;$('#frb').onclick=dailyGo;$('#mkt').onclick=shopOpen;
