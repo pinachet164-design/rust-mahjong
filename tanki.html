@@ -120,8 +120,8 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 }
 /* Телефон: кнопка плавно проваливается под пальцем (ховера на телефоне нет) */
 @media (hover:none){
-#ov button,#up button,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{transition:transform .12s ease}
-#ov button:active:not(:disabled):not(.evc),#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#trb button:active:not(:disabled),#evw button:active:not(:disabled){transform:translateY(1px) scale(.98)}
+#ov button,#ov a,#up button,#rot a,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{transition:transform .12s ease}
+#ov button:active:not(:disabled),#ov a:active,#up button:active:not(:disabled),#rot a:active,#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#trb button:active:not(:disabled),#evw button:active:not(:disabled){transform:translateY(1px) scale(.98)}
 }
 @media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}#evt:has(.bg) .evc{flex:0 0 330px}}
 #wbh{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 54px);width:min(64vw,440px);display:none;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000}
