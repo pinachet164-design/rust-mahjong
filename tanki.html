@@ -361,7 +361,7 @@ const repCost=t=>EC.rep*t.t;
 function wtabR(){const t=$('#wtabs');if(!t)return;t.innerHTML='';for(const c of['l','m','h']){const mine=sv.tk.map(id=>TK(id)).filter(x=>x.c==c).sort((a,b)=>b.t-a.t),b=document.createElement('button');b.textContent=CN[c]+' · '+sv.mw[c];b.disabled=!mine.length;if(c==TK().c)b.className='on';
  b.onclick=()=>{if(c==TK().c)return;const id=sv.lt[c]&&own(sv.lt[c])&&TK(sv.lt[c]).c==c?sv.lt[c]:mine[0].id;sv.tank=id;svs();TKc=eff(TK());wselR();ovStat()};t.appendChild(b)}}
 function wselR(){const w=$('#wsel');if(!w)return;sv.lt[TK().c]=sv.tank;if(lastC!==TK().c){lastC=TK().c;selW=MW()+1;atFront=true}wtabR();selW=Math.max(1,Math.min(selW,MW()+1));w.innerHTML='';for(let n=1;n<=MW()+1;n++){const b=document.createElement('button');b.textContent=n;if(n%5==0)b.innerHTML=n+'<sup>⚠</sup>';if(n==selW)b.className='on';b.onclick=()=>{selW=n;wselR()};w.appendChild(b)}const on=w.querySelector('.on');if(on)w.scrollLeft=on.offsetLeft-w.offsetLeft-w.clientWidth/2+on.offsetWidth/2} // offsetParent у кнопок — #ov, поэтому центрируем по разнице отступов, а не по абсолютному offsetLeft
-const MW=()=>sv.mw[TK().c];let runKills=0,lastC=null,bossT=-1,tmo=false,RK=null,gdr=null,gdrId=null,selW=1,runFrom=1,atFront=true,waveCred=0,endMsg=''; // waveCred — волна, за которую итоги уже начислены; endMsg — итог боя для #t2, его не должен затирать ovStat
+const MW=()=>sv.mw[TK().c];let runKills=0,lastC=null,bossT=-1,tmo=false,RK=null,gdr=null,gdrId=null,selW=1,runFrom=1,atFront=true,waveCred=0,endTtl='🪖 Танчики'; // waveCred — волна, за которую итоги уже начислены; endTtl — заголовок меню, пустой — показываем состояние выбранного танка
 const rewK=()=>Math.max(EC.rwmin,Math.min(1,etier(wave)/TK().t)); // множитель монет и опыта
 
 let TKc=eff(TK());
@@ -562,7 +562,7 @@ function selShell(k){if(RK&&RK[k]>0&&p){p.st=k;sfx(3)}}
 function hudAm(){{const b=$('#bt');if(bossT>=0){const q=Math.ceil(bossT);b.textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0');b.style.color=bossT<30?'#ff6a5a':'#f2c14e'}else b.textContent=''}const T=rtot(RK),am=$('#am');am.textContent='🔸 '+T+' / '+TKc.cap;am.style.color=T<TKc.cap*.1?'#ff6a5a':'#f2c14e';document.querySelectorAll('#sh button').forEach(b=>{const k=b.dataset.k,n=RK[k];b.lastChild.textContent=n;b.classList.toggle('on',p.st==k);b.style.opacity=n>0?1:.35})}
 const penr=(pn,ar,h)=>{const roll=pn*(1+R(-PENVAR,PENVAR)),need=ar[h.z]/Math.cos(h.al);return{ok:roll>=need,f:roll/need}}; // как pens, но ещё отдаёт долю пробития
 function splash(b,e,d){P(b.x,b.y,0,0,.25,S*2.6,'g','255,170,60');for(const o of en)if(o!==e&&!o.dead&&Math.hypot(b.x-o.x,b.y-o.y)<HE_SPL*S+o.r*S){const dl=d*.5;o.hp-=dl;WS.d+=Math.min(dl,Math.max(o.hp+dl,0));dnum(o,dl);o.fl=.08;if(o.hp<=0)kill(o)}}
-function reset(){pload();TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;runKT={};up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;waveCred=0;endMsg='';runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
+function reset(){pload();TKc=eff(TK());NEC=TKc.nec||0;if(!wb)startRun();bosses=0;runKills=0;runKT={};up={sp:0,hp:0,rt:0};p={x:GW/2,y:GH/2,a:-PI/2,t:-PI/2,r:TKc.r*pZ(),sp:5,hp:100,mhp:100,rate:.22,dbl:0,aim:0,sh:0,cd:0,rc:0,fl:0,tr:0,c:skX(sv.tank,psk()).c};RK=rack();p.st=RK.ap>0?'ap':RK.pc>0?'pc':RK.he>0?'he':'ap';pk=[];pause=0;rpN=0;setPause(0);$('#up').classList.add('h');applyUp();p.hp=p.mhp;p.dm=TKc.dm;al=[];mn=[];en=[];bl=[];pt=[];rg=[];wk=[];hb=[];ex=[];pz=[];ta=[];dn=[];queue=[];wx=null;WXS=1;wnd=0;score=0;bossT=-1;tmo=false;wave=selW-1;waveCred=0;endTtl='';runFrom=selW;for(const t in ENM)if(wave+1>=(UNLOCK[t]||1))eload(t,etier(wave+1));over=false;waitT=-1;spawnT=0;hurt=0;paintGround();ob=[];
  const NO=Math.round(14*OK),NS=Math.round(4*OK);for(let i=0;i<NO;i++){const st_=i<NS,w=st_?S*2:S*1.1,h=st_?S*1.2:S*1.1;let px,py,n=0;
   do{px=R(S,GW-S-w);py=R(S,GH-S-h)}while(n++<40&&(Math.hypot(px+w/2-GW/2,py+h/2-GH/2)<S*3.5||ob.some(o=>!(px>o.x+o.w+S||px+w<o.x-S||py>o.y+o.h+S||py+h<o.y-S))));
   ob.push({x:px,y:py,w,h,hp:st_?1e9:3,steel:st_})}
@@ -578,9 +578,9 @@ function kill(e){if(!e.sm){achK++;if(e.type=='B')achB++}if(e.mini){for(const t o
 function vec(s,k){const dx=s.x-s.ox,dy=s.y-s.oy,h=Math.hypot(dx,dy)||1,m=Math.min(1,h*(k||1)/(S*2.2));return{x:dx/h*m,y:dy/h*m,m}}
 
 function hitP(v,quiet){p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
-function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();const t=TK(),e=$('#t2'),br=!!sv.brk[sv.tank];e.textContent=endMsg||('Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов'));e.style.color=br?'#ff8a7a':'#8fd48a'}
+function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();const t=TK(),e=$('#t2'),br=!!sv.brk[sv.tank];e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
-function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endMsg='';$('#t1').textContent='Танк отремонтирован';return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
+function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
 function repPP(msg){const t=TK(),c=repCost(t),br=!!sv.brk[sv.tank];
  if(!br){const T=rtot(rack()),cap=capOf(t);ppShow('Танк готов к бою','Танк «'+t.n+'» отремонтирован. Волна '+selW+' — выбранная вами. Боекомплект: '+T+' из '+cap+(T>=needAm(t)?' — в бой можно':' — для боя нужно минимум '+needAm(t))+'.',[['Играть · волна '+selW,()=>tryGo()],['Отмена']]);return}
  ppShow('Танк разбит',(msg?msg+'\n':'')+'Танк «'+t.n+'» разбит. Почините его кнопкой «Ремонт» — и сразу сможете выйти в бой на волну '+selW+'.',[['Ремонт · '+c+' 🪙',()=>{if(!doRepair(t)){repPP('Не хватает монет: ремонт стоит '+c+' 🪙, у вас '+sv.co+' 🪙.');return}ovStat();repPP()}],['Отмена']])}
@@ -591,15 +591,15 @@ function tryGo(){if(cloudBusy){$('#t2').textContent='Загрузка прогр
  const full=Math.ceil(Math.max(0,cap-T-(pr>0?stk(t.id).ap:0))*pr/100),afford=pr==0||sv.co>=full,any=pr==0||sv.co*100>=pr,lbl=T<needAm(t)&&!any?'Паёк штаба · бесплатно':'Пополнить · '+(pr==0?'бесплатно':afford?full+' 🪙':'на '+sv.co+' 🪙');
  const btns=[];if(T>=needAm(t))btns.push(['В бой',startBattle]);btns.push([lbl,()=>{quickFill(t);tryGo()}]);btns.push(['Отмена']);
  ppShow('Ваш боекомплект не полный',(T<needAm(t)?'Заряжено '+T+' из '+cap+'. Для боя нужно минимум '+needAm(t)+'.':'Заряжено '+T+' из '+cap+'. Выйти в бой с неполным боекомплектом?'),btns)}
-function endScr(t1,t2){over=true;bossT=-1;if(atFront)selW=MW()+1;wselR();svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');$('#t1').textContent=t1;endMsg=t2||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h')}
+function endScr(t1){over=true;bossT=-1;if(atFront)selW=MW()+1;wselR();svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h')}
 function desert(){if(!started||over)return;if(wb){$('#dz').classList.remove('s');wbEnd('exit');return}sv.co=Math.max(0,sv.co-WS.co);const t=TK();if(hasWork(t))sv.xp[t.id]=Math.max(0,(sv.xp[t.id]||0)-WS.xp);else sv.fx=Math.max(0,sv.fx-WS.xp);
- if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Забег проигран · волна '+wave+' · награды волны потеряны · танк разбит — нужен ремонт','Волна '+wave+' — дезертирство','Дезертирство')}
+ if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство','Дезертирство')}
 // указка: линия от ствола и кружок в точке попадания; цвет — готовность орудия
 let aimOn=1,aimShow=0;try{aimOn=localStorage.getItem('tk-aim')==='0'?0:1}catch(e){}
 function aimBtn(){const b=$('#dai');if(b)b.textContent='Указка: '+(aimOn?'вкл':'выкл')}
 let dzWas=0;function dzOpen(){if(!started||over||pause)return;wbDz();dzWas=paused;paused=1;st.L=st.R=null;ms.down=0;$('#dz').classList.add('s')}
 function die(){p.hp=0;over=true;if(wb){wreck(p);boom(p.x,p.y,1.7);wbEnd('dead');return}const done=!queue.length&&!en.length;if(done)waveDone(); // волна вычищена, а итоги ещё не показаны — засчитываем её смерть не отменяет
- if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(done?wave:wave-1,score,1);wreck(p);boom(p.x,p.y,1.7);const res='Волна '+wave+(done?' засчитана':' · награды волны потеряны')+' · очки '+score+' · 🪙 '+sv.co+' · танк разбит — нужен ремонт';setTimeout(()=>dieScreen(done,res,tmo?'Волна '+wave+' — время на босса вышло':null,tmo?'Время на босса вышло':null),900)}
+ if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(done?wave:wave-1,score,1);wreck(p);boom(p.x,p.y,1.7);setTimeout(()=>dieScreen(done,tmo?'Волна '+wave+' — время на босса вышло':null,tmo?'Время на босса вышло':null),900)}
 // таран: чем тяжелее цель, тем меньше ей урона и тем больше ответный урон игроку
 function ram(e){e.ramT=.8;const k=Math.min(1,p.spd/(S*5)),wt=e.wt,dm=+(RAM_DMG*k*Math.sqrt((TKc.wt||10)/wt)).toFixed(1),bk=Math.min(RAM_CAP,RAM_BACK*Math.sqrt(wt/(TKc.wt||10)))*(TKc.inm||1);
  WS.d+=Math.min(dm,Math.max(e.hp,0));e.hp-=dm;e.fl=.1;dnum(e,dm);spark((p.x+e.x)/2,(p.y+e.y)/2);sfx(3);shake=Math.max(shake,3);if(e.hp<=0)kill(e);hitP(bk)}
@@ -738,12 +738,12 @@ function waveScreen(get){const u=$('#up');pause=1;
 function showUp(){const wd=waveDone()||{first:false,bn:0},first=wd.first,rk=rewK(),bn=wd.bn;p.hp=Math.min(p.mhp,p.hp+150);let fixed=0;const cost=()=>Math.ceil(EC.rpb*Math.pow(EC.rpg,rpN));
  waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
   card:()=>'<div class="cd"><button data-k="rp"'+(fixed||sv.co<cost()||p.hp>=p.mhp?' disabled':'')+'><b>🔧</b>Полный ремонт<small>'+cost()+' 🪙</small></button></div>',
-  acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена','')}}},
+  acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена')}}},
   bar:['nx','ex']}))}
 // экран смерти: тот же вид, что у пройденной волны, но без «Полного ремонта» — ремонт тем же doRepair, затем «Играть» на выбранную волну
-function dieScreen(done,res,ttl,xtl){const t=TK();
+function dieScreen(done,ttl,xtl){const t=TK();
  waveScreen(()=>{const brk=!!sv.brk[sv.tank],c=repCost(t);return{title:brk?(ttl||('Волна '+wave+' — танк уничтожен')):('Волна '+wave+' — танк готов к бою'),rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Броня на начало волны</span><b>'+Math.round(Math.max(0,WS.hp0||p.mhp)/p.mhp*100)+'%</b>'+(done?'<span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b>':'<span>Награды волны</span><b>потеряны</b>')+(brk&&sv.co<c?'<span>Ремонт</span><b>'+c+' 🪙 — не хватает</b>':''),
-  acts:{rp:{keep:1,cl:'cl',l:'Ремонт · '+c+' 🪙',dis:sv.co<c,fn:()=>{doRepair(t)}},pl:{cl:'cl',l:'Играть · волна '+selW,fn:()=>{tryGo();if(over)dieScreen(done,res,ttl,xtl)}},ex:{l:'Выход',fn:()=>endScr(xtl||'Танк уничтожен',res)}},
+  acts:{rp:{keep:1,cl:'cl',l:'Ремонт · '+c+' 🪙',dis:sv.co<c,fn:()=>{doRepair(t)}},pl:{cl:'cl',l:'Играть · волна '+selW,fn:()=>{tryGo();if(over)dieScreen(done,ttl,xtl)}},ex:{l:'Выход',fn:()=>endScr(xtl||'')}},
   bar:brk?['rp','ex']:['pl','ex']}})}
 // ящики не должны появляться внутри стальных стен и друг на друге: если место занято, ящик переносится, а если свободного места нет — пропадает
 function fixCrates(){const hit=(a,b,m)=>!(a.x>b.x+b.w+m||a.x+a.w<b.x-m||a.y>b.y+b.h+m||a.y+a.h<b.y-m),ok=ob.filter(o=>o.steel);
@@ -892,7 +892,7 @@ function garage(){const u=$('#up');let h='',body='';
  else if(gtk){const tt=TK(gtk);h=`<div class='cd'><button data-a='back' style='min-width:0'>← К дереву</button><button data-a='skins' style='min-width:0;border-color:${gsk?'#e8a73a':'transparent'}'>${gsk?'Модули и навыки':'Скины'}</button>${ADMIN?`<button data-a='gedit' style='min-width:0;border-color:${gedit?'#e8a73a':'transparent'}'>✎ Править${gedit?' · вкл':''}</button>`:''}</div>`;body=`<p style='min-height:20px;color:#e8a73a'>${gmsg}</p>`+(gsk?skinsHTML(tt):cardHTML(tt))}
  else{const n=Math.floor(sv.fx/EC.xfx);h=`<p>Свободный опыт: ${sv.fx} · Опыт копится на танке, на котором играете</p>`;
   body=`<div class='cd'>${Object.entries(CL).map(([k,nm])=>`<button data-c='${k}' style='border-color:${gcl==k?'#e8a73a':'transparent'}'>${nm}</button>`).join('')}</div>${treeHTML(gcl)}`}
-ovStat();wselR();$('#t1').textContent='🪖 Танчики';
+ovStat();wselR();
  u.innerHTML=`<h2>Гараж · ${sv.co} 🪙</h2>${h}${body}<button class='cl'>Назад</button>`;u.classList.remove('h');
  const sync=()=>{svs();TKc=eff(TK());$('#co').textContent=sv.co};
  u.querySelectorAll("[data-a='shop']").forEach(b=>b.onclick=()=>{gshop=1;gmsg='';garage()});
@@ -913,7 +913,7 @@ u.querySelectorAll("[data-a='gedit']").forEach(b=>b.onclick=()=>{gedit=gedit?0:1
  u.querySelectorAll('[data-ea]').forEach(b=>b.onclick=()=>geAmmo(TK(gtk)));
  u.querySelectorAll('[data-em]').forEach(b=>b.onclick=()=>{const [m,L]=b.dataset.em.split(':');geBlock(TK(gtk),m,+L)});
  u.querySelectorAll("[data-a='skins']").forEach(b=>b.onclick=()=>{gsk=gsk?0:1;gmsg='';garage()});
- u.querySelectorAll("[data-a='sel']").forEach(b=>b.onclick=()=>{const tt=TK(gtk),o=openInfo(tt);gmsg='';if(!own(gtk)&&!o.lock&&(o.have<o.xp||sv.co<o.gd))gmsg='Не хватает '+(o.have<o.xp?'опыта на предыдущем танке':'монет');tankClick(gtk);sync();pload();garage()});
+ u.querySelectorAll("[data-a='sel']").forEach(b=>b.onclick=()=>{const tt=TK(gtk),o=openInfo(tt);gmsg='';if(!own(gtk)&&!o.lock&&(o.have<o.xp||sv.co<o.gd))gmsg='Не хватает '+(o.have<o.xp?'опыта на предыдущем танке':'монет');tankClick(gtk);sync();pload();if(!gmsg&&sv.tank==gtk)gmsg='Танк «'+tt.n+'» '+(sv.brk[gtk]?'разбит — нужен ремонт':'к бою готов');garage()});
  u.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{gmsg=research(TK(gtk),b.dataset.m);sync();garage()});
  u.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const[m,l]=b.dataset.v.split(':');install(TK(gtk),m,+l);gmsg='';sync();garage()});
  u.querySelectorAll('[data-su]').forEach(b=>b.onclick=()=>{gmsg=skUp(TK(gtk),b.dataset.su);sync();garage()});
@@ -1054,7 +1054,7 @@ function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dm
 function wbResult(w,j){const ev=w.ev,me=j.me||{left:0,price:null},t=w.why=='time'?'Время вышло':w.why=='dead'?'Танк уничтожен':'Выход из боя';
  const lines=['Нанесено урона: '+w.dmg.toLocaleString('ru-RU')+(j.capped?' (засчитано '+j.applied.toLocaleString('ru-RU')+')':''),'Награда: +'+j.reward.toLocaleString('ru-RU')+' 🪙 (1 за '+(j.rate||300)+' урона)'+(j.dayLimited?'\nДостигнут дневной лимит урона':''),'У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP'+(j.dead?'\n☠ Босс побеждён!':''),'Попыток сегодня: '+me.left+' из '+ev.att];if(j.drops&&(j.drops.key||j.drops.gem))lines.splice(2,0,'Выпало: '+(j.drops.key?'🔑 ×'+j.drops.key+' ':'')+(j.drops.gem?'💎 ×'+j.drops.gem:''));
  const btns=[];if(me.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(me.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+me.price+' 🪙',()=>{wbMenu();wbReset(ev)}]);if(me.left<=0&&me.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+me.gprice+' 💎',()=>{wbMenu();wbBuy(ev)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
-function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');endScr('🪖 Танчики','');evLoad()}
+function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');endScr('🪖 Танчики');evLoad()}
 function wbDz(){const q=$('#dz p');if(!q)return;if(!wbDz.o)wbDz.o=q.textContent;q.textContent=wb?'Выйти из боя? Нанесённый урон будет засчитан, а попытка сгорит.':wbDz.o;$('#dsr').textContent=wb?'Выйти из боя':'Дезертировать'}
 addEventListener('pagehide',()=>{if(wb&&!wb.done&&wbBoss){const d=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp));if(d>0)api('/api/boss/finish',{run:wb.run,dmg:d},{ka:1}).catch(()=>{})}});
 
