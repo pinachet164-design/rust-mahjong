@@ -409,17 +409,24 @@ function install(t,m,L){if(own(t.id)&&L>=1&&L<=modLv(t.id,m))(sv.eq[t.id]=sv.eq[
 function skUp(t,k){const r=skR(t.id,k)+1;if(!own(t.id)||!maxed(t.id))return'Навыки открываются после прокачки всех модулей';if(r>5)return'';const x=SXP(t,r),g=SGD(t,r);if((sv.xp[t.id]||0)<x)return'Не хватает опыта на этом танке';if(sv.co<g)return'Не хватает монет';sv.xp[t.id]-=x;sv.co-=g;const o=sv.sk[t.id]=sv.sk[t.id]||{on:''};o[k]=r;if(!o.on)o.on=k;return''}
 function skSel(t,k){if(own(t.id)&&maxed(t.id)&&skR(t.id,k)>0)(sv.sk[t.id]=sv.sk[t.id]||{on:''}).on=k}
 /* защита от нескольких вкладок: у сохранения есть номер ревизии. Устаревшая вкладка (открытая раньше, пока в другой шёл прогресс)
-   больше не перезаписывает свежий прогресс, а перезагружается и берёт актуальный. Скрытая вкладка этого не делает: она обновится, когда её покажут. Раз в 5 минут делается резервная копия в 'tk-bak'. */
-let myRev=sv.rev|0,bakT=0,staleF=0,reloading=false,lastBody=JSON.stringify(Object.assign({},sv,{rev:0}));
+   больше не перезаписывает свежий прогресс, а принимает актуальный без перезагрузки страницы. Скрытая вкладка этого не делает: она применит его, когда её покажут. Раз в 5 минут делается резервная копия в 'tk-bak'. */
+let myRev=sv.rev|0,bakT=0,staleF=0,reloading=false,lastBody=JSON.stringify(Object.assign({},sv,{rev:0})),staleP=0;
 const storedRev=()=>{try{return(JSON.parse(localStorage.getItem('tk')||'{}').rev|0)}catch(e){return myRev}};
-// перезагрузка не чаще раза в 15 секунд и только если сохранение в другой вкладке действительно новее — иначе вкладки гоняли бы друг друга по кругу
-function staleTab(){if(reloading)return;if(document.hidden)return;if(!started||over){let t=0;try{t=+sessionStorage.getItem('tk-rl')||0}catch(e){}if(Date.now()-t<15000)return;reloading=true;try{sessionStorage.setItem('tk-rl',Date.now());sessionStorage.setItem('tk-msg','Прогресс был обновлён в другой вкладке — загружена свежая версия.')}catch(e){}location.reload()}else if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — после забега страница перезагрузится')}catch(e){}}}
+/* Прогресс из другой вкладки принимается на месте, без перезагрузки страницы: поля прогресса берутся из 'tk', монеты не трогаются (они идут журналом операций),
+   а номера частей (prt/sent) перечитываются из 'tk-cloud' — иначе следующая запись в облако ушла бы с устаревшей версией и попала бы в слияние на сервере. */
+const SOFTS=['tk','tank','xp','fx','mod','eq','sk','sks','am','brk','lg','st','mw','kl'];
+function softAdopt(){if(reloading)return false;let o=null;try{o=JSON.parse(localStorage.getItem('tk')||'null')}catch(e){}if(!o||(o.rev|0)<=myRev)return false;
+ for(const f of SOFTS)if(o[f]!==undefined)sv[f]=o[f];
+ myRev=o.rev|0;sv.rev=myRev;try{const c=JSON.parse(localStorage.getItem('tk-cloud')||'{}');if(c&&c.prt&&c.sent){prt=Object.assign({},c.prt);sent=Object.assign({},c.sent)}}catch(e){}
+ adoptQ=null;staleF=0;staleP=0;lastBody=JSON.stringify(Object.assign({},sv,{rev:0}));cloudRefresh();try{banner('Прогресс обновлён в другой вкладке — загружена свежая версия')}catch(e){}return true}
+// конфликт версий 'tk': в бою и в скрытой вкладке только пометка — применим после забега или когда вкладку покажут
+function tabConflict(){if(reloading)return;if(started&&!over){staleP=1;if(!staleF){staleF=1;try{banner('Прогресс обновлён в другой вкладке — применится после забега')}catch(e){}}return}if(document.hidden){staleP=1;return}softAdopt()}
 // записываем только при реальных изменениях и никогда поверх более новой записи или во время перезагрузки
-const svs=()=>{if(reloading)return;try{const body=JSON.stringify(Object.assign({},sv,{rev:0}));const raw=localStorage.getItem('tk');if(raw){let o=null;try{o=JSON.parse(raw)}catch(e){}if(o&&(o.rev|0)>myRev){staleTab();return}if(body===lastBody&&o&&(o.rev|0)===myRev)return;
+const svs=()=>{if(reloading)return;try{const body=JSON.stringify(Object.assign({},sv,{rev:0}));const raw=localStorage.getItem('tk');if(raw){let o=null;try{o=JSON.parse(raw)}catch(e){}if(o&&(o.rev|0)>myRev){tabConflict();return}if(body===lastBody&&o&&(o.rev|0)===myRev)return;
   if(Date.now()-bakT>3e5){localStorage.setItem('tk-bak',raw);bakT=Date.now()}}
   sv.rev=++myRev;localStorage.setItem('tk',JSON.stringify(sv));lastBody=body;persistQ();cloudDirty()}catch(e){}};
-addEventListener('storage',e=>{if(e.key=='tk'&&(!started||over)&&storedRev()>myRev)staleTab()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!started||over)&&storedRev()>myRev)staleTab()});
+addEventListener('storage',e=>{if(e.key=='tk-cloud'){if(!cloudFly)try{const c=JSON.parse(e.newValue||'{}');if(c&&c.prt&&c.sent){prt=Object.assign({},c.prt);sent=Object.assign({},c.sent)}}catch(x){}return}if(e.key=='tk'&&storedRev()>myRev)tabConflict()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&storedRev()>myRev)tabConflict()});
 
 /* ===== вход через Steam (общий с меню и маджонгом) и рейтинг волн ===== */
 const API=location.hostname.indexOf('pinachet164')>=0?'https://rust-mahjong-api.pinachet164.workers.dev':'https://rust-mahjong-api.rust-pve.workers.dev';
@@ -632,7 +639,7 @@ function tryGo(){if(cloudBusy){$('#t2').textContent='Загрузка прогр
  const full=Math.ceil(Math.max(0,cap-T-(pr>0?stk(t.id).ap:0))*pr/100),afford=pr==0||sv.co>=full,any=pr==0||sv.co*100>=pr,lbl=T<needAm(t)&&!any?'Паёк штаба · бесплатно':'Пополнить · '+(pr==0?'бесплатно':afford?full+' 🪙':'на '+sv.co+' 🪙');
  const btns=[];if(T>=needAm(t))btns.push(['В бой',startBattle]);btns.push([lbl,()=>{quickFill(t);tryGo()}]);btns.push(['Отмена']);
  ppShow('Ваш боекомплект не полный',(T<needAm(t)?'Заряжено '+T+' из '+cap+'. Для боя нужно минимум '+needAm(t)+'.':'Заряжено '+T+' из '+cap+'. Выйти в бой с неполным боекомплектом?'),btns)}
-function endScr(t1){over=true;bossT=-1;try{screen.orientation.unlock&&screen.orientation.unlock()}catch(_){}if(atFront)selW=MW()+1;svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h');wselR()} // wselR — после показа меню: скрытая лента не знает своей ширины и не может довести выбранную волну в поле зрения
+function endScr(t1){over=true;bossT=-1;try{screen.orientation.unlock&&screen.orientation.unlock()}catch(_){}if(atFront)selW=MW()+1;svs();cloudApplyQ();cloudFlush();setPause(0);pause=0;$('#up').classList.add('h');endTtl=t1||'';ovStat();$('#go').textContent='Играть снова';$('#co').textContent=sv.co;$('#ov').classList.remove('h');wselR();if(staleP)softAdopt()} // wselR — после показа меню: скрытая лента не знает своей ширины и не может довести выбранную волну в поле зрения
 function desert(){if(!started||over)return;if(wb){$('#dz').classList.remove('s');wbEnd('exit');return}sv.co=Math.max(0,sv.co-WS.co);const t=TK();if(hasWork(t))sv.xp[t.id]=Math.max(0,(sv.xp[t.id]||0)-WS.xp);else sv.fx=Math.max(0,sv.fx-WS.xp);
  if(atFront)selW=MW()+1;wselR();sv.brk[sv.tank]=1;svs();cloudFlush();report(wave-1,score,1);$('#dz').classList.remove('s');setPause(0);over=true;bossT=-1;dieScreen(false,'Волна '+wave+' — дезертирство')}
 // указка: линия от ствола и кружок в точке попадания; цвет — готовность орудия
