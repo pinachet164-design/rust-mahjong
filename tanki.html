@@ -118,6 +118,11 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #ov>button:active,#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#ov #trb #frb:active,#ov #trb #gemb:active,#evw button:active:not(:disabled){transform:translateY(1px);filter:brightness(.97);box-shadow:none;transition-duration:.05s}
 #wsel button:focus-visible,#wtabs button:focus-visible,#ov>button:focus-visible,#up button:focus-visible,#pp button:focus-visible,#dz button:focus-visible,#pz button:focus-visible,#sh button:focus-visible,#sb button:focus-visible,#mn:focus-visible,#ps:focus-visible,#trb button:focus-visible,#evw button:focus-visible{outline:2px solid #9cc6ff;outline-offset:2px}
 }
+/* Телефон: кнопка плавно проваливается под пальцем (ховера на телефоне нет) */
+@media (hover:none){
+#ov button,#up button,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{transition:transform .12s ease}
+#ov button:active:not(:disabled):not(.evc),#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#trb button:active:not(:disabled),#evw button:active:not(:disabled){transform:translateY(1px) scale(.98)}
+}
 @media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}#evt:has(.bg) .evc{flex:0 0 330px}}
 #wbh{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 54px);width:min(64vw,440px);display:none;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000}
 #wbh.on{display:block}#wbh .r1{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
