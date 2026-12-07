@@ -652,7 +652,7 @@ function ovStat(){if(typeof dqLoad=='function'&&Date.now()-dqT>20000)dqLoad();co
  e.textContent='Танк «'+t.n+'» '+(br?'разбит — нужен ремонт':'к бою готов');e.style.color=br?'#ff8a7a':'#8fd48a';$('#t1').textContent=endTtl||(br?'Танк уничтожен':'К бою готов')}
 function ppShow(h,t,btns){$('#pph').textContent=h;$('#ppt').textContent=t;const b=$('#ppb');b.innerHTML='';for(const[l,fn,c]of btns){const x=document.createElement('button');x.textContent=l;if(c)x.style.cssText=c;x.onclick=()=>{$('#pp').classList.remove('s');if(fn)fn()};b.appendChild(x)}$('#pp').classList.add('s')}
 // Покупка за 💎 — только после вопроса про намерение: клик по кнопке открывает окно, запрос уходит из «Да» и только один раз.
-function gemAsk(what,p,fn){let buy=0;ppShow('Покупка за кристаллы','Вы действительно хотите купить '+what+(p?' за '+p+' 💎':'')+'?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[[p?'Да, купить за '+p+' 💎':'Да, купить',()=>{if(buy++)return;fn()}],['Отмена']])}
+function gemAsk(what,p,fn){let buy=0,pr=p?' за '+p+' 💎':'';ppShow('Покупка за кристаллы','Вы действительно хотите купить '+what+pr+'?\nЕсли нажали случайно, выберите «Отмена» — тогда ничего не спишется.',[['Да, купить'+pr,()=>{if(buy++)return;fn()}],['Отмена']])}
 function doRepair(t){const c=repCost(t);if(sv.co<c)return 0;sv.co-=c;delete sv.brk[t.id];svs();TKc=eff(TK());cloudFlush();$('#co').textContent=sv.co;endTtl='';ovStat();return 1} // единственное место, где списываются монеты за ремонт — и для модалки, и для гаража
 function repPP(msg){const t=TK(),c=repCost(t),br=!!sv.brk[sv.tank];
  if(!br){const T=rtot(rack()),cap=capOf(t);ppShow('Танк готов к бою','Танк «'+t.n+'» отремонтирован. Волна '+selW+' — выбранная вами. Боекомплект: '+T+' из '+cap+(T>=needAm(t)?' — в бой можно':' — для боя нужно минимум '+needAm(t))+'.',[['Играть · волна '+selW,()=>tryGo()],['Отмена']]);return}
@@ -1252,7 +1252,6 @@ function shopOpen(){if(!tok)return needLogin('🛒 Магазин');
   const w=invWin('<h2>🛒 Магазин</h2><p>У вас <b>'+g+'</b> 💎 <button class="mini" id="shp">Пополнить</button></p>'+row('chest',P,'Сундук','Золото 10–200, редко щит, залп, двойная стрельба или ремкомплект. Открывается ключом.')+row('key',K,'Ключ','Открывает один сундук.'));
   $('#shp').onclick=payOpen;
   w.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const n=+b.dataset.b,it=b.dataset.it,p=it=='key'?K:P,cost=p*n;
-  if(g<cost)return;
   gemAsk('«'+(it=='key'?'Ключ':'Сундук')+'»',cost,()=>{
    w.querySelectorAll('[data-b]').forEach(x=>x.disabled=true);
    api('/api/inv/buy',{item:it,n}).then(j=>{invSet(j);shopOpen();ppShow('Куплено',(it=='key'?'🔑 Ключей: ':'📦 Сундуков: ')+n+' за '+cost+' 💎\n'+(it=='key'?'Ключи нужны для открытия сундуков в инвентаре.':'Открывайте их в инвентаре (нужны ключи).'),[['Ок']])}).catch(e=>{shopOpen();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})
