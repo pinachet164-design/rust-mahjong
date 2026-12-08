@@ -145,6 +145,14 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #wbh .h i{background:linear-gradient(90deg,#ff6a3d,#ffb347)}#wbh .c i{background:linear-gradient(90deg,#4aa8ff,#b57bff);width:0}
 #wbh .c.hot{border-color:#ff5a3c;animation:wbp .35s ease-in-out infinite alternate}#wbh .c.hot i{background:linear-gradient(90deg,#ff7a3d,#ff3b3b)}
 @keyframes wbp{from{box-shadow:0 0 4px #ff5a3c}to{box-shadow:0 0 14px 3px #ff5a3c}}
+/* Появление HUD босса в бою: поднимается и проявляется, полоса HP наполняется, бары коротко вспыхивают */
+#wbh.on{display:block;animation:wbin .36s cubic-bezier(.2,1.35,.4,1)}
+@keyframes wbin{0%{opacity:0;transform:translateX(-50%) translateY(-18px) scale(.94)}55%{opacity:1;transform:translateX(-50%) translateY(2px) scale(1.01)}100%{transform:translateX(-50%)}}
+#wbh.on .b.h i{animation:wbfill .6s cubic-bezier(.2,1,.3,1)}
+@keyframes wbfill{from{width:0}}
+#wbh.on .b.h{animation:wbglow .7s ease-out}
+@keyframes wbglow{0%{box-shadow:0 0 0 rgba(255,177,71,0)}35%{box-shadow:0 0 16px 3px rgba(255,177,71,.55),inset 0 0 12px rgba(255,177,71,.3)}100%{box-shadow:0 0 0 rgba(255,177,71,0)}}
+@media (prefers-reduced-motion:reduce){#wbh.on,#wbh.on .b.h,#wbh.on .b.h i{animation:none}}
 #ppt{white-space:pre-line}
 @media (max-height:480px){#wbh{top:calc(var(--sat,env(safe-area-inset-top,0px)) + 44px);width:min(50vw,380px)}#wbh .b{height:12px}#wbh .b span{line-height:12px;font-size:10px}#wbh .r1{font-size:12px}}
 #evw .ig{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
@@ -198,14 +206,15 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evd{display:flex;gap:6px;min-height:8px}
 #evd i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3)}#evd i.on{background:#fff}
 #evw{position:fixed;inset:0;z-index:8;background:rgba(4,10,24,.82);display:none;align-items:center;justify-content:center;padding:14px}
-#evw.on{display:flex;animation:evfw .2s ease-out}
-/* Открытие окна: событие появляется мягко, босс — с ударом, как карточки и сундук */
+#evw.on{display:flex}
+/* Открытие окна события: событие появляется мягко, босс — с ударом, как карточки и сундук (инвентарь и прочие окна открываются без анимации) */
 @keyframes evfw{from{opacity:0}to{opacity:1}}
 @keyframes evpop{from{opacity:0;transform:translateY(22px) scale(.9)}to{opacity:1;transform:none}}
 @keyframes evhit{0%{opacity:0;transform:translateY(26px) scale(.86)}52%{opacity:1;transform:translateY(-4px) scale(1.035)}72%{transform:translateY(2px) scale(.996)}100%{transform:none}}
-#evw.on .bx{animation:evpop .3s cubic-bezier(.2,1.45,.4,1)}
-#evw.on .bx.boss{animation:evhit .46s cubic-bezier(.2,1.3,.4,1)}
-@media (prefers-reduced-motion:reduce){#evw.on,#evw.on .bx,#evw.on .bx.boss{animation:none}}
+#evw.on.evo{animation:evfw .2s ease-out}
+#evw.on.evo .bx{animation:evpop .3s cubic-bezier(.2,1.45,.4,1)}
+#evw.on.evo .bx.boss{animation:evhit .46s cubic-bezier(.2,1.3,.4,1)}
+@media (prefers-reduced-motion:reduce){#evw.on.evo,#evw.on.evo .bx,#evw.on.evo .bx.boss{animation:none}}
 #evw .bx{background:linear-gradient(180deg,#112a55,#0c1c3c);border:2px solid var(--ec,#ff6a3d);border-radius:22px;max-width:420px;width:100%;max-height:calc((min(100vh,var(--hh,100vh)) - 28px)/var(--mz,1));max-height:calc((min(100dvh,var(--hh,100dvh)) - 28px)/var(--mz,1));display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;padding:16px;box-sizing:border-box;text-align:left;box-shadow:0 0 24px rgba(var(--eg,255,106,61),.5)}
 /* Прокрутка внутри окна: своя область, ползунок тонкий, без дорожки и виден только пока крутят */
 #evw .bs{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;overscroll-behavior:contain}
@@ -1083,7 +1092,7 @@ function evOpen(id){const e=EVS.find(v=>v.id==id);if(!e)return;const w=$('#evw')
   btn=st=='dead'?'<button disabled>Босс побеждён</button>':st=='soon'?'<button disabled>Начнётся '+evDate(e.from)+'</button>':!ok?'<button disabled>Нужен танк '+e.min+'–'+e.max+' ур.</button>':(e.me&&e.me.dayLeft<=0?'<button disabled>Лимит урона на сегодня исчерпан</button>':'<button id="evgo">⚔ В бой</button>');
   if(st=='on'&&ok&&e.me&&e.me.dayLeft>0&&e.me.left<=0&&e.me.price!==null)btn='<button id="evrs">🔄 Сбросить попытки · '+e.me.price+' 🪙</button>';
   if(st=='on'&&ok&&e.me&&e.me.dayLeft>0&&e.me.left<=0&&e.me.gprice!=null)btn+='<button id="evgb">💎 Докупить попытку · '+e.me.gprice+' 💎</button>';}
- w.innerHTML='<div class="bx'+(b?' boss':'')+'"><div class="bs">'+h+'<div class="bt">'+btn+'<button class="x" id="evx">Закрыть</button></div></div></div>';evSty($('#evh'),e.stl&&e.stl.t);evSty($('#evp'),e.stl&&e.stl.b,'b');w.classList.add('on');
+ w.innerHTML='<div class="bx'+(b?' boss':'')+'"><div class="bs">'+h+'<div class="bt">'+btn+'<button class="x" id="evx">Закрыть</button></div></div></div>';evSty($('#evh'),e.stl&&e.stl.t);evSty($('#evp'),e.stl&&e.stl.b,'b');w.classList.add('on','evo');
  $('#evx').onclick=()=>w.classList.remove('on');w.onclick=ev=>{if(ev.target===w)w.classList.remove('on')};
  const g=$('#evgo');if(g)g.onclick=()=>{w.classList.remove('on');wbGo(e)};const rb=$('#evrs');if(rb)rb.onclick=()=>{w.classList.remove('on');coAsk('сброс попыток',e.me&&e.me.price,()=>wbReset(e))};const gb=$('#evgb');if(gb)gb.onclick=()=>{w.classList.remove('on');wbBuy(e)}}
 
@@ -1255,7 +1264,7 @@ function chestAnim(L,done,again){const w=$('#evw'),z=document.createElement('div
 const evErr={no_key:'Нет ключа.',no_chest:'Нет сундука.',already_claimed:'Сегодня уже получали.',no_gems:'Не хватает кристаллов.',unauthorized:'Войдите в аккаунт.'};
 function shellHTML(){const rows=shellRows();if(!rows.length)return '<h3 class="sh">Снаряды</h3><p class="em">Здесь появятся снаряды, которые вы купили в гараже и не взяли в бой.</p>';
  return '<h3 class="sh">Снаряды</h3><div class="sr">'+rows.map(r=>'<div class="sw"><span class="di" style="--rc:'+RC[r.k]+'">'+icon(r.k)+'</span><div class="it"><b>'+SHELL[r.k].n+'<em>× '+r.n+'</em></b><small>калибр '+r.lb.replace(/</g,'&lt;')+'</small></div><button class="sb" data-id="'+r.lb.replace(/"/g,'&quot;')+'" data-k="'+r.k+'">Продать</button></div>').join('')+'</div>'}
-function invWin(html){const w=$('#evw');w.style.setProperty('--ec','#f2c14e');w.style.setProperty('--eg','242,193,78');w.innerHTML='<div class="bx"><div class="bs">'+html+'<div class="bt"><button class="x" id="evx">Закрыть</button></div></div></div>';w.classList.add('on');$('#evx').onclick=()=>w.classList.remove('on');w.onclick=ev=>{if(ev.target===w)w.classList.remove('on')};return w}
+function invWin(html){const w=$('#evw');w.style.setProperty('--ec','#f2c14e');w.style.setProperty('--eg','242,193,78');w.innerHTML='<div class="bx"><div class="bs">'+html+'<div class="bt"><button class="x" id="evx">Закрыть</button></div></div></div>';w.classList.remove('evo');w.classList.add('on');$('#evx').onclick=()=>w.classList.remove('on');w.onclick=ev=>{if(ev.target===w)w.classList.remove('on')};return w}
 function needLogin(t){invWin('<h2>'+t+'</h2><p>Предметы и кристаллы хранятся в облаке. Войдите в аккаунт (Steam, Google или Discord).</p>')}
 function invOpen(){if(!tok)return needLogin('🎒 Инвентарь');
  const I=INV||{},tiles=ITEMS.map(i=>'<button class="it2'+(I[i.k]?'':' z')+(i.k==invFlip?' sel':'')+'" data-k="'+i.k+'" aria-pressed="'+(i.k==invFlip?'true':'false')+'" style="--rc:'+RC[i.k]+'"><span class="bg">'+icon(i.k)+'</span><span class="nm">'+i.n+'</span><span class="cn">'+(I[i.k]||0)+'</span></button>').join('');
@@ -1307,7 +1316,7 @@ function shopOpen(){if(!tok)return needLogin('🛒 Магазин');
 })
 }
 function dailyGo(){if(!tok)return needLogin('🎁 Бесплатный сундук');const b=$('#frb');if(b)b.disabled=true;
- api('/api/inv/daily',{}).then(j=>{invSet(j);if(j.coins!==undefined)coFrom({bal:j.coins});const w=$('#evw');w.innerHTML='';w.classList.add('on');chestAnim([j.loot],()=>w.classList.remove('on'))}).catch(e=>{invLoad();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})}
+ api('/api/inv/daily',{}).then(j=>{invSet(j);if(j.coins!==undefined)coFrom({bal:j.coins});const w=$('#evw');w.innerHTML='';w.classList.remove('evo');w.classList.add('on');chestAnim([j.loot],()=>w.classList.remove('on'))}).catch(e=>{invLoad();ppShow('Не получилось',evErr[e&&e.error]||'Нет связи с сервером.',[['Ок']])})}
 $('#gemb').onclick=payOpen;$('#frb').onclick=dailyGo;$('#mkt').onclick=shopOpen;
 /* ===== Ежедневные задания ===== */
 let DQ=null,dqT=0;
