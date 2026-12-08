@@ -154,6 +154,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evw .ns{position:absolute;right:10px;bottom:5px;font-size:11px;color:#7d8aa3}
 #evw .oa{display:flex;gap:6px;margin-top:6px}#evw .oa button{flex:1;margin:0;padding:9px 2px;font-size:13px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}#evw .oa button:disabled{opacity:.4}
 #evw .ab{margin-top:10px}
+#evw .ag{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:8px;margin:10px 0 0}#evw .ac{position:relative;aspect-ratio:1;min-width:0;margin:0;padding:7px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.04);border:2px solid rgba(160,200,255,.18);border-radius:14px;color:#c9d7ef}#evw .ac svg{width:100%;height:100%;display:block;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))}#evw .ac.lk svg{opacity:.3;filter:grayscale(.75)}#evw .ac.got{border-color:rgba(122,224,138,.4)}#evw .ac.can{border-color:rgba(242,193,78,.55)}#evw .ac.on{border-color:#f2c14e;background:rgba(242,193,78,.13);box-shadow:0 0 12px rgba(242,193,78,.35)}#evw .ac i{position:absolute;right:4px;bottom:2px;font:12px/1 sans-serif;font-style:normal;text-shadow:0 1px 2px #000}#evw .adw{height:0;overflow:hidden;transition:height .2s ease}#evw .adw.on{height:200px}#evw .ad{height:192px;margin:8px 0 0;padding:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;border:1px solid rgba(160,200,255,.22);border-radius:12px;background:rgba(255,255,255,.04);font-size:13px;line-height:1.35;color:#c9d7ef;overflow-y:auto;transform-origin:top center;transform:perspective(800px) rotateX(-75deg);opacity:0;transition:transform .24s ease,opacity .16s ease}#evw .adw.on .ad{transform:none;opacity:1}#evw .ad .dh{margin-bottom:2px}#evw .ad .dbg{flex:none;width:38px;display:flex;align-items:center;justify-content:center}#evw .ad .dbg svg{max-width:100%;max-height:44px;width:auto;height:auto}#evw .ad .pb{height:8px;border-radius:5px;background:#17233b;overflow:hidden}#evw .ad .pb i{display:block;height:100%;border-radius:5px}#evw .ad small{font-size:12px;color:#a9bddd}
 #evw .cz{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 40%,#16336a,#050b1a 75%);overflow:hidden}
 .cz .cst{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:94vw;padding-top:6vmin}
 .cz .ch{position:relative;width:clamp(120px,34vmin,260px)}.cz .ch svg{width:100%;display:block;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}.cz .ch .lid{transform-origin:7px 30px;transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
@@ -1358,20 +1359,41 @@ function achCheck(sc){if(!tok)return;const st=ach.st;if(!st){achSync();return}co
  if(ACH.some(a=>!ach.e.includes(a[0])&&est[a[3]]>=a[4]))achSync()}
 let achF='all';
 const ACHC=[['all','Все'],['g','🎁 Забрать'],['w','Волны'],['e','Враги'],['b','Боссы'],['s','Очки']],achCat=a=>a[3]=='w'||a[3]=='m'?'w':a[3]=='b'?'b':a[3]=='s'?'s':'e';
-const achLv=a=>{const w=a[5]+a[6]*40;return w<=300?1:w<=800?2:w<=1500?3:w<=2500?4:w<=4000?5:w<=6000?6:w<=6500?7:8},achBg=a=>PFX.badge(a[8]||achCat(a)+achLv(a));
+const achLv=a=>{const w=a[5]+a[6]*40;return w<=300?1:w<=800?2:w<=1500?3:w<=2500?4:w<=4000?5:w<=6000?6:w<=6500?7:8},achBg=(a,s)=>PFX.badge(a[8]||achCat(a)+achLv(a),s);
 function achOpen(){if(!tok)return needLogin('🏆 Достижения');
  achSync().then(j=>{if(!j){ppShow('Не получилось','Нет связи с сервером.',[['Ок']]);return}achShow(j)})}
+let achSel=''; // выбранное достижение: над сеткой разворачивается одна карточка с подробностями, повторный тап по плитке закрывает её
+function achDet(a){const st=ach.st||{},got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),cur=ach.t==a[0],v=Math.min(st[a[3]]|0,a[4]),pc=Math.round(v/a[4]*100),num=x=>x>=1000?x.toLocaleString('ru'):x;
+ return '<div class="dh"><span class="dbg">'+achBg(a,30)+'</span><div><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span></div></div>'+
+  '<div class="pb"><i style="width:'+pc+'%;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></i></div>'+
+  '<small>Прогресс: '+num(v)+' / '+num(a[4])+(got?' · ✅ выполнено':can?' · 🎁 награда не забрана':'')+'</small>'+
+  '<small>Награда: '+achRw(a)+'</small>'+
+  (got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')}
 function achShow(j){
   const st=j.st,fresh=ACH.filter(a=>ach.e.includes(a[0])&&!ach.c.includes(a[0])),done=ACH.filter(a=>ach.c.includes(a[0])).length;
   if(achF=='g'&&!fresh.length)achF='all';
-  const L=ACH.filter(a=>achF=='all'||(achF=='g'?fresh.includes(a):achCat(a)==achF)),
-  rows=L.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),v=Math.min(st[a[3]]|0,a[4]),pc=Math.round(v/a[4]*100),cur=ach.t==a[0],num=x=>x>=1000?x.toLocaleString('ru'):x;
-   return '<div class="dt"><div class="dh"><div><b>'+(got?'🏆 ':can?'🎁 ':'🔒 ')+'<span style="opacity:'+(got||can?1:.45)+'">'+achBg(a)+'</span> '+a[1]+'</b><span>'+a[2]+' · '+num(v)+' / '+num(a[4])+'</span></div></div><div style="height:8px;border-radius:5px;background:#17233b;margin:8px 0"><div style="height:100%;width:'+pc+'%;border-radius:5px;background:'+(got||can?'#f2c14e':'#4f78c4')+'"></div></div><small>Награда: '+achRw(a)+'</small>'+(got?'<div class="oa"><button data-t="'+(cur?'':a[0])+'">'+(cur?'Снять титул':'Надеть титул')+'</button></div>':can?'<div class="oa"><button data-g="'+a[0]+'">🎁 Получить</button></div>':'')+'</div>'}).join('');
-  const cur=ACH.find(a=>a[0]==ach.t),chips='<div class="oa" style="flex-wrap:wrap;margin:6px 0">'+ACHC.filter(c=>c[0]!='g'||fresh.length).map(c=>'<button data-f="'+c[0]+'" style="flex:0 1 auto;padding:7px 11px;font-size:13px'+(c[0]==achF?';outline:2px solid #f2c14e':'')+'">'+c[1]+(c[0]=='g'?' ('+fresh.length+')':'')+'</button>').join('')+'</div>',
-  w=invWin('<h2>🏆 Достижения</h2><p>Выполнено: <b>'+done+' из '+ACH.length+'</b>. От лёгких к сложным. Сначала заберите награду, после этого можно надеть титул (он виден в рейтинге и в карточке игрока). Сейчас: <b>'+(cur?cur[1]:'не выбран')+'</b></p>'+chips+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+(rows||'<p>Здесь пока пусто.</p>'));
+  const L=ACH.filter(a=>achF=='all'||(achF=='g'?fresh.includes(a):achCat(a)==achF));
+  if(achSel&&!L.some(a=>a[0]==achSel))achSel=''; // фильтр убрал выбранное — карточку закрываем
+  const cur=ACH.find(a=>a[0]==ach.t),
+  tiles=L.map(a=>{const got=ach.c.includes(a[0]),can=ach.e.includes(a[0]),on=achSel==a[0];
+   return '<button class="ac'+(on?' on':'')+(got?' got':can?' can':' lk')+'" data-a="'+a[0]+'" title="'+esc(a[1])+'" aria-pressed="'+(on?'true':'false')+'">'+achBg(a,34)+(got?'<i>🏆</i>':can?'<i>🎁</i>':'')+'</button>'}).join(''),
+  chips='<div class="oa" style="flex-wrap:wrap;margin:6px 0">'+ACHC.filter(c=>c[0]!='g'||fresh.length).map(c=>'<button data-f="'+c[0]+'" style="flex:0 1 auto;padding:7px 11px;font-size:13px'+(c[0]==achF?';outline:2px solid #f2c14e':'')+'">'+c[1]+(c[0]=='g'?' ('+fresh.length+')':'')+'</button>').join('')+'</div>',
+  w=invWin('<h2>🏆 Достижения</h2><p>Выполнено: <b>'+done+' из '+ACH.length+'</b>. От лёгких к сложным. Сначала заберите награду, после этого можно надеть титул (он виден в рейтинге и в карточке игрока). Сейчас: <b>'+(cur?esc(cur[1]):'не выбран')+'</b></p>'+chips+(fresh.length>1?'<div class="oa"><button data-g="all">🎁 Получить всё ('+fresh.length+')</button></div>':'')+(L.length?'<div class="adw" id="adw"><div class="ad" id="adp"></div></div><div class="ag">'+tiles+'</div>':'<p>Здесь пока пусто.</p>'));
+  const adw=$('#adw'),adp=$('#adp');
+  const show=id=>{const a=ACH.find(x=>x[0]==id);if(!a)return;achSel=id;
+   w.querySelectorAll('.ac').forEach(x=>{const on=x.dataset.a==id;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on?'true':'false')});
+   adp.innerHTML=achDet(a);
+   adp.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({t:b.dataset.t}).then(()=>achOpen())});
+   adp.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())});
+   adw.classList.remove('on');void adw.offsetHeight;adw.classList.add('on'); // разворот каждый раз для нового содержимого
+   setTimeout(()=>{if(adw.classList.contains('on'))adw.scrollIntoView({block:'nearest',behavior:'smooth'})},220)}; // карточка выше сетки: после разворота подкручиваем окно, чтобы она была видна целиком
   w.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{achF=b.dataset.f;achShow(j)});
-  w.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({t:b.dataset.t}).then(()=>achOpen())});
-  w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())})}
+  w.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{w.querySelectorAll('button').forEach(x=>x.disabled=true);achSync({claim:b.dataset.g}).then(()=>achOpen())});
+  if(adw)w.querySelectorAll('.ac').forEach(b=>b.onclick=()=>{if(b.dataset.a==achSel&&adw.classList.contains('on')){close()}else show(b.dataset.a)});
+  const close=()=>{achSel='';adw.classList.remove('on');w.querySelectorAll('.ac.on').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-pressed','false')})};
+  if(adw)adp.onclick=e=>{if(!e.target.closest('button'))close()} // тап по самой карточке тоже закрывает: плитка может уйти за край
+  if(adw&&achSel)show(achSel) // после получения награды карточка остаётся открытой на том же достижении
+}
 $('#acb').onclick=achOpen;
 function ctlOpen(){const row=(k,t,d)=>'<div class="dt" style="min-height:0"><b>'+t+': <span id="cv'+k+'">'+Math.round(CTL[k]*100)+'%</span></b><small>'+d+'</small><input type="range" data-c="'+k+'" min="50" max="250" step="10" value="'+Math.round(CTL[k]*100)+'" style="width:100%"></div>';
  const w=invWin('<h2>🎮 Управление</h2><p>Чем выше чувствительность, тем меньше нужно отводить палец от центра джойстика, а башня поворачивается быстрее. Хранится на этом устройстве.</p>'+row('m','Движение','Насколько быстро танк набирает полную скорость')+row('a','Прицел','Скорость поворота башни и отклик правого джойстика')+'<p>На компьютере: WASD — движение, мышь — прицел, клик и пробел — огонь. Клавиши 1–3 — снаряды (ББ, БП, ОФ), 4 — залп, 5 — щит, 6 — двойная стрельба, 7 — ремкомплект, 8 — автоприцел. Пока автоприцел активен, башня сама ведёт на ближайшего врага, а мышь, клик и пробел только стреляют.</p>'+'<div class="oa"><button id="ctr">Сбросить (100%)</button></div>');
