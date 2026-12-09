@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Макет: рейтинг, волны и боссы</title>
+<style>
+:root{--bg:#16181a;--panel:#23272a;--line:#3a4044;--text:#e9e4d8;--muted:#9aa3a8;--rust:#c2511f;--rustHi:#e8743a;--gold:#f2c14e;--silver:#c9d3e0;--bronze:#cd8b5a;--wave:#4aa8ff;--boss:#ff6a3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:"Trebuchet MS",Verdana,sans-serif;padding:16px}
+h1{font:700 1.6rem Impact,"Arial Narrow",sans-serif;letter-spacing:.03em;color:var(--rustHi);text-align:center;margin:0 0 4px;text-transform:uppercase}
+.sub{color:var(--muted);text-align:center;margin:0 0 18px;font-size:.85rem;line-height:1.4}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1100px;margin:0 auto;align-items:start}
+.cardb{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--rust);border-radius:12px;padding:16px}
+.cardb h2{font:700 1.1rem Impact,"Arial Narrow",sans-serif;letter-spacing:.03em;margin:0 0 4px}
+.cardb p.d{color:var(--muted);font-size:.8rem;line-height:1.45;margin:0 0 12px}
+/* ===== рейтинг: те же правила, что в index.html ===== */
+.tabs2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.tabs2 button{width:100%;font-size:.9rem;padding:8px 6px;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;font:inherit;cursor:pointer}
+.tabs2 button.on{background:var(--rust);border-color:var(--rust);color:#fff;font-weight:700}
+#lbdesc{min-height:3.2em;margin:0 0 8px;color:var(--muted);font-size:.85rem;line-height:1.4}
+.lbwrap{max-height:50vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin-bottom:8px;scrollbar-width:thin;scrollbar-color:rgba(233,228,216,.3) transparent;scrollbar-gutter:stable}
+.lb{width:100%;border-collapse:collapse;text-align:left}
+.lb td,.lb th{padding:7px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
+.lb th{color:var(--muted);font-weight:400}
+.lb tr.me td{color:var(--rustHi);font-weight:700}
+.lb .pfx{margin:0 12px 0 6px}
+.lb td.rk{width:54px;vertical-align:middle;padding:7px 6px 7px 10px}
+.lb tr.p1 td.rk{color:var(--gold)}
+.lb tr.p2 td.rk{color:var(--silver)}
+.lb tr.p3 td.rk{color:var(--bronze)}
+.lb .dlt{display:block;margin-top:2px;font-size:.72rem;font-weight:700;line-height:1}
+.lb .dlt.up{color:#6fe08a}.lb .dlt.dn{color:var(--muted)}
+.lb td.num{text-align:right;vertical-align:middle;font-weight:700;font-size:1.15rem;font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:10px}
+.lb td.num small{display:block;font-size:.7rem;font-weight:400;color:var(--muted);text-transform:lowercase}
+.lb .tch{margin-top:3px;font-size:.72rem}
+.lb tr.pfx-pl td{padding-top:12px;padding-bottom:12px}
+.lb tr.pfx-pl td.num{padding-right:16px}
+/* ===== плашки волны и босса: как #ov .evc ===== */
+.pill{--ec:#4aa8ff;--eg:74,168,255;position:relative;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 18px;min-height:66px;border-radius:999px;border:2px solid var(--ec);background:linear-gradient(90deg,rgba(8,16,36,.82),rgba(20,40,80,.72));box-shadow:0 0 6px 0 rgba(var(--eg),.35),inset 0 0 8px rgba(var(--eg),.15);margin:0 0 10px}
+.pill.boss{--ec:#ff6a3d;--eg:255,106,61}
+.pill .et{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.pill b{font-size:15px;white-space:nowrap}
+.pill small{font-size:12px;color:#c4d4ee}
+.pill .bz{position:absolute;top:50%;width:14px;height:34px;margin-top:-17px;fill:none;stroke:#fff7c2;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 4px rgb(var(--eg)))}
+.pill .bz.l{left:-9px}.pill .bz.r{right:-9px;transform:scaleX(-1)}
+.pill.pulse{animation:evp 1.9s ease-in-out infinite}
+@keyframes evp{0%,100%{box-shadow:0 0 6px 0 rgba(var(--eg),.35),inset 0 0 8px rgba(var(--eg),.15)}50%{box-shadow:0 0 18px 3px rgba(var(--eg),.8),inset 0 0 14px rgba(var(--eg),.35)}}
+/* ===== окно босса: как #evw .bx ===== */
+.bxcard{--ec:#ff6a3d;--eg:255,106,61;width:100%;max-width:420px;padding:16px;border:2px solid var(--ec);border-radius:22px;background:linear-gradient(180deg,#112a55,#0c1c3c);box-shadow:0 0 24px rgba(var(--eg),.5)}
+.bxcard h3{margin:0 0 4px;font-size:20px}
+.bxcard p{margin:6px 0;color:#c9d7ef;font-size:13px;line-height:1.45}
+.bxcard .rw{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid rgba(160,200,255,.18);font-size:14px}
+.bxcard .rw span{color:#a9bddd}.bxcard .rw b{color:#fff}
+.bxcard .oa{margin-top:8px}
+.bxcard .oa button{width:100%;padding:9px 2px;font-size:14px;background:var(--ec);color:#fff;border:0;border-radius:10px;font-weight:700;font:inherit;font-weight:700;cursor:pointer}
+/* ===== HUD босса: как #wbh ===== */
+.wbh{width:100%;max-width:440px;font-weight:700;text-shadow:0 1px 3px #000}
+.wbh .r1{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
+.wbh .b{position:relative;height:14px;border-radius:8px;background:rgba(0,0,0,.55);overflow:hidden;margin-bottom:4px;border:1px solid rgba(255,255,255,.18)}
+.wbh .b i{position:absolute;left:0;top:0;bottom:0;display:block}
+.wbh .b span{position:absolute;inset:0;text-align:center;font-size:11px;line-height:14px}
+.wbh .h i{width:74%;background:linear-gradient(90deg,#ff6a3d,#ffb347)}
+.wbh .c i{width:38%;background:linear-gradient(90deg,#4aa8ff,#b57bff)}
+/* ===== состояния ===== */
+.sts{display:grid;gap:8px}
+.st{border:1px dashed var(--line);border-radius:10px;padding:10px;font-size:.85rem;color:var(--muted)}
+.st b{display:block;color:var(--text);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+.st.err{color:var(--rustHi)}
+.note{max-width:1100px;margin:18px auto 0;color:var(--muted);font-size:.8rem;line-height:1.5;text-align:center}
+@media (prefers-reduced-motion:reduce){.pill.pulse{animation:none}}
+</style>
+</head>
+<body>
+<h1>Макет: рейтинг, волны, боссы</h1>
+<p class="sub">Статическая страница для сравнения стиля. Не игра: данные и цифры придуманы для примера.<br>Украшения — настоящие, из <b>frames.js</b> (<code>fr:bp</code>, <code>dc:bp</code>, <code>bg:bp</code>).</p>
+
+<div class="grid">
+
+  <div class="cardb">
+    <h2>Рейтинг · Танчики · Волны</h2>
+    <p class="d">Так выглядит список: место, аватар с рамкой, ник, крупное число волны. Топ-3 цветом места, своя строка с подложкой.</p>
+    <div class="tabs2"><button class="on">Волны</button><button>Боссы</button></div>
+    <p id="lbdesc">Лучшая волна в забеге. Обновляется раз в 5 минут.</p>
+    <div class="lbwrap">
+      <table class="lb">
+        <thead><tr><th>#</th><th>Игрок</th><th style="text-align:right">Волна</th></tr></thead>
+        <tbody id="lbb"></tbody>
+      </table>
+    </div>
+    <p style="color:var(--muted);font-size:.8rem;margin:0">▲ и ▼ — рост и падение места с прошлого раза. Хранится в браузере.</p>
+  </div>
+
+  <div class="cardb">
+    <h2>Строка с украшениями</h2>
+    <p class="d">Рамка, украшение, подложка и титул крупно. В строке списка — только рамка и подложка, чтобы молнии не задевали цифры.</p>
+    <div id="bigrow" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:12px"></div>
+    <p class="d" style="margin:12px 0 0">Правила: аватар 28 px в списке, молнии не шире 1.4 радиуса, ниже топ-3 украшения не анимируются.</p>
+  </div>
+
+  <div class="cardb">
+    <h2>Волна</h2>
+    <p class="d">Плашка волны: цвет — синий «волна», без пульса, потому что это состояние, а не призыв.</p>
+    <div class="pill">
+      <div class="et"><b>Волна 12 · ⭐ Элита</b><small>Ночная карта · ветер</small></div>
+    </div>
+    <p class="d" style="margin:10px 0 8px">Так зовёт нажать — объявление с пульсом:</p>
+    <div class="pill pulse">
+      <div class="et"><b>📋 Задания недели</b><small>новая награда · 3 дня</small></div>
+      <svg class="bz l" viewBox="0 0 14 34" aria-hidden="true"><path d="M9 1 3 13h4l-2 9 7-13H7z"/></svg>
+      <svg class="bz r" viewBox="0 0 14 34" aria-hidden="true"><path d="M9 1 3 13h4l-2 9 7-13H7z"/></svg>
+    </div>
+  </div>
+
+  <div class="cardb">
+    <h2>Босс</h2>
+    <p class="d">Плашка босса — оранжевая рамка, та же форма. Ниже окно босса и полоса HUD в бою.</p>
+    <div class="pill boss">
+      <div class="et"><b>⚠ БОСС «Каратель»</b><small>5-я волна · попыток 3</small></div>
+    </div>
+    <div class="bxcard" style="margin-bottom:12px">
+      <h3>⚠ Каратель</h3>
+      <p>Броня 150 000 HP. Держитесь в стороне от красной зоны.</p>
+      <div class="rw"><span>Попытки</span><b>3</b></div>
+      <div class="rw"><span>Время на бой</span><b>1:30</b></div>
+      <div class="oa"><button>⚔ В бой</button></div>
+    </div>
+    <p class="d" style="margin:0 0 6px">HUD босса в бою — без рамок и свечения:</p>
+    <div class="wbh">
+      <div class="r1"><span>👹 Каратель</span><span>⏱ 0:42 · урон 24 300</span></div>
+      <div class="b h"><i></i><span>111 000 HP</span></div>
+      <div class="b c"><i></i><span>⚡ разряд 38%</span></div>
+    </div>
+  </div>
+
+  <div class="cardb">
+    <h2>Состояния списка</h2>
+    <p class="d">Три коротких текста. Держим высоту блока, чтобы окно не прыгало.</p>
+    <div class="sts">
+      <div class="st"><b>Загрузка</b>Загрузка…</div>
+      <div class="st"><b>Пусто</b>Пока нет результатов.</div>
+      <div class="st err"><b>Ошибка</b>Не удалось загрузить рейтинг. Проверьте связь.</div>
+    </div>
+  </div>
+
+</div>
+
+<p class="note">Цвета и радиусы взяты из игры: <code>--panel #23272a</code>, <code>--line #3a4044</code>, <code>--rustHi #e8743a</code>,
+золото <code>#f2c14e</code>, волна <code>#4aa8ff</code>, босс <code>#ff6a3d</code>, окно <code>#112a55 → #0c1c3c</code>.
+Серебро <code>#c9d3e0</code> и бронза <code>#cd8b5a</code> — новые оттенки той же палитры.</p>
+
+<script src="frames.js"></script>
+<script>
+var ROWS=[
+  {n:'Тигр',w:48,s:214300,b:7,f:['fr:bp','dc:bp','bg:bp'],ti:'Громила',tv:'e5',d:2},
+  {n:'Вольт',w:44,s:190400,b:6,f:['fr:bp','',''],d:-1},
+  {n:'Кувалда',w:41,s:176900,b:4,f:['','','']},
+  {n:'Заря',w:37,s:150200,b:3,f:['','dc:bp',''],d:1},
+  {n:'Гром',w:31,s:120000,b:1,f:['','','']},
+  {n:'Тестер',w:26,s:96000,b:2,f:['fr:bp','dc:bp','bg:bp'],me:true,ti:'Участник',tv:'w4',d:-2}
+];
+var tb=document.getElementById('lbb');
+ROWS.forEach(function(p,i){
+  var tr=document.createElement('tr');
+  if(i<3)tr.className='p'+(i+1);
+  if(p.me)tr.className=(tr.className?tr.className+' ':'')+'me';
+  var rk=document.createElement('td');rk.className='rk';rk.textContent=i+1;
+  if(p.d){var s=document.createElement('span');s.className='dlt '+(p.d>0?'up':'dn');s.textContent=(p.d>0?'▲':'▼')+Math.abs(p.d);rk.appendChild(s)}
+  tr.appendChild(rk);
+  var nm=document.createElement('td');
+  if(window.PFX)nm.appendChild(PFX.el('',p.n,[(p.f||[])[0]||'','',(p.f||[])[2]||''],28)); // в строке списка — рамка и подложка, украшение показываем крупно
+  var a=document.createElement('b');a.textContent=p.n;nm.appendChild(a);
+  if(p.ti&&window.PFX){var ch=PFX.chip(p.ti,p.tv);ch.className='pfx-chip tch';nm.appendChild(document.createElement('br'));nm.appendChild(ch)}
+  tr.appendChild(nm);
+  var num=document.createElement('td');num.className='num';num.textContent=p.w;
+  var sm=document.createElement('small');sm.textContent='волна';num.appendChild(sm);
+  tr.appendChild(num);
+  tb.appendChild(tr);
+  if(window.PFX&&p.me&&p.f&&p.f[2])PFX.row(tr,p.f,1);
+});
+var big=document.getElementById('bigrow');
+if(window.PFX){
+  big.appendChild(PFX.el('','Тигр',['fr:bp','dc:bp','bg:bp'],64));
+  var w=document.createElement('div');
+  var b=document.createElement('b');b.textContent='Тигр · место 1';b.style.fontSize='1rem';
+  w.appendChild(b);w.appendChild(document.createElement('br'));
+  var ch2=PFX.chip('Громила','e5');w.appendChild(ch2);
+  var t=document.createElement('small');t.textContent=' рамка + украшение + подложка';t.style.color='#9aa3a8';w.appendChild(t);
+  big.appendChild(w);
+}
+</script>
+</body>
+</html>

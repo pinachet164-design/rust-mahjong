@@ -59,7 +59,12 @@ button:focus-visible{outline:3px solid var(--text);outline-offset:2px}
 .user img{width:28px;height:28px;border-radius:50%;border:2px solid var(--rust)}
 a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;border-radius:8px;padding:8px 14px;border:1px solid #3d5a7a}
 .lbbox{max-width:460px}
-.lbwrap{max-height:55vh;overflow:auto;margin-bottom:12px}
+.lbwrap{max-height:50vh;min-height:200px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin-bottom:12px;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable}
+.lbwrap.scr{scrollbar-color:rgba(233,228,216,.3) transparent}
+.tabs2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}.tabs2 button{width:100%;font-size:.9rem;padding:8px 6px}
+#lbdesc{min-height:3.2em;margin:0 0 8px}
+.lb .pfx{margin:0 12px 0 6px}
+.lb td.rk{width:46px;padding-right:8px;font-variant-numeric:tabular-nums}
 .lb{width:100%;border-collapse:collapse;text-align:left}
 .lb td,.lb th{padding:7px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
 .lb th{color:var(--muted);font-weight:400}
@@ -106,7 +111,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 
 <div class="ov" id="lbov"><div class="box lbbox">
   <h2>Рейтинг</h2>
-  <div class="row" style="margin-bottom:10px"><button id="tabc">По прохождениям</button><button class="alt" id="tabs">По скорости</button></div>
+  <div class="tabs2"><button id="tabc">Прохождения</button><button class="alt" id="tabs">Скорость</button></div>
   <p id="lbdesc"></p>
   <div class="lbwrap"><table class="lb"><thead><tr><th>#</th><th>Игрок</th><th id="lbh">Прошёл</th></tr></thead><tbody id="lbb"></tbody></table></div>
   <p id="lbmsg"></p>
@@ -506,17 +511,19 @@ function loadLb(mode){
       var tr=document.createElement('tr');if(me&&p.id===me.sid)tr.className='me';
       var c1=document.createElement('td');c1.textContent=i+1;
       var c2=document.createElement('td');
-      if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';c2.appendChild(im)}
+      if(window.PFX)c2.appendChild(PFX.el(p.a||'',p.n,p.f||['','',''],22));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';c2.appendChild(im)}
       var a=document.createElement('a');a.textContent=p.n;if(/^\d{17}$/.test(p.id)){a.href='https://steamcommunity.com/profiles/'+p.id;a.target='_blank';a.rel='noopener'}c2.appendChild(a);
       var c3=document.createElement('td');c3.textContent=mode==='speed'?fmtMs(p.ms):p.c;
       tr.appendChild(c1);tr.appendChild(c2);tr.appendChild(c3);body.appendChild(tr);
     });
-  }).catch(function(){msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
+  }).catch(function(){msg.textContent='Не удалось загрузить рейтинг. Проверьте связь.'});
 }
 $('lb').onclick=openLb;
 $('tabc').onclick=function(){loadLb('count')};
 $('tabs').onclick=function(){loadLb('speed')};
 $('lbclose').onclick=function(){$('lbov').classList.remove('show');running=!$('ov').classList.contains('show')};
+// Ползунок списка показываем только пока его крутят (как в index.html)
+document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classList||!w.classList.contains('lbwrap'))return;w.classList.add('scr');clearTimeout(w.__st);w.__st=setTimeout(function(){w.classList.remove('scr')},600)},true);
 function loadPromos(){
   if(!tok)return;
   api('/api/promos').then(function(j){for(var n=1;n<=LEVELS.length;n++)if(hasReward(n)&&j.promos[n])setCard(n,j.promos[n],j.exp&&j.exp[n])}).catch(function(){});

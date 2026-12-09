@@ -53,6 +53,8 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb th{color:var(--muted);font-weight:400}
 .lb tr.me td{color:var(--rustHi);font-weight:700}
 .lb .pfx{margin:0 12px 0 6px}
+.lb td.rk,.lb .rkt td.rk{font-variant-numeric:tabular-nums}
+.lb .dlt{display:inline-block;margin-left:4px;font-size:.72rem;font-weight:700;vertical-align:middle}.lb .dlt.up{color:#6fe08a}.lb .dlt.dn{color:var(--muted)}
 .cmpv{height:112px;display:flex;align-items:center;justify-content:center;margin:2px 0 6px}.cmpv .pfx{margin:0}
 .cmg button.avb{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px}.cmg button.avb img{width:30px;height:30px;border-radius:50%;object-fit:cover;background:#111}
 .cmh{margin:10px 0 4px;color:var(--muted);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;text-align:left}
@@ -419,9 +421,15 @@ function copyText(t,b){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,old);else old();
 }
 function avAppend(host,p,sz){if(window.PFX&&PFX.has(p.f)){host.appendChild(PFX.el(p.a,p.n,p.f,sz||24));return}if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';host.appendChild(im)}}
+// Рост и падение места: прошлые места лежат в браузере (rm-lbrank), на сервер ничего не уходит
+var LB_PREV=null;
+function lbMarks(){if(LB_PREV)return LB_PREV;try{LB_PREV=JSON.parse(localStorage.getItem('rm-lbrank')||'{}')||{}}catch(e){LB_PREV={}}return LB_PREV}
+function lbCell(td,i,p,M){var prev=(M&&lbMarks()[M.id])||{},old=prev&&prev[p.id];td.textContent=i+1;if(!M||!old||old===i+1)return;var s=document.createElement('span'),d=old-(i+1);s.className='dlt '+(d>0?'up':'dn');s.textContent=(d>0?'▲':'▼')+Math.abs(d);td.appendChild(s)}
+// Снимок LB_PREV держим до конца загрузки страницы: при повторной отрисовке той же вкладки стрелки остаются на месте
+function lbSave(M,list){try{var all={};try{all=JSON.parse(localStorage.getItem('rm-lbrank')||'{}')||{}}catch(e){}var m={};list.forEach(function(p,i){m[p.id]=i+1});all[M.id]=m;localStorage.setItem('rm-lbrank',JSON.stringify(all))}catch(e){}}
 function layRow(p,i,body,M){ // плашка-картинка целиком: рамка и молнии только у номера места, аватар/ник/титул стоят в заданных админом точках
   var pl=PFX.plateOf(p.f),isMe=me&&p.id===me.sid,r=document.createElement('tr');r.className='bn lay'+(isMe?' me':'');body.appendChild(r);
-  var kw=document.createElement('td');kw.className='rkw';var kt=document.createElement('table');kt.className='rkt';var kr=document.createElement('tr'),kd=document.createElement('td');kd.className='rk';kd.textContent=i+1;kr.appendChild(kd);kt.appendChild(kr);kw.appendChild(kt);r.appendChild(kw);
+  var kw=document.createElement('td');kw.className='rkw';var kt=document.createElement('table');kt.className='rkt';var kr=document.createElement('tr'),kd=document.createElement('td');kd.className='rk';lbCell(kd,i,p,M||{});kr.appendChild(kd);kt.appendChild(kr);kw.appendChild(kt);r.appendChild(kw);
   var nm=document.createElement('div');nm.textContent=p.n;
   if(M&&M.v){var sv=document.createElement('small');sv.textContent=(M.vl||'')+M.v(p);nm.appendChild(sv)}
   var td=document.createElement('td');td.className='bc';
@@ -432,7 +440,7 @@ function layRow(p,i,body,M){ // плашка-картинка целиком: р
 function cardRows(p,i,body,M){
   if(window.PFX){var pl0=PFX.plateOf(p.f);if(pl0&&PFX.useCard(pl0))return layRow(p,i,body,M)} // строка рейтинга Танчиков: аватар по центру, ник под ним, подложка на всю строку; результаты — в карточке игрока
   var isMe=me&&p.id===me.sid,r=document.createElement('tr');r.className='bn'+(isMe?' me':'');body.appendChild(r);
-  var rk=document.createElement('td');rk.className='rk';rk.textContent=i+1;r.appendChild(rk);
+  var rk=document.createElement('td');rk.className='rk';lbCell(rk,i,p,M||{});r.appendChild(rk);
   var td=document.createElement('td');td.className='bc';
   var av=document.createElement('div');av.className='bav';
   if(window.PFX)av.appendChild(PFX.el(p.a,p.n,p.f||['','',''],54));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';av.appendChild(im)}
@@ -454,7 +462,7 @@ function loadLb(id){
     j.players.forEach(function(p,i){
       if(M.cards){var tb=document.createElement('tbody');tb.className='lbcard';body.parentNode.appendChild(tb);cardRows(p,i,tb,M);return}
       var tr=document.createElement('tr');if(me&&p.id===me.sid)tr.className='me';
-      var c1=document.createElement('td');c1.textContent=i+1;
+      var c1=document.createElement('td');lbCell(c1,i,p,M);
       var c2=document.createElement('td');
       avAppend(c2,p);
       var a=document.createElement('a');a.textContent=p.n;a.style.cursor='pointer';a.onclick=function(e){e.stopPropagation();openPlayer(p)};c2.appendChild(a);
@@ -463,7 +471,7 @@ function loadLb(id){
       if(!M.more){tr.style.cursor='pointer';tr.onclick=function(){openPlayer(p)}}
       if(M.more){tr.style.cursor='pointer';var mr=null;tr.onclick=function(e){if(e.target.tagName==='A')return;if(mr){mr.remove();mr=null;return}mr=document.createElement('tr');var d=document.createElement('td');d.colSpan=3;d.style.cssText='white-space:pre-line;font-size:.85rem;opacity:.85;text-align:left';d.textContent=M.more(p);mr.appendChild(d);tr.after(mr)}}
     });
-  }).catch(function(){if(lbMode===id)msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
+  lbSave(M,j.players);}).catch(function(){if(lbMode===id)msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
 }
 $('lb').onclick=function(){$('lbov').classList.add('show');showPick()};
 $('lbclose').onclick=function(){$('lbov').classList.remove('show')};
@@ -498,6 +506,7 @@ function goBack(){
 if(!_lk&&!_er)goBack();
 if(/[#&]profile/.test(_h)&&me){openProfile();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 if(/[#&]login/.test(_h)&&!me){openLogin();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
+if(/[#&]rating/.test(_h)){$('lbov').classList.add('show');showPick();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
 </script>
 </body>
 </html>
