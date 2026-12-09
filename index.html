@@ -48,7 +48,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lbwrap{max-height:50vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin-bottom:12px;scrollbar-width:thin;scrollbar-color:transparent transparent;scrollbar-gutter:stable}
 /* Пока список крутят — ползунок бледный, в покое его нет; прокрутка не переходит в само окно */
 .lbwrap.scr{scrollbar-color:rgba(233,228,216,.3) transparent}
-.lb{width:100%;border-collapse:collapse;text-align:left}
+.lb{width:100%;border-collapse:collapse;text-align:left;table-layout:fixed}
 .lb td,.lb th{padding:7px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
 .lb th{color:var(--muted);font-weight:400}
 .lb tr.me td{color:var(--rustHi);font-weight:700}
@@ -64,7 +64,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb tr.cmp td.cn .pfx{margin:0 18px 0 0}
 .lb tr.cmp td.cn b{font-weight:700;font-size:1.02rem}
 .lb tr.cmp td.cn .tch{vertical-align:middle;font-size:.62rem;padding:.1em .45em;line-height:1.15;margin-left:4px}
-.lb tr.cmp td.cv{text-align:right;padding-right:10px;white-space:nowrap}
+.lb tr.cmp td.cv{text-align:right;padding-right:10px;white-space:nowrap;width:76px}
 .lb tr.cmp td.cv b{display:block;font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
 .lb tr.cmp td.cv small{display:block;font-size:.7rem;color:var(--muted);font-weight:400}
 .lb tr.cmp.pfx-pl td.cv{padding-right:16px}
@@ -131,6 +131,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb .sum{display:block;font-size:.8rem;color:var(--rustHi);font-weight:400;margin-top:2px}
 .lb tr.ch td,.lb tr.cm td{border-bottom:0;padding-top:4px;padding-bottom:4px}.lb tr.ch td{padding-top:9px}
 .lb tr.ce td{padding-top:4px;padding-bottom:9px}.lb td.rk{vertical-align:top;padding-top:11px}
+@media (max-width:360px){.lb tr.cmp td.cr{width:42px;padding-left:4px}.lb tr.cmp td.cv{width:56px;padding-right:6px}}
 @media (max-width:700px){h1{font-size:1.8rem}.top{justify-content:center}}
 </style>
 </head>
