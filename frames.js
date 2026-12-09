@@ -234,7 +234,25 @@
   function preview(kind, d, size) {
     define({ [kind + ':__pv']: { n: '…', d: d } });
     if (kind === 'av') { var im = document.createElement('img'); im.src = d.img || ''; im.alt = ''; im.style.cssText = 'width:' + (size || 64) + 'px;height:' + (size || 64) + 'px;border-radius:50%;object-fit:cover;border:2px solid var(--rust,#c4511f)'; return im; }
-    if (kind === 'bg') { var t = document.createElement('table'), tr = document.createElement('tr'), td = document.createElement('td'); t.style.cssText = 'width:100%;border-collapse:collapse'; td.style.cssText = (d.img ? '' : 'height:56px;') + 'padding:0 12px;text-align:left'; td.appendChild(el('', 'A', ['', '', ''], 32)); td.appendChild(document.createTextNode('Ник игрока')); tr.appendChild(td); t.appendChild(tr); row(tr, ['', '', 'bg:__pv'], 1); return t; }
+    /* Превью подложки — та же строка, что в рейтинге (index.html, tr.cmp): те же столбцы, аватар 28 px,
+       отступы и шрифты. Ширину задаёт контейнер превью; высоту картинки считает row(). */
+    if (kind === 'bg') {
+      var t = document.createElement('table'), tr = document.createElement('tr');
+      t.style.cssText = 'width:100%;border-collapse:collapse;table-layout:fixed;text-align:left';
+      var H = d.img ? '' : 'height:68px;';
+      var rk = document.createElement('td'); rk.style.cssText = H + 'width:54px;padding:4px 6px 4px 10px;text-align:center;font-weight:700;color:#f2c14e'; rk.textContent = '1';
+      var cn = document.createElement('td'); cn.style.cssText = H + 'padding:4px 6px 4px 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+      var av = el('', 'A', ['', '', ''], 28); av.style.marginRight = '18px';
+      var nm = document.createElement('b'); nm.textContent = 'Ник игрока'; nm.style.cssText = 'font-size:1.02rem;font-weight:700;vertical-align:middle';
+      cn.appendChild(av); cn.appendChild(nm);
+      var cv = document.createElement('td'); cv.style.cssText = H + 'width:76px;padding:4px 16px 4px 6px;text-align:right;white-space:nowrap';
+      var vb = document.createElement('b'); vb.textContent = '48'; vb.style.cssText = 'display:block;font-size:1.2rem;font-weight:700;line-height:1.1';
+      var vs = document.createElement('small'); vs.textContent = 'Волна'; vs.style.cssText = 'display:block;font-size:.7rem;color:rgba(255,255,255,.8)';
+      cv.appendChild(vb); cv.appendChild(vs);
+      tr.appendChild(rk); tr.appendChild(cn); tr.appendChild(cv); t.appendChild(tr);
+      row(tr, ['', '', 'bg:__pv'], 1);
+      return t;
+    }
     if (kind === 'sg') { var b = document.createElement('span'); b.innerHTML = sgSvg(d, size || 64); return b.firstChild || b; }
     return el('', 'A', [kind === 'fr' ? 'fr:__pv' : '', kind === 'dc' ? 'dc:__pv' : '', ''], size || 64);
   }
