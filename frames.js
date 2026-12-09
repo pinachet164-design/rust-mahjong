@@ -79,9 +79,16 @@
       /* Строка рейтинга tr.cmp: единственное место, где заданы её размеры, отступы и шрифты.
          Эту разметку и эти правила делят список рейтинга (index.html) и превью подложки в админке. */
       ':root{--cmpw:calc(min(640px,100vw - 32px) - 56px);--cmpw-mj:calc(min(460px,100vw - 32px) - 56px)}' +
-      '.cmpbox{width:var(--cmpw);margin:0 auto;background:var(--panel,#23272a);zoom:calc(1 / var(--mz,1))}' +
+      '.cmpbox{width:var(--cmpw);margin:0 auto;background:var(--panel,#23272a);zoom:calc(1 / var(--mz,1));font-family:"Trebuchet MS",Verdana,sans-serif}' +
       '.cmpbox.mj{width:var(--cmpw-mj)}' +
       '.cmpbox table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}' +
+      /* В превью те же размеры шрифтов, что в списке: база шрифта панели в танчиках мельче */
+      '.cmpbox .lb td{font-size:.95rem}' +
+      '.cmpbox .lb tr.cmp td.cn b{font-size:1.02rem}' +
+      '.cmpbox .lb tr.cmp td.cv b{font-size:1.2rem}' +
+      // в панели есть #evw .dt small{12px}, он перебивает классы, поэтому !important
+      '.cmpbox .lb tr.cmp td.cv small{font-size:.7rem!important}' +
+      '.cmpbox .lb tr.cmp td.cr,.cmpbox .lb tr.cmp td.cv{line-height:normal}' +
       '.lyc{display:contents}' + // без сдвига блок не меняет разметку строки
       '.lyc.on{display:block}' + // со сдвигом блок получает свою рамку и transform
       '.cmpbox.edt .lyc,.cmpbox.edt .lyc.on{display:block;outline:1px dashed rgba(255,255,255,.6);outline-offset:2px;cursor:grab;touch-action:none;user-select:none}' +
