@@ -1530,6 +1530,17 @@ function cosClean(kind, d) { // оставляем только известны
     const v = Number(d[k]);
     if (Number.isFinite(v)) out[k] = Math.round(Math.min(sch[k][1], Math.max(sch[k][0], v)) * 1000) / 1000;
   }
+  if (kind === 'bg' && d.ly && typeof d.ly === 'object') { // раскладка строки из редактора: сдвиги блоков «место», «аватар с ником», «число» в % от размера строки
+    const ly = {};
+    for (const k of ['rk', 'cn', 'cv']) {
+      const a = d.ly[k];
+      if (!Array.isArray(a) || a.length !== 2) continue;
+      const x = Number(a[0]), y = Number(a[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      ly[k] = [Math.round(Math.max(-60, Math.min(60, x)) * 10) / 10, Math.round(Math.max(-60, Math.min(60, y)) * 10) / 10];
+    }
+    if (Object.keys(ly).length) out.ly = ly;
+  }
   const im = String(d.img || ''), dir = kind === 'av' ? 'avatar' : 'cos';
   if (new RegExp('^img\\/' + dir + '\\/[A-Za-z0-9_\\-\\/.]{1,80}\\.(png|webp|gif|jpg|jpeg|svg)$').test(im) && im.indexOf('..') < 0) out.img = im;
   if (kind === 'av') { delete out.colors; if (out.def) out.free = true; }
