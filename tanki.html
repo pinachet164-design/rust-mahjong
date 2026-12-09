@@ -1672,7 +1672,7 @@ const COSF={ // поля: [ключ, подпись, тип n|b|i|c|t|o, зна�
  dc:[['arcs','Молнии дугами по кругу, шт','n',4],['bolts','Молнии наружу, шт','n',0],['sparks','Искры, шт','n',8],['len','Длина молний (0–1)','n',.4],['width','Толщина линий','n',2],['img','Картинка (крылья, нимб…)','i',''],['imgScale','Размер картинки (×аватар)','n',1.7],['spin','Вращение картинки, с за оборот (0 — нет)','n',0],['pulse','Пульсация картинки','b',0]],
  av:[['img','Картинка аватара (папка img/avatar, лучше квадрат)','i',''],['free','Доступен всем (можно выбрать в «Украшения и ник»)','b',0],['def','Заглушка по умолчанию: его видят все, кто ничего не выбрал (одна; ставит и «Доступен всем»)','b',0]],
  rl:[['color','Цвет','c','#99aab5'],['icon','Значок (эмодзи, до 2 символов)','t',''],['dcid','Роль Discord (номер; ниже можно выбрать из списка)','t',''],['hide','Скрыть роль в профиле игрока (не показывать в карточке)','b',0],['reward','Роль-награда: можно давать за события и выдавать вручную','b',0],['lock','Запретить выдачу из игры (в игре и боту нельзя выдать или снять эту роль, например «Админ»)','b',0]],
- bg:[['edge','Бегущий ободок','b',1],['bolts','Молнии по краю','b',1],['sheen','Бегущий блик','b',1],['img','Картинка-фон (лучше узкая полоса или узор)','i',''],['imgDim','Затемнение картинки (только в старом виде)','n',.55],['lay','Карточка целиком: старый вид (в рейтинге подложка показывается строкой, как в превью выше)','b',1],['ar','Пропорции картинки: ширина ÷ высота (считаются сами, если пусто)','n',''],['ax','Аватар: по горизонтали (0–1)','n',.5],['ay','Аватар: по вертикали (0–1)','n',.4],['az','Аватар: размер (доля высоты)','n',.55],['nx','Ник: по горизонтали','n',.5],['ny','Ник: по вертикали','n',.78],['nz','Ник: размер ×','n',1],['tx','Титул: по горизонтали','n',.5],['ty','Титул: по вертикали','n',.92],['tsz','Титул: размер шрифта в строке, rem (0.4–2)','n',.62]]};
+ bg:[['edge','Бегущий ободок','b',1],['bolts','Молнии по краю','b',1],['sheen','Бегущий блик','b',1],['img','Картинка-фон (лучше узкая полоса или узор)','i',''],['imgDim','Затемнение картинки (только в старом виде)','n',.55],['lay','Карточка целиком: старый вид (в рейтинге подложка показывается строкой, как в превью выше)','b',1],['ar','Пропорции картинки: ширина ÷ высота (считаются сами, если пусто)','n',''],['ax','Аватар: по горизонтали (0–1)','n',.5],['ay','Аватар: по вертикали (0–1)','n',.4],['az','Аватар: размер (доля высоты)','n',.55],['nx','Ник: по горизонтали','n',.5],['ny','Ник: по вертикали','n',.78],['nz','Ник: размер ×','n',1],['tx','Титул: по горизонтали','n',.5],['ty','Титул: по вертикали','n',.92],['tsz','Титул: размер шрифта в строке, rem (0.4–2)','n',.62],['asz','Аватар: размер в строке, px (12–64)','n',28]]};
 const COSK={fr:'Рамка',dc:'Украшение',bg:'Подложка',av:'Аватар',rl:'Роль',sg:'Погон'},COSD={speed:3,glow:'#8ab4ff',colors:['#4fc3ff','#b07cff','#ff5fd2','#ffd24a']};
 let COSIMG={};
 function cosImgs(dir){dir=dir||COS_DIR;if(COSIMG[dir])return Promise.resolve(COSIMG[dir]);return fetch('https://api.github.com/repos/'+REPO+'/contents/'+dir).then(r=>r.json()).then(j=>{COSIMG[dir]=Array.isArray(j)?j.filter(f=>f.type=='file'&&/\.(png|webp|gif|jpe?g|svg)$/i.test(f.name)).map(f=>dir+'/'+f.name):[];return COSIMG[dir]}).catch(()=>[])}
@@ -1714,7 +1714,7 @@ function adCos(host,mode){const R=mode=='r',SG=mode=='p',kk=id=>id.slice(0,2),is
     W.innerHTML='<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:6px">'+PVG.map(g=>'<button type="button" data-pg="'+g[0]+'" style="'+(g[0]==st.pvg?'outline:2px solid #f2c14e':'')+'">'+g[1]+'</button>').join('')+'</div>'+
      '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">'+(PVG.filter(g=>g[0]==st.pvg)[0]||PVG[0])[2].map(t=>'<button type="button" class="alt" data-pt="'+t[0]+'" style="'+(t[0]==st.pvt?'outline:2px solid #f2c14e':'')+'">'+t[1]+'</button>').join('')+'</div>'+
      '<div style="display:flex;gap:6px;justify-content:center;margin-top:6px"><button type="button" class="alt" id="afpvr" style="font-size:12px;padding:4px 10px">↺ Сбросить раскладку</button></div>'+
-     '<small style="display:block;opacity:.7;margin:4px 0 6px;text-align:center">Значения — как в выбранном списке рейтинга. Пунктирные блоки можно перетаскивать: так они встанут и в игре.</small>';
+     '<small style="display:block;opacity:.7;margin:4px 0 6px;text-align:center">Значения — как в выбранном списке рейтинга. Пунктирные блоки можно перетаскивать: так они встанут и в игре. Жёлтый уголок аватара меняет его размер.</small>';
     W.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{st.pvg=b.dataset.pg;st.pvt=(PVG.filter(g=>g[0]==st.pvg)[0])[2][0][0];pv()});
     W.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{st.pvt=b.dataset.pt;pv()});
     const rs=$('#afpvr');if(rs)rs.onclick=()=>{st.ly={};pv()}};
@@ -1727,7 +1727,16 @@ function adCos(host,mode){const R=mode=='r',SG=mode=='p',kk=id=>id.slice(0,2),is
         st.ly=st.ly||{};st.ly[k]=[Math.round(Math.max(-60,Math.min(60,a0[0]+dx))*10)/10,Math.round(Math.max(-60,Math.min(60,a0[1]+dy))*10)/10];
         PFX.applyLy(tr,{ly:st.ly})};
       const up=()=>{w.removeEventListener('pointermove',mv);w.removeEventListener('pointerup',up);w.removeEventListener('pointercancel',up)};
-      w.addEventListener('pointermove',mv);w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up)}})};
+      w.addEventListener('pointermove',mv);w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up)}});
+    const pf=tr.querySelector('.lyc[data-ly=av]>.bav>.pfx'); // аватар: жёлтый уголок меняет его размер в строке
+    if(pf){const h=document.createElement('span');h.className='avh';h.title='Тяните, чтобы изменить размер аватара';pf.appendChild(h);
+     h.onpointerdown=e=>{if(e.button&&e.button!==0)return;e.preventDefault();e.stopPropagation();
+      const inp=E.querySelector('[data-f=asz]'),s0=pf.offsetWidth||28,x0=e.clientX,y0=e.clientY;
+      try{h.setPointerCapture(e.pointerId)}catch(_){}
+      const mv=ev=>{const s=Math.round(Math.max(12,Math.min(64,s0+((ev.clientX-x0)+(ev.clientY-y0))/2/z)));
+       pf.style.setProperty('--s',s+'px');if(inp)inp.value=s;st.d.asz=s};
+      const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);pv()};
+      h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)}}};
    const pv=()=>{st.d=collect();const P=$('#acp');P.innerHTML='';const WB=$('#afpvw');if(WB)WB.style.display=st.kind=='bg'?'':'none';
     if(st.kind=='rl'){const n=($('#af-n').value||'Роль').replace(/</g,'&lt;');P.innerHTML='<span style="display:inline-block;padding:4px 12px;border-radius:14px;font-weight:700;border:1px solid '+st.d.color+';color:'+st.d.color+';background:'+st.d.color+'22">'+(st.d.icon?st.d.icon+' ':'')+n+'</span>';return}
     try{P.style.flexDirection='column';if(st.kind=='bg')pvc();

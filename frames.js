@@ -98,6 +98,7 @@
       '.cmpbox.edt .lyc[data-ly=rk],.cmpbox.edt .lyc[data-ly=cv],.cmpbox.edt .lyc[data-ly=av]>.bav,.cmpbox.edt .lyc[data-ly=cn]>b,.cmpbox.edt .lyc[data-ly=ti]>.tch{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px}' + // аватар, ник и титул стоят в одной ячейке: рамку рисуем на самом элементе, разметка строки от этого не меняется
       '.cmpbox.edt .lyc:active,.cmpbox.edt .lyc:active>*{cursor:grabbing}' +
       '.cmpbox.edt .lyc:active[data-ly=rk],.cmpbox.edt .lyc:active[data-ly=cv],.cmpbox.edt .lyc:active>.bav,.cmpbox.edt .lyc:active>b,.cmpbox.edt .lyc:active>.tch{outline-color:#ffd24a}' +
+      '.cmpbox.edt .lyc[data-ly=av]>.bav>.pfx>.avh{position:absolute;right:-5px;bottom:-5px;width:11px;height:11px;border-radius:2px;background:#ffd24a;border:1px solid #1a1a1a;cursor:nwse-resize;touch-action:none;z-index:6}' + // жёлтый уголок аватара: тянем — меняется размер аватара в строке
       '.lb tr.cmp td{height:68px;padding:4px 6px;border-bottom:1px solid var(--line,#3a4044);vertical-align:middle}' +
       '.lb tr.cmp td.cr{width:54px;padding-left:10px;text-align:center;font-weight:700}' +
       '.lb tr.cmp td.cr .dlt{display:block;margin:2px 0 0}' +
@@ -190,7 +191,7 @@
     var fr = FRAMES[ident(f && f[0], 'fr:')], dc = DECOS[ident(f && f[1], 'dc:')];
     var w = document.createElement('span'); w.className = 'pfx'; w.style.setProperty('--s', (size || 28) + 'px');
     var av;
-    if (src && src.indexOf('https://') === 0) { av = document.createElement('img'); av.src = src; av.alt = ''; av.className = 'pfx-av'; }
+    if (src && (src.indexOf('https://') === 0 || src.indexOf('img/') === 0)) { av = document.createElement('img'); av.src = src; av.alt = ''; av.className = 'pfx-av'; } // картинка из img/avatar тоже подходит: так превью подложки показывает настоящий аватар
     else { av = document.createElement('span'); av.className = 'pfx-av pfx-ph'; av.textContent = String(name || '?').trim().charAt(0) || '?'; }
     w.appendChild(av);
     if (fr) {
@@ -269,6 +270,7 @@
       im.src = pimg; fit(Number(p.ar) || 0);
     }
     if (p.tsz) tr.style.setProperty('--tsz', p.tsz + 'rem'); // размер шрифта титула в строке: задаётся в редакторе подложки
+    if (p.asz) { var pav = tr.querySelector('td.cn .pfx'); if (pav) pav.style.setProperty('--s', p.asz + 'px'); } // размер аватара в строке: задаётся в редакторе подложки
     if (p.ly && (p.ly.rk || p.ly.av || p.ly.cn || p.ly.ti || p.ly.cv)) { // раскладка из редактора: блоки строки сдвинуты внутри ячеек
       tr.classList.add('pfx-ly');
       applyLy(tr, p);
@@ -341,7 +343,7 @@
       var box = document.createElement('div'); box.className = 'cmpbox' + (o && (o.mode === 'mj' || o.mode === 'mjs') ? ' mj' : '') + (o && o.edit ? ' edt' : '');
       var t = document.createElement('table'), tb = document.createElement('tbody');
       t.className = 'lb';
-      tb.appendChild(cmpRow({ i: 0, n: 'Ник игрока', a: '', f: ['', '', 'bg:__pv'], ti: 'Титул', tv: 'w3', v: s.v, h: s.h }));
+      tb.appendChild(cmpRow({ i: 0, n: 'Ник игрока', a: 'img/avatar/default.png', f: ['', '', 'bg:__pv'], ti: 'Титул', tv: 'w3', v: s.v, h: s.h })); // аватар-образец: видно, как он встанет в подложку
       t.appendChild(tb); box.appendChild(t);
       return box;
     }
