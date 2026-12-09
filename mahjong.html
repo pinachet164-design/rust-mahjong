@@ -65,6 +65,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 #lbdesc{min-height:3.2em;margin:0 0 8px}
 .lb .pfx{margin:0 12px 0 6px}
 .lb td.rk{width:46px;padding-right:8px;font-variant-numeric:tabular-nums}
+.lb tr.p1 td.rk{color:#f2c14e}.lb tr.p2 td.rk{color:#c9d3e0}.lb tr.p3 td.rk{color:#cd8b5a}
 .lb{width:100%;border-collapse:collapse;text-align:left}
 .lb td,.lb th{padding:7px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
 .lb th{color:var(--muted);font-weight:400}
@@ -508,8 +509,8 @@ function loadLb(mode){
   api(mode==='speed'?'/api/speed':'/api/leaderboard').then(function(j){
     msg.textContent=j.players.length?'':'Пока никто не прошёл все уровни.';
     j.players.forEach(function(p,i){
-      var tr=document.createElement('tr');if(me&&p.id===me.sid)tr.className='me';
-      var c1=document.createElement('td');c1.textContent=i+1;
+      var tr=document.createElement('tr');tr.className=(i<3?'p'+(i+1):'')+(me&&p.id===me.sid?' me':'');
+      var c1=document.createElement('td');c1.className='rk';c1.textContent=i+1;
       var c2=document.createElement('td');
       if(window.PFX)c2.appendChild(PFX.el(p.a||'',p.n,p.f||['','',''],22));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';c2.appendChild(im)}
       var a=document.createElement('a');a.textContent=p.n;if(/^\d{17}$/.test(p.id)){a.href='https://steamcommunity.com/profiles/'+p.id;a.target='_blank';a.rel='noopener'}c2.appendChild(a);
