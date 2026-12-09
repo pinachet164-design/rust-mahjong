@@ -55,31 +55,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb .pfx{margin:0 12px 0 6px}
 .lb td.rk,.lb .rkt td.rk{font-variant-numeric:tabular-nums}
 .lb .dlt{display:inline-block;margin-left:4px;font-size:.72rem;font-weight:700;vertical-align:middle}.lb .dlt.up{color:#6fe08a}.lb .dlt.dn{color:var(--muted)}
-/* Компактная строка рейтинга: место (с ▲/▼), аватар 28 px с рамкой, ник с титулом, крупное число справа */
-.lb tr.cmp td{height:68px;padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
-.lb tr.cmp td.cr{width:54px;padding-left:10px;text-align:center;font-weight:700}
-.lb tr.cmp td.cr .dlt{display:block;margin:2px 0 0}
-.lb tr.cmp td.cn{text-align:left;line-height:1.2;padding-left:18px}
-.lb tr.cmp td.cn .bav{display:inline-block;vertical-align:middle;margin:0}
-.lb tr.cmp td.cn .pfx{margin:0 18px 0 0}
-.lb tr.cmp td.cn b{font-weight:700;font-size:1.02rem}
-.lb tr.cmp td.cn .tch{vertical-align:middle;font-size:.62rem;padding:.1em .45em;line-height:1.15;margin-left:4px}
-.lb tr.cmp td.cv{text-align:right;padding-right:10px;white-space:nowrap;width:76px}
-.lb tr.cmp td.cv b{display:block;font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
-.lb tr.cmp td.cv small{display:block;font-size:.7rem;color:var(--muted);font-weight:400}
-.lb tr.cmp.pfx-pl td.cv{padding-right:16px}
-.lb tr.cmp.pfx-pl td.cn b,.lb tr.cmp.pfx-pl td.cv b,.lb tr.cmp.pfx-pl td.cv small{text-shadow:0 1px 3px rgba(0,0,0,.85)}
-.lb tr.cmp.pfx-pl td.cv small{color:rgba(255,255,255,.8)}
-.lb tr.cmp.pfx-pl.me td.cv b{color:#fff}
-.lb tr.cmp.pfx-pl.me td.cv small{color:rgba(255,255,255,.9)}
-.lb tr.cmp.pfx-pl td.cr{text-shadow:0 1px 3px rgba(0,0,0,.9)}
-.lb tr.cmp.pfx-pl td.cr .dlt.up{color:#8df2a5}
-.lb tr.cmp td.cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
-.lb tr.cmp td.cn .tch{display:inline-block;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
-/* Цвет места 1–3: золото из игры, серебро и бронза — новые оттенки той же палитры */
-.lb tr.p1 td.rk,.lb tr.p1 td.cr,.lb tr.p1 td.rkw{color:#f2c14e}
-.lb tr.p2 td.rk,.lb tr.p2 td.cr,.lb tr.p2 td.rkw{color:#c9d3e0}
-.lb tr.p3 td.rk,.lb tr.p3 td.cr,.lb tr.p3 td.rkw{color:#cd8b5a}
+/* Строка рейтинга tr.cmp и цвет места 1–3 заданы в frames.js (общий блок для рейтинга и превью админки) */
 .cmpv{min-height:140px;display:flex;align-items:center;justify-content:center;margin:2px 0 6px}.cmpv .pfx{margin:0}
 .cmg button.avb{display:inline-flex;align-items:center;gap:6px;padding:4px 12px 4px 4px}.cmg button.avb img{width:30px;height:30px;border-radius:50%;object-fit:cover;background:#111}
 .cmh{margin:10px 0 4px;color:var(--muted);font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;text-align:left}
@@ -131,7 +107,6 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb .sum{display:block;font-size:.8rem;color:var(--rustHi);font-weight:400;margin-top:2px}
 .lb tr.ch td,.lb tr.cm td{border-bottom:0;padding-top:4px;padding-bottom:4px}.lb tr.ch td{padding-top:9px}
 .lb tr.ce td{padding-top:4px;padding-bottom:9px}.lb td.rk{vertical-align:top;padding-top:11px}
-@media (max-width:360px){.lb tr.cmp td.cr{width:42px;padding-left:4px}.lb tr.cmp td.cv{width:56px;padding-right:6px}}
 @media (max-width:700px){h1{font-size:1.8rem}.top{justify-content:center}}
 </style>
 </head>
@@ -450,29 +425,17 @@ function avAppend(host,p,sz){if(window.PFX&&PFX.has(p.f)){host.appendChild(PFX.e
 // Рост и падение места: прошлые места лежат в браузере (rm-lbrank), на сервер ничего не уходит
 var LB_PREV=null;
 function lbMarks(){if(LB_PREV)return LB_PREV;try{LB_PREV=JSON.parse(localStorage.getItem('rm-lbrank')||'{}')||{}}catch(e){LB_PREV={}}return LB_PREV}
-function lbCell(td,i,p,M){var prev=(M&&lbMarks()[M.id])||{},old=prev&&prev[p.id];td.textContent=i+1;if(!M||!old||old===i+1)return;var s=document.createElement('span'),d=old-(i+1);s.className='dlt '+(d>0?'up':'dn');s.textContent=(d>0?'▲':'▼')+Math.abs(d);td.appendChild(s)}
+function lbOld(i,p,M){var prev=(M&&lbMarks()[M.id])||{},old=prev&&prev[p.id];return (!M||!old||old===i+1)?0:old}
+function lbCell(td,i,p,M){td.textContent=i+1;var old=lbOld(i,p,M);if(!old)return;var s=document.createElement('span'),d=old-(i+1);s.className='dlt '+(d>0?'up':'dn');s.textContent=(d>0?'▲':'▼')+Math.abs(d);td.appendChild(s)}
 // Снимок LB_PREV держим до конца загрузки страницы: при повторной отрисовке той же вкладки стрелки остаются на месте
 function lbSave(M,list){try{var all={};try{all=JSON.parse(localStorage.getItem('rm-lbrank')||'{}')||{}}catch(e){}var m={};list.forEach(function(p,i){m[p.id]=i+1});all[M.id]=m;localStorage.setItem('rm-lbrank',JSON.stringify(all))}catch(e){}}
-function cardRows(p,i,body,M){ // строка рейтинга: одна компактная строка 60 px для всех, подложка-картинка идёт фоном этой строки
-  var isMe=me&&p.id===me.sid,r=document.createElement('tr');r.className='cmp'+(i<3?' p'+(i+1):'')+(isMe?' me':'');body.appendChild(r);
-  var rk=document.createElement('td');rk.className='cr';lbCell(rk,i,p,M||{});r.appendChild(rk);
-  var td=document.createElement('td');td.className='cn';
-  var av=document.createElement('span');av.className='bav';
-  if(window.PFX)av.appendChild(PFX.el(p.a,p.n,p.f||['','',''],28));else if(p.a&&p.a.indexOf('https://')===0){var im=document.createElement('img');im.className='av';im.src=p.a;im.alt='';av.appendChild(im)}
-  td.appendChild(av);
-  var nm=document.createElement('b');nm.textContent=p.n;td.appendChild(nm);
-  if(p.ti&&window.PFX){var ti=PFX.chip(p.ti,p.tv);ti.className='pfx-chip tch';td.appendChild(ti)}
-  r.appendChild(td);
-  var cv=document.createElement('td');cv.className='cv';
-  var vb=document.createElement('b');vb.textContent=M&&M.v?M.v(p):(p.w!=null?p.w:'');cv.appendChild(vb);
-  var vs=document.createElement('small');vs.textContent=(M&&M.h)||'Волна';cv.appendChild(vs);r.appendChild(cv);
-  r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
-  if(window.PFX&&p.f&&p.f[2])PFX.row(r,p.f,1);
-}
-function loadLb(id){
+function cardRows(p,i,body,M){ // строка рейтинга: разметку и стили задаёт PFX.cmpRow (тот же, что и в превью админки)
+  var r=PFX.cmpRow({i:i,old:lbOld(i,p,M||{}),n:p.n,a:p.a,f:p.f||['','',''],ti:p.ti,tv:p.tv,v:(M&&M.v?M.v(p):(p.w!=null?p.w:'')),h:(M&&M.h)||'Волна',me:!!(me&&p.id===me.sid)});
+  body.appendChild(r);r.style.cursor='pointer';r.onclick=function(){openPlayer(p)};
+}function loadLb(id){
   lbMode=id;
   var M=MODES.filter(function(x){return x.id===id})[0],body=$('lbb'),msg=$('lbmsg');
-  body.innerHTML='';Array.prototype.slice.call(body.parentNode.querySelectorAll('tbody.lbcard')).forEach(function(t){t.remove()});msg.textContent='Загрузка…';$('lbh').textContent=M.h;$('lbdesc').textContent=M.d;$('lbhead').style.display=M.cards?'none':'';$('lbbox').className=M.g==='tk'?'box wide':'box';
+  body.innerHTML='';var _tbl=body.parentNode;if(_tbl&&_tbl.tagName==='TABLE')_tbl.style.width=M.cards?'min(100%,var(--cmpw))':'';Array.prototype.slice.call(body.parentNode.querySelectorAll('tbody.lbcard')).forEach(function(t){t.remove()});msg.textContent='Загрузка…';$('lbh').textContent=M.h;$('lbdesc').textContent=M.d;$('lbhead').style.display=M.cards?'none':'';$('lbbox').className=M.g==='tk'?'box wide':'box';
   Array.prototype.forEach.call($('tabs').children,function(b){b.className=b.getAttribute('data-id')===id?'':'alt'});
   api(M.url).then(function(j){
     if(lbMode!==id)return;

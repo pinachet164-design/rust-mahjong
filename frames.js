@@ -76,6 +76,33 @@
       '.pfx-c-av{width:100px;height:100px}.pfx-c-av .pfx{margin:0}.pfx-c-name{font-weight:700;color:#fff;line-height:1.1;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.9)}.pfx-c-name small{display:block;font-size:.62em;font-weight:500;opacity:.9}' +
       '.pfx-chip{display:inline-flex;align-items:center;gap:.4em;padding:.22em .8em .22em .6em;border-radius:999px;font-weight:600;font-size:inherit;color:#fff;border:1px solid rgba(242,193,78,.75);background:linear-gradient(135deg,rgba(242,193,78,.4),rgba(40,34,20,.82));box-shadow:0 0 10px rgba(242,193,78,.4),inset 0 1px 0 rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.7)}' +
       '.pfx-card.pfx-drag .pfx-ce{cursor:grab;touch-action:none;outline:1px dashed rgba(255,255,255,.7);outline-offset:2px}.pfx-card.pfx-drag .pfx-ce:active{cursor:grabbing}' +
+      /* Строка рейтинга tr.cmp: единственное место, где заданы её размеры, отступы и шрифты.
+         Эту разметку и эти правила делят список рейтинга (index.html) и превью подложки в админке. */
+      ':root{--cmpw:calc(min(640px,100vw - 32px) - 56px)}' +
+      '.cmpbox{width:var(--cmpw);margin:0 auto;background:var(--panel,#23272a);zoom:calc(1 / var(--mz,1))}' +
+      '.cmpbox table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}' +
+      '.lb tr.cmp td{height:68px;padding:4px 6px;border-bottom:1px solid var(--line,#3a4044);vertical-align:middle}' +
+      '.lb tr.cmp td.cr{width:54px;padding-left:10px;text-align:center;font-weight:700}' +
+      '.lb tr.cmp td.cr .dlt{display:block;margin:2px 0 0}' +
+      '.lb tr.cmp td.cn{text-align:left;line-height:1.2;padding-left:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}' +
+      '.lb tr.cmp td.cn .bav{display:inline-block;vertical-align:middle;margin:0}' +
+      '.lb tr.cmp td.cn .pfx{margin:0 18px 0 0}' +
+      '.lb tr.cmp td.cn b{font-weight:700;font-size:1.02rem}' +
+      '.lb tr.cmp td.cn .tch{display:inline-block;vertical-align:middle;font-size:.62rem;padding:.1em .45em;line-height:1.15;margin-left:4px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.lb tr.cmp td.cv{text-align:right;padding-right:10px;white-space:nowrap;width:76px}' +
+      '.lb tr.cmp td.cv b{display:block;font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}' +
+      '.lb tr.cmp td.cv small{display:block;font-size:.7rem;color:var(--muted,#9aa3a8);font-weight:400}' +
+      '.lb tr.cmp.pfx-pl td.cv{padding-right:16px}' +
+      '.lb tr.cmp.pfx-pl td.cn b,.lb tr.cmp.pfx-pl td.cv b,.lb tr.cmp.pfx-pl td.cv small{text-shadow:0 1px 3px rgba(0,0,0,.85)}' +
+      '.lb tr.cmp.pfx-pl td.cv small{color:rgba(255,255,255,.8)}' +
+      '.lb tr.cmp.pfx-pl.me td.cv b{color:#fff}' +
+      '.lb tr.cmp.pfx-pl.me td.cv small{color:rgba(255,255,255,.9)}' +
+      '.lb tr.cmp.pfx-pl td.cr{text-shadow:0 1px 3px rgba(0,0,0,.9)}' +
+      '.lb tr.cmp.pfx-pl td.cr .dlt.up{color:#8df2a5}' +
+      '.lb tr.p1 td.rk,.lb tr.p1 td.cr,.lb tr.p1 td.rkw{color:#f2c14e}' +
+      '.lb tr.p2 td.rk,.lb tr.p2 td.cr,.lb tr.p2 td.rkw{color:#c9d3e0}' +
+      '.lb tr.p3 td.rk,.lb tr.p3 td.cr,.lb tr.p3 td.rkw{color:#cd8b5a}' +
+      '@media (max-width:360px){.lb tr.cmp td.cr{width:42px;padding-left:4px}.lb tr.cmp td.cv{width:56px;padding-right:6px}}' +
       '@media (prefers-reduced-motion:reduce){.pfx *,.pfx-pl{animation:none!important}.pfx-b{opacity:.85;stroke-dashoffset:0}}';
     document.head.appendChild(s);
   }
@@ -230,28 +257,43 @@
       if (t === 'fr:') FRAMES[k] = o; else if (t === 'dc:') DECOS[k] = o; else if (t === 'bg:') PLATES[k] = o; else if (t === 'av:') AVATARS[k] = o; else if (t === 'sg:') SGB[k] = o;
     }
   }
+  /* PFX.cmpRow(o) — строка рейтинга tr.cmp: место, аватар 28 px с отступом 18 px, ник, титул, число.
+   * Единственное место, где эта разметка собирается: её используют и список рейтинга (index.html),
+   * и превью подложки в админке (PFX.preview('bg')). Размеры и шрифты — в общем блоке .lb tr.cmp.
+   *   o: i — место с нуля, old — прошлое место (для ▲/▼), n — ник, a — аватар, f — украшения,
+   *      v — число, h — подпись под числом, ti/tv — титул и его погон, me — своя строка. */
+  function cmpRow(o) {
+    o = o || {};
+    var f = o.f || ['', '', ''], i = o.i || 0, r = document.createElement('tr');
+    r.className = 'cmp' + (i < 3 ? ' p' + (i + 1) : '') + (o.me ? ' me' : '');
+    var rk = document.createElement('td'); rk.className = 'cr'; rk.textContent = i + 1;
+    if (o.old && o.old !== i + 1) { var d = o.old - (i + 1), dl = document.createElement('span'); dl.className = 'dlt ' + (d > 0 ? 'up' : 'dn'); dl.textContent = (d > 0 ? '▲' : '▼') + Math.abs(d); rk.appendChild(dl); }
+    r.appendChild(rk);
+    var cn = document.createElement('td'); cn.className = 'cn';
+    var av = document.createElement('span'); av.className = 'bav'; av.appendChild(el(o.a, o.n, f, 28)); cn.appendChild(av);
+    var nm = document.createElement('b'); nm.textContent = o.n == null ? '' : o.n; cn.appendChild(nm);
+    if (o.ti) { var tc = chip(o.ti, o.tv); tc.className = 'pfx-chip tch'; cn.appendChild(tc); }
+    r.appendChild(cn);
+    var cv = document.createElement('td'); cv.className = 'cv';
+    var vb = document.createElement('b'); vb.textContent = o.v == null ? '' : o.v; cv.appendChild(vb);
+    var vs = document.createElement('small'); vs.textContent = o.h || 'Волна'; cv.appendChild(vs);
+    r.appendChild(cv);
+    if (f[2]) row(r, f, 1);
+    return r;
+  }
   /* PFX.preview(kind, d, size) — пробный показ ещё не сохранённого украшения: kind 'fr' | 'dc' | 'bg' | 'sg'. Для 'bg' вернёт строку таблицы, для 'sg' — svg погона. */
   function preview(kind, d, size) {
     define({ [kind + ':__pv']: { n: '…', d: d } });
     if (kind === 'av') { var im = document.createElement('img'); im.src = d.img || ''; im.alt = ''; im.style.cssText = 'width:' + (size || 64) + 'px;height:' + (size || 64) + 'px;border-radius:50%;object-fit:cover;border:2px solid var(--rust,#c4511f)'; return im; }
-    /* Превью подложки — та же строка, что в рейтинге (index.html, tr.cmp): те же столбцы, аватар 28 px,
-       отступы и шрифты. Ширину задаёт контейнер превью; высоту картинки считает row(). */
+    /* Превью подложки — та же строка tr.cmp, что в рейтинге: её собирает PFX.cmpRow, вид задаёт
+       общий блок .lb tr.cmp, ширину и фон — .cmpbox (--cmpw, обратный зум панели). */
     if (kind === 'bg') {
-      var t = document.createElement('table'), tr = document.createElement('tr');
-      t.style.cssText = 'width:100%;border-collapse:collapse;table-layout:fixed;text-align:left';
-      var H = d.img ? '' : 'height:68px;';
-      var rk = document.createElement('td'); rk.style.cssText = H + 'width:54px;padding:4px 6px 4px 10px;text-align:center;font-weight:700;color:#f2c14e'; rk.textContent = '1';
-      var cn = document.createElement('td'); cn.style.cssText = H + 'padding:4px 6px 4px 18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
-      var av = el('', 'A', ['', '', ''], 28); av.style.marginRight = '18px';
-      var nm = document.createElement('b'); nm.textContent = 'Ник игрока'; nm.style.cssText = 'font-size:1.02rem;font-weight:700;vertical-align:middle';
-      cn.appendChild(av); cn.appendChild(nm);
-      var cv = document.createElement('td'); cv.style.cssText = H + 'width:76px;padding:4px 16px 4px 6px;text-align:right;white-space:nowrap';
-      var vb = document.createElement('b'); vb.textContent = '48'; vb.style.cssText = 'display:block;font-size:1.2rem;font-weight:700;line-height:1.1';
-      var vs = document.createElement('small'); vs.textContent = 'Волна'; vs.style.cssText = 'display:block;font-size:.7rem;color:rgba(255,255,255,.8)';
-      cv.appendChild(vb); cv.appendChild(vs);
-      tr.appendChild(rk); tr.appendChild(cn); tr.appendChild(cv); t.appendChild(tr);
-      row(tr, ['', '', 'bg:__pv'], 1);
-      return t;
+      var box = document.createElement('div'); box.className = 'cmpbox';
+      var t = document.createElement('table'), tb = document.createElement('tbody');
+      t.className = 'lb';
+      tb.appendChild(cmpRow({ i: 0, n: 'Ник игрока', a: '', f: ['', '', 'bg:__pv'], v: '48', h: 'Волна' }));
+      t.appendChild(tb); box.appendChild(t);
+      return box;
     }
     if (kind === 'sg') { var b = document.createElement('span'); b.innerHTML = sgSvg(d, size || 64); return b.firstChild || b; }
     return el('', 'A', [kind === 'fr' ? 'fr:__pv' : '', kind === 'dc' ? 'dc:__pv' : '', ''], size || 64);
@@ -324,7 +366,7 @@
     return c;
   }
   var AVATARS = {}; // аватары из папки img/avatar (создаются в админке)
-  window.PFX = { card: card, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
+  window.PFX = { card: card, cmpRow: cmpRow, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
     name: function (id) { var t = id && id.slice(0, 3), k = id && id.slice(3); return t === 'fr:' ? (FRAMES[k] || {}).n || id : t === 'dc:' ? (DECOS[k] || {}).n || id : t === 'bg:' ? (PLATES[k] || {}).n || id : t === 'av:' ? (AVATARS[k] || {}).n || id : id; } };
 })();
 
