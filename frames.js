@@ -29,7 +29,10 @@
     bp: { n: 'Грозовая подложка', colors: ['#4fc3ff', '#b07cff', '#ff5fd2', '#ffd24a'], glow: '#b07cff', speed: 4.5, edge: true }
   };
 
-  var NS = 'http://www.w3.org/2000/svg', CSS_DONE = false;
+  var NS = 'http://www.w3.org/2000/svg', CSS_DONE = false, FIT = []; // строки с подложкой-картинкой: высота бокса = ширина ÷ пропорции картинки
+  if (window.addEventListener) window.addEventListener('resize', function () {
+    for (var i = 0; i < FIT.length; i++) { if (!FIT[i].el.isConnected) { FIT.splice(i--, 1); continue; } FIT[i].fn(); }
+  });
   function css() {
     if (CSS_DONE) return; CSS_DONE = true;
     var s = document.createElement('style');
@@ -46,6 +49,8 @@
       '.pfx-pl{background-image:linear-gradient(100deg,transparent 38%,rgba(255,255,255,.16) 50%,transparent 62%),var(--pg);background-size:260% 100%,100% 100%;background-repeat:no-repeat;animation:pfx-sheen var(--sp,4.5s) linear infinite}' +
       '@property --bc{syntax:"<color>";inherits:true;initial-value:#b07cff}' +
       '.pfx-pl td.rk{background-color:var(--p0,transparent)}' +
+      '.pfx-pl.pfx-pi.pfx-s td{height:clamp(68px,var(--ph,68px),260px);border-bottom-color:transparent}' +
+      '.pfx-pl.pfx-pi.pfx-s td.rk,.pfx-pl.pfx-pi.pfx-s td:first-child{background-color:transparent;box-shadow:none}' +
       '.pfx-pi td{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)}.pfx-pi td.lab,.pfx-pi td.ab{color:rgba(255,255,255,.82)}.pfx-pi td.ab.hi{color:#ffb070}' +
       '.pfx-pl td.rk,.pfx-pl.pfx-s td:first-child{box-shadow:inset 3px 0 0 var(--pa,#b07cff)}' +
       '.pfx-pl.pfx-e td{--bt:inset 0 0 0 0 transparent;--bb:inset 0 0 0 0 transparent;--br:inset 0 0 0 0 transparent;--bl:inset 0 0 0 0 transparent;--it:none;--ib:none;--il:none;--ir:none;' +
@@ -176,13 +181,13 @@
     css();
     var c = p.colors.length < 2 ? [p.colors[0], p.colors[0]] : p.colors, g = c.map(function (x, i) { return x + (i % 2 ? '24' : '38') + ' ' + Math.round(i / (c.length - 1) * 100) + '%'; });
     tr.classList.add('pfx-pl');
-    var single = mode === 1 || mode === true || mode === 'rk', pimg = mode === 'rk' ? '' : p.img; // 'rk' — ячейка с номером места отдельно от карточки
+    var single = mode === 1 || mode === true || mode === 'rk', pimg = mode === 'rk' ? '' : p.img, pic = !!pimg; // 'rk' — ячейка с номером места отдельно от карточки
     if (single) tr.classList.add('pfx-s');
     tr.style.setProperty('--pg', 'linear-gradient(90deg,' + g.join(',') + ')');
     tr.style.setProperty('--pa', p.glow || c[0]);
     tr.style.setProperty('--p0', 'color-mix(in srgb,' + c[0] + ' 22%,var(--panel,#23272a))');
     tr.style.setProperty('--sp', (p.speed || 4.5) + 's');
-    if (p.edge) {
+    if (p.edge && !pic) { // подложка-картинка: без ободка и молний по краю
       tr.classList.add('pfx-e');
       if (single || mode === 't') tr.classList.add('pfx-t');
       if (single || mode === 'b') tr.classList.add('pfx-b');
@@ -195,18 +200,27 @@
       tr.classList.add('pfx-pi');
       if (tb) {
         var dm0 = p.imgDim === undefined ? 0.55 : p.imgDim;
-        tb.style.backgroundImage = 'linear-gradient(rgba(35,39,42,' + dm0 + '),rgba(35,39,42,' + dm0 + ')),url("' + pimg + '")';
-        tb.style.backgroundSize = '100% 100%,cover'; tb.style.backgroundPosition = '0 0,50% 50%'; tb.style.backgroundRepeat = 'no-repeat';
+        tb.style.backgroundImage = 'url("' + pimg + '")';
+        tb.style.backgroundSize = 'contain'; tb.style.backgroundPosition = '50% 50%'; tb.style.backgroundRepeat = 'no-repeat';
       }
     }
     if (p.sheen === false || useImg) { // свой набор слоёв: [блик] + градиент + [затемнение + картинка]
-      var L = [], Z = [], sh = p.sheen !== false;
+      var L = [], Z = [], sh = p.sheen !== false && !useImg;
       if (sh) { L.push('linear-gradient(100deg,transparent 38%,rgba(255,255,255,.16) 50%,transparent 62%)'); Z.push('260% 100%'); }
       L.push('var(--pg)'); Z.push('100% 100%');
-      if (useImg) { var dm = p.imgDim === undefined ? 0.55 : p.imgDim; L.push('linear-gradient(rgba(35,39,42,' + dm + '),rgba(35,39,42,' + dm + '))'); Z.push('100% 100%'); L.push('url("' + pimg + '")'); Z.push('cover'); }
-      tr.style.backgroundImage = L.join(','); tr.style.backgroundSize = Z.join(','); tr.style.backgroundRepeat = 'no-repeat'; tr.style.backgroundPosition = useImg ? (sh ? '160% 0,0 0,0 0,50% 50%' : '0 0,0 0,50% 50%') : '0 0';
-      tr.style.animationName = sh ? (useImg ? 'pfx-sheen4' : 'pfx-sheen') : 'none';
+      if (useImg) { L.push('url("' + pimg + '")'); Z.push('contain'); } // картинка целиком, без обрезки и растяжения
+      tr.style.backgroundImage = L.join(','); tr.style.backgroundSize = Z.join(','); tr.style.backgroundRepeat = 'no-repeat'; tr.style.backgroundPosition = useImg ? '0 0,50% 50%' : '0 0';
+      tr.style.animationName = sh ? 'pfx-sheen' : 'none';
       if (!sh) tr.style.animation = 'none';
+    }
+    if (useImg) { // бокс строки повторяет пропорции картинки: картинка видна целиком, рамки нет
+      var fit = function (a) { var w = tr.getBoundingClientRect().width; if (w > 0 && a > 0) tr.style.setProperty('--ph', Math.round(w / a) + 'px'); };
+      var im = new Image();
+      im.onload = function () {
+        var a = im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : (Number(p.ar) || 0);
+        fit(a); FIT.push({ el: tr, fn: function () { fit(a); } });
+      };
+      im.src = pimg; fit(Number(p.ar) || 0);
     }
   }
   /* PFX.define({'fr:имя': {n:'Название', d:{…параметры…}}, …}) — подключить украшения, созданные в админке (приходят с сервера). */
@@ -220,7 +234,7 @@
   function preview(kind, d, size) {
     define({ [kind + ':__pv']: { n: '…', d: d } });
     if (kind === 'av') { var im = document.createElement('img'); im.src = d.img || ''; im.alt = ''; im.style.cssText = 'width:' + (size || 64) + 'px;height:' + (size || 64) + 'px;border-radius:50%;object-fit:cover;border:2px solid var(--rust,#c4511f)'; return im; }
-    if (kind === 'bg') { var t = document.createElement('table'), tr = document.createElement('tr'), td = document.createElement('td'); t.style.cssText = 'width:100%;border-collapse:collapse'; td.style.cssText = 'height:56px;padding:0 12px;text-align:left'; td.appendChild(el('', 'A', ['', '', ''], 32)); td.appendChild(document.createTextNode('Ник игрока')); tr.appendChild(td); t.appendChild(tr); row(tr, ['', '', 'bg:__pv'], 1); return t; }
+    if (kind === 'bg') { var t = document.createElement('table'), tr = document.createElement('tr'), td = document.createElement('td'); t.style.cssText = 'width:100%;border-collapse:collapse'; td.style.cssText = (d.img ? '' : 'height:56px;') + 'padding:0 12px;text-align:left'; td.appendChild(el('', 'A', ['', '', ''], 32)); td.appendChild(document.createTextNode('Ник игрока')); tr.appendChild(td); t.appendChild(tr); row(tr, ['', '', 'bg:__pv'], 1); return t; }
     if (kind === 'sg') { var b = document.createElement('span'); b.innerHTML = sgSvg(d, size || 64); return b.firstChild || b; }
     return el('', 'A', [kind === 'fr' ? 'fr:__pv' : '', kind === 'dc' ? 'dc:__pv' : '', ''], size || 64);
   }
