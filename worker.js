@@ -1470,7 +1470,7 @@ async function apiAdminCfg(req, env, json) {
 const COS_KIND = {
   fr: { ring: [0, 10], bolts: [0, 24], len: [0, 1], width: [0.5, 6], imgScale: [1, 2.5], spin: [0, 120], pulse: 'b' },
   dc: { arcs: [0, 12], bolts: [0, 16], sparks: [0, 24], len: [0, 1], width: [0.5, 6], imgScale: [1, 3], spin: [0, 120], pulse: 'b' },
-  bg: { edge: 'b', bolts: 'b', sheen: 'b', imgDim: [0, 1], lay: 'b', ar: [0.2, 20], ax: [0, 1], ay: [0, 1], az: [0.1, 1.5], nx: [0, 1], ny: [0, 1], nz: [0.4, 3], tx: [0, 1], ty: [0, 1], tsz: [0.4, 2], asz: [12, 64] }, // lay — карточка целиком; ar — пропорции картинки; ax/ay/az — аватар, nx/ny/nz — ник, tx/ty — титул (доли картинки); tsz — размер шрифта титула в строке (rem)
+  bg: { edge: 'b', bolts: 'b', sheen: 'b', imgDim: [0, 1], lay: 'b', ar: [0.2, 20], ax: [0, 1], ay: [0, 1], az: [0.1, 1.5], nx: [0, 1], ny: [0, 1], nz: [0.4, 3], tx: [0, 1], ty: [0, 1] }, // lay — карточка целиком; ar — пропорции картинки; ax/ay/az — аватар, nx/ny/nz — ник, tx/ty — титул (доли картинки)
   rl: { hide: 'b', reward: 'b', lock: 'b' }, // роль: название, цвет, значок, связанная роль Discord (dcid); hide — не показывать в профиле; reward — можно выдавать; lock — выдача из игры запрещена
   sg: { cn: [0, 5], w: [0.8, 3.5], gap: [2.5, 6], lw: [0.5, 3], glow: 'b' }, // погон титула: форма, цвета, шевроны (shape, bg, ln, ch, st, top — ниже в cosClean)
   av: { free: 'b', def: 'b' }, // аватар: только картинка из img/avatar/; free — доступен всем; def — заглушка по умолчанию (одна), её видят те, кто ничего не выбрал
@@ -1529,17 +1529,6 @@ function cosClean(kind, d) { // оставляем только известны
     if (sch[k] === 'b') { out[k] = !!d[k]; continue; }
     const v = Number(d[k]);
     if (Number.isFinite(v)) out[k] = Math.round(Math.min(sch[k][1], Math.max(sch[k][0], v)) * 1000) / 1000;
-  }
-  if (kind === 'bg' && d.ly && typeof d.ly === 'object') { // раскладка строки из редактора: сдвиги блоков «место», «аватар», «ник», «титул», «число» в % от размера строки
-    const ly = {};
-    for (const k of ['rk', 'av', 'cn', 'ti', 'cv']) {
-      const a = d.ly[k];
-      if (!Array.isArray(a) || a.length !== 2) continue;
-      const x = Number(a[0]), y = Number(a[1]);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      ly[k] = [Math.round(Math.max(-60, Math.min(60, x)) * 10) / 10, Math.round(Math.max(-60, Math.min(60, y)) * 10) / 10];
-    }
-    if (Object.keys(ly).length) out.ly = ly;
   }
   const im = String(d.img || ''), dir = kind === 'av' ? 'avatar' : 'cos';
   if (new RegExp('^img\\/' + dir + '\\/[A-Za-z0-9_\\-\\/.]{1,80}\\.(png|webp|gif|jpg|jpeg|svg)$').test(im) && im.indexOf('..') < 0) out.img = im;

@@ -6,7 +6,7 @@
 <style>
 :root{--bg:#0a0d1d;--card:#1a2146;--ink:#e8ecff;--mut:#8791c9;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
-html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;touch-action:pan-x pan-y;user-select:none;font-family:'Russo One',system-ui,sans-serif;color:var(--ink)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;touch-action:manipulation;user-select:none;font-family:'Russo One',system-ui,sans-serif;color:var(--ink)}
 canvas{display:block;width:100%;height:100%}
 #ui{position:fixed;inset:0;display:flex;flex-direction:column;background:linear-gradient(#161c40,#0a0d1d);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #top{display:flex;justify-content:space-around;padding:12px;font-size:17px}
@@ -36,10 +36,6 @@ h2{font-size:16px;margin:14px 0 8px;font-weight:400;color:var(--mut)}
 <div id="ui"><div id="top"></div><div id="body"></div>
 <div id="tabs"><button data-a="tab" data-i="0">Бой</button><button data-a="tab" data-i="1">Герои</button><button data-a="tab" data-i="2">Сундуки</button></div></div>
 <button id="ex" data-a="ex">Сдаться</button><div id="md"></div>
-<script>
-/* Масштаб игры фиксирован: Ctrl/⌘+колесо, щипок (Safari gesture) и двухпальцевый щипок на Android не меняют зум */
-(function(){const off=e=>e.preventDefault();addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)off(e)},{passive:false});['gesturestart','gesturechange','gestureend'].forEach(t=>addEventListener(t,off,{passive:false}));const pch=e=>{if(e.touches&&e.touches.length>1)off(e)};addEventListener('touchstart',pch,{passive:false});addEventListener('touchmove',pch,{passive:false});addEventListener('touchend',e=>{if(e.touches&&e.touches.length)off(e)},{passive:false})})();
-</script>
 <script>
 const $=s=>document.querySelector(s),cv=$('#c'),g=cv.getContext('2d'),DPR=Math.min(devicePixelRatio||1,2);
 const RC=['#aab4e0','#58a6ff','#c26bff','#ffb830'],RN=['Обычный','Редкий','Эпический','Легендарный'];

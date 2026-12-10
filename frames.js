@@ -29,10 +29,7 @@
     bp: { n: 'Грозовая подложка', colors: ['#4fc3ff', '#b07cff', '#ff5fd2', '#ffd24a'], glow: '#b07cff', speed: 4.5, edge: true }
   };
 
-  var NS = 'http://www.w3.org/2000/svg', CSS_DONE = false, FIT = []; // строки с подложкой-картинкой: высота бокса = ширина ÷ пропорции картинки
-  if (window.addEventListener) window.addEventListener('resize', function () {
-    for (var i = 0; i < FIT.length; i++) { if (!FIT[i].el.isConnected) { FIT.splice(i--, 1); continue; } FIT[i].fn(); }
-  });
+  var NS = 'http://www.w3.org/2000/svg', CSS_DONE = false;
   function css() {
     if (CSS_DONE) return; CSS_DONE = true;
     var s = document.createElement('style');
@@ -49,8 +46,6 @@
       '.pfx-pl{background-image:linear-gradient(100deg,transparent 38%,rgba(255,255,255,.16) 50%,transparent 62%),var(--pg);background-size:260% 100%,100% 100%;background-repeat:no-repeat;animation:pfx-sheen var(--sp,4.5s) linear infinite}' +
       '@property --bc{syntax:"<color>";inherits:true;initial-value:#b07cff}' +
       '.pfx-pl td.rk{background-color:var(--p0,transparent)}' +
-      '.pfx-pl.pfx-pi.pfx-s td{height:clamp(68px,var(--ph,68px),260px);border-bottom-color:transparent}' +
-      '.pfx-pl.pfx-pi.pfx-s td.rk,.pfx-pl.pfx-pi.pfx-s td:first-child{background-color:transparent;box-shadow:none}' +
       '.pfx-pi td{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 2px rgba(0,0,0,.9)}.pfx-pi td.lab,.pfx-pi td.ab{color:rgba(255,255,255,.82)}.pfx-pi td.ab.hi{color:#ffb070}' +
       '.pfx-pl td.rk,.pfx-pl.pfx-s td:first-child{box-shadow:inset 3px 0 0 var(--pa,#b07cff)}' +
       '.pfx-pl.pfx-e td{--bt:inset 0 0 0 0 transparent;--bb:inset 0 0 0 0 transparent;--br:inset 0 0 0 0 transparent;--bl:inset 0 0 0 0 transparent;--it:none;--ib:none;--il:none;--ir:none;' +
@@ -76,53 +71,6 @@
       '.pfx-c-av{width:100px;height:100px}.pfx-c-av .pfx{margin:0}.pfx-c-name{font-weight:700;color:#fff;line-height:1.1;text-shadow:0 1px 3px #000,0 0 10px rgba(0,0,0,.9)}.pfx-c-name small{display:block;font-size:.62em;font-weight:500;opacity:.9}' +
       '.pfx-chip{display:inline-flex;align-items:center;gap:.4em;padding:.22em .8em .22em .6em;border-radius:999px;font-weight:600;font-size:inherit;color:#fff;border:1px solid rgba(242,193,78,.75);background:linear-gradient(135deg,rgba(242,193,78,.4),rgba(40,34,20,.82));box-shadow:0 0 10px rgba(242,193,78,.4),inset 0 1px 0 rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.7)}' +
       '.pfx-card.pfx-drag .pfx-ce{cursor:grab;touch-action:none;outline:1px dashed rgba(255,255,255,.7);outline-offset:2px}.pfx-card.pfx-drag .pfx-ce:active{cursor:grabbing}' +
-      /* Строка рейтинга tr.cmp: единственное место, где заданы её размеры, отступы и шрифты.
-         Эту разметку и эти правила делят список рейтинга (index.html) и превью подложки в админке. */
-      ':root{--cmpw:calc(min(640px,100vw - 32px) - 56px);--cmpw-mj:calc(min(460px,100vw - 32px) - 56px)}' +
-      '.cmpbox{width:var(--cmpw);margin:0 auto;background:var(--panel,#23272a);zoom:calc(1 / var(--mz,1));font-family:"Trebuchet MS",Verdana,sans-serif}' +
-      '.cmpbox.mj{width:var(--cmpw-mj)}' +
-      '.cmpbox table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}' +
-      /* В превью те же размеры шрифтов, что в списке: база шрифта панели в танчиках мельче */
-      '.cmpbox .lb td{font-size:.95rem}' +
-      '.cmpbox .lb tr.cmp td.cn b{font-size:1.02rem}' +
-      '.cmpbox .lb tr.cmp td.cv b{font-size:1.2rem}' +
-      // в панели есть #evw .dt small{12px}, он перебивает классы, поэтому !important
-      '.cmpbox .lb tr.cmp td.cv small{font-size:.7rem!important}' +
-      '.cmpbox .lb tr.cmp td.cr,.cmpbox .lb tr.cmp td.cv{line-height:normal}' +
-      '.lyc{display:contents}' + // без сдвига блок не меняет разметку строки
-      '.lyc.on{display:inline-block;vertical-align:middle}' + // со сдвигом блок получает свою рамку и transform
-      '.lyc.on[data-ly=rk],.lyc.on[data-ly=cv]{display:block}' + // место и число стоят одни в своей ячейке
-      '.cmpbox.edt .lyc,.cmpbox.edt .lyc.on{cursor:grab;touch-action:none;user-select:none}' +
-      '.cmpbox.edt .lyc>*{cursor:grab}' +
-      '.cmpbox.edt .lyc[data-ly=rk],.cmpbox.edt .lyc[data-ly=cv]{display:block}' + // место и число обводим целиком: у них своя ячейка
-      '.cmpbox.edt .lyc[data-ly=rk],.cmpbox.edt .lyc[data-ly=cv],.cmpbox.edt .lyc[data-ly=av]>.bav,.cmpbox.edt .lyc[data-ly=cn]>b,.cmpbox.edt .lyc[data-ly=ti]>.tch{outline:1px dashed rgba(255,255,255,.6);outline-offset:2px}' + // аватар, ник и титул стоят в одной ячейке: рамку рисуем на самом элементе, разметка строки от этого не меняется
-      '.cmpbox.edt .lyc:active,.cmpbox.edt .lyc:active>*{cursor:grabbing}' +
-      '.cmpbox.edt .lyc:active[data-ly=rk],.cmpbox.edt .lyc:active[data-ly=cv],.cmpbox.edt .lyc:active>.bav,.cmpbox.edt .lyc:active>b,.cmpbox.edt .lyc:active>.tch{outline-color:#ffd24a}' +
-      '.cmpbox.edt .lyc[data-ly=av]>.bav>.pfx>.avh{position:absolute;right:-5px;bottom:-5px;width:11px;height:11px;border-radius:2px;background:#ffd24a;border:1px solid #1a1a1a;cursor:nwse-resize;touch-action:none;z-index:6}' + // жёлтый уголок аватара: тянем — меняется размер аватара в строке
-      '.lb tr.cmp td{height:68px;padding:4px 6px;border-bottom:1px solid var(--line,#3a4044);vertical-align:middle}' +
-      '.lb tr.cmp td.cr{width:54px;padding-left:10px;text-align:center;font-weight:700}' +
-      '.lb tr.cmp td.cr .dlt{display:block;margin:2px 0 0}' +
-      '.lb tr.cmp td.cn{text-align:left;line-height:1.2;padding-left:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}' +
-      '.lb tr.cmp td.cn .bav{display:inline-block;vertical-align:middle;margin:0}' +
-      '.lb tr.cmp td.cn .pfx{margin:0 18px 0 0}' +
-      '.lb tr.cmp td.cn b{font-weight:700;font-size:1.02rem}' +      '.lb tr.cmp td.cn .cnw{display:flex;align-items:center;min-width:0;white-space:nowrap}' + // аватар, ник и титул в одну линию
-      '.lb tr.cmp td.cn .cnw>.lyc[data-ly=av],.lb tr.cmp td.cn .cnw>.lyc[data-ly=ti],.lb tr.cmp td.cn .cnw>.lyc[data-ly=av]>.bav,.lb tr.cmp td.cn .cnw>.lyc[data-ly=ti]>.tch{flex:none}' + // аватар и титул не сжимаются
-      '.lb tr.cmp td.cn .cnw>.lyc[data-ly=cn],.lb tr.cmp td.cn .cnw>.lyc[data-ly=cn]>b{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}' + // ник укорачивается первым
-      '.lb tr.cmp td.cn .tch{display:inline-block;vertical-align:middle;font-size:var(--tsz,.62rem);padding:.1em .45em;line-height:1.15;margin-left:4px;max-width:min(9.6em,100%);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-      '.lb tr.cmp td.cv{text-align:right;padding-right:10px;white-space:nowrap;width:76px}' +
-      '.lb tr.cmp td.cv b{display:block;font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}' +
-      '.lb tr.cmp td.cv small{display:block;font-size:.7rem;color:var(--muted,#9aa3a8);font-weight:400}' +
-      '.lb tr.cmp.pfx-pl td.cv{padding-right:16px}' +
-      '.lb tr.cmp.pfx-pl td.cn b,.lb tr.cmp.pfx-pl td.cv b,.lb tr.cmp.pfx-pl td.cv small{text-shadow:0 1px 3px rgba(0,0,0,.85)}' +
-      '.lb tr.cmp.pfx-pl td.cv small{color:rgba(255,255,255,.8)}' +
-      '.lb tr.cmp.pfx-pl.me td.cv b{color:#fff}' +
-      '.lb tr.cmp.pfx-pl.me td.cv small{color:rgba(255,255,255,.9)}' +
-      '.lb tr.cmp.pfx-pl td.cr{text-shadow:0 1px 3px rgba(0,0,0,.9)}' +
-      '.lb tr.cmp.pfx-pl td.cr .dlt.up{color:#8df2a5}' +
-      '.lb tr.p1 td.rk,.lb tr.p1 td.cr,.lb tr.p1 td.rkw{color:#f2c14e}' +
-      '.lb tr.p2 td.rk,.lb tr.p2 td.cr,.lb tr.p2 td.rkw{color:#c9d3e0}' +
-      '.lb tr.p3 td.rk,.lb tr.p3 td.cr,.lb tr.p3 td.rkw{color:#cd8b5a}' +
-      '@media (max-width:360px){.lb tr.cmp td.cr{width:42px;padding-left:4px}.lb tr.cmp td.cv{width:56px;padding-right:6px}}' +
       '@media (prefers-reduced-motion:reduce){.pfx *,.pfx-pl{animation:none!important}.pfx-b{opacity:.85;stroke-dashoffset:0}}';
     document.head.appendChild(s);
   }
@@ -191,7 +139,7 @@
     var fr = FRAMES[ident(f && f[0], 'fr:')], dc = DECOS[ident(f && f[1], 'dc:')];
     var w = document.createElement('span'); w.className = 'pfx'; w.style.setProperty('--s', (size || 28) + 'px');
     var av;
-    if (src && (src.indexOf('https://') === 0 || src.indexOf('img/') === 0)) { av = document.createElement('img'); av.src = src; av.alt = ''; av.className = 'pfx-av'; } // картинка из img/avatar тоже подходит: так превью подложки показывает настоящий аватар
+    if (src && src.indexOf('https://') === 0) { av = document.createElement('img'); av.src = src; av.alt = ''; av.className = 'pfx-av'; }
     else { av = document.createElement('span'); av.className = 'pfx-av pfx-ph'; av.textContent = String(name || '?').trim().charAt(0) || '?'; }
     w.appendChild(av);
     if (fr) {
@@ -228,13 +176,13 @@
     css();
     var c = p.colors.length < 2 ? [p.colors[0], p.colors[0]] : p.colors, g = c.map(function (x, i) { return x + (i % 2 ? '24' : '38') + ' ' + Math.round(i / (c.length - 1) * 100) + '%'; });
     tr.classList.add('pfx-pl');
-    var single = mode === 1 || mode === true || mode === 'rk', pimg = mode === 'rk' ? '' : p.img, pic = !!pimg; // 'rk' — ячейка с номером места отдельно от карточки
+    var single = mode === 1 || mode === true || mode === 'rk', pimg = mode === 'rk' ? '' : p.img; // 'rk' — ячейка с номером места отдельно от карточки
     if (single) tr.classList.add('pfx-s');
     tr.style.setProperty('--pg', 'linear-gradient(90deg,' + g.join(',') + ')');
     tr.style.setProperty('--pa', p.glow || c[0]);
     tr.style.setProperty('--p0', 'color-mix(in srgb,' + c[0] + ' 22%,var(--panel,#23272a))');
     tr.style.setProperty('--sp', (p.speed || 4.5) + 's');
-    if (p.edge && !pic) { // подложка-картинка: без ободка и молний по краю
+    if (p.edge) {
       tr.classList.add('pfx-e');
       if (single || mode === 't') tr.classList.add('pfx-t');
       if (single || mode === 'b') tr.classList.add('pfx-b');
@@ -247,47 +195,18 @@
       tr.classList.add('pfx-pi');
       if (tb) {
         var dm0 = p.imgDim === undefined ? 0.55 : p.imgDim;
-        tb.style.backgroundImage = 'url("' + pimg + '")';
-        tb.style.backgroundSize = 'contain'; tb.style.backgroundPosition = '50% 50%'; tb.style.backgroundRepeat = 'no-repeat';
+        tb.style.backgroundImage = 'linear-gradient(rgba(35,39,42,' + dm0 + '),rgba(35,39,42,' + dm0 + ')),url("' + pimg + '")';
+        tb.style.backgroundSize = '100% 100%,cover'; tb.style.backgroundPosition = '0 0,50% 50%'; tb.style.backgroundRepeat = 'no-repeat';
       }
     }
     if (p.sheen === false || useImg) { // свой набор слоёв: [блик] + градиент + [затемнение + картинка]
-      var L = [], Z = [], sh = p.sheen !== false && !useImg;
+      var L = [], Z = [], sh = p.sheen !== false;
       if (sh) { L.push('linear-gradient(100deg,transparent 38%,rgba(255,255,255,.16) 50%,transparent 62%)'); Z.push('260% 100%'); }
       L.push('var(--pg)'); Z.push('100% 100%');
-      if (useImg) { L.push('url("' + pimg + '")'); Z.push('contain'); } // картинка целиком, без обрезки и растяжения
-      tr.style.backgroundImage = L.join(','); tr.style.backgroundSize = Z.join(','); tr.style.backgroundRepeat = 'no-repeat'; tr.style.backgroundPosition = useImg ? '0 0,50% 50%' : '0 0';
-      tr.style.animationName = sh ? 'pfx-sheen' : 'none';
+      if (useImg) { var dm = p.imgDim === undefined ? 0.55 : p.imgDim; L.push('linear-gradient(rgba(35,39,42,' + dm + '),rgba(35,39,42,' + dm + '))'); Z.push('100% 100%'); L.push('url("' + pimg + '")'); Z.push('cover'); }
+      tr.style.backgroundImage = L.join(','); tr.style.backgroundSize = Z.join(','); tr.style.backgroundRepeat = 'no-repeat'; tr.style.backgroundPosition = useImg ? (sh ? '160% 0,0 0,0 0,50% 50%' : '0 0,0 0,50% 50%') : '0 0';
+      tr.style.animationName = sh ? (useImg ? 'pfx-sheen4' : 'pfx-sheen') : 'none';
       if (!sh) tr.style.animation = 'none';
-    }
-    if (useImg) { // бокс строки повторяет пропорции картинки: картинка видна целиком, рамки нет
-      var fit = function (a) { var w = tr.getBoundingClientRect().width; if (w > 0 && a > 0) tr.style.setProperty('--ph', Math.round(w / a) + 'px'); };
-      var im = new Image();
-      im.onload = function () {
-        var a = im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : (Number(p.ar) || 0);
-        fit(a); FIT.push({ el: tr, fn: function () { fit(a); } });
-      };
-      im.src = pimg; fit(Number(p.ar) || 0);
-    }
-    if (p.tsz) tr.style.setProperty('--tsz', p.tsz + 'rem'); // размер шрифта титула в строке: задаётся в редакторе подложки
-    if (p.asz) { var pav = tr.querySelector('td.cn .pfx'); if (pav) pav.style.setProperty('--s', p.asz + 'px'); } // размер аватара в строке: задаётся в редакторе подложки
-    if (p.ly && (p.ly.rk || p.ly.av || p.ly.cn || p.ly.ti || p.ly.cv)) { // раскладка из редактора: блоки строки сдвинуты внутри ячеек
-      tr.classList.add('pfx-ly');
-      applyLy(tr, p);
-      if (window.ResizeObserver) new ResizeObserver(function () { applyLy(tr, p); }).observe(tr);
-      FIT.push({ el: tr, fn: function () { applyLy(tr, p); } });
-    }
-  }
-  /* applyLy(tr, p) — сдвиг блоков строки (место, аватар, ник, титул, число) из раскладки подложки: p.ly[key] = [x, y] в % от строки. */
-  function applyLy(tr, p) {
-    var w = tr.offsetWidth, h = tr.offsetHeight, ly = (p && p.ly) || {};
-    if (!w || !h) return;
-    var ls = tr.querySelectorAll('.lyc');
-    for (var i = 0; i < ls.length; i++) {
-      var a = ly[ls[i].dataset.ly];
-      var on = !!(a && (a[0] || a[1]));
-      ls[i].style.transform = on ? 'translate(' + (a[0] * w / 100).toFixed(2) + 'px,' + (a[1] * h / 100).toFixed(2) + 'px)' : '';
-      if (on) ls[i].classList.add('on'); else ls[i].classList.remove('on');
     }
   }
   /* PFX.define({'fr:имя': {n:'Название', d:{…параметры…}}, …}) — подключить украшения, созданные в админке (приходят с сервера). */
@@ -297,56 +216,11 @@
       if (t === 'fr:') FRAMES[k] = o; else if (t === 'dc:') DECOS[k] = o; else if (t === 'bg:') PLATES[k] = o; else if (t === 'av:') AVATARS[k] = o; else if (t === 'sg:') SGB[k] = o;
     }
   }
-  /* PFX.cmpRow(o) — строка рейтинга tr.cmp: место, аватар 28 px с отступом 18 px, ник, титул, число.
-   * Блоки строки — span.lyc с data-ly: av (аватар), cn (ник), ti (титул), rk (место), cv (число).
-   * Единственное место, где эта разметка собирается: её используют и список рейтинга (index.html),
-   * и превью подложки в админке (PFX.preview('bg')). Размеры и шрифты — в общем блоке .lb tr.cmp.
-   *   o: i — место с нуля, old — прошлое место (для ▲/▼), n — ник, a — аватар, f — украшения,
-   *      v — число, h — подпись под числом, ti/tv — титул и его погон, me — своя строка. */
-  function cmpRow(o) {
-    o = o || {};
-    var f = o.f || ['', '', ''], i = o.i || 0, r = document.createElement('tr');
-    r.className = 'cmp' + (i < 3 ? ' p' + (i + 1) : '') + (o.me ? ' me' : '');
-    var rk = document.createElement('td'); rk.className = 'cr';
-    var kw = document.createElement('span'); kw.className = 'lyc'; kw.dataset.ly = 'rk'; kw.title = 'Место'; kw.textContent = i + 1;
-    if (o.old && o.old !== i + 1) { var d = o.old - (i + 1), dl = document.createElement('span'); dl.className = 'dlt ' + (d > 0 ? 'up' : 'dn'); dl.textContent = (d > 0 ? '▲' : '▼') + Math.abs(d); kw.appendChild(dl); }
-    rk.appendChild(kw); r.appendChild(rk);
-    var cn = document.createElement('td'); cn.className = 'cn';
-    var cw = document.createElement('span'); cw.className = 'cnw'; // общая линия: ник сжимается, титул остаётся целым
-    var aw = document.createElement('span'); aw.className = 'lyc'; aw.dataset.ly = 'av'; aw.title = 'Аватар'; // аватар, ник и титул — три отдельных блока
-    var av = document.createElement('span'); av.className = 'bav'; av.appendChild(el(o.a, o.n, f, 28)); aw.appendChild(av);
-    cw.appendChild(aw);
-    var nw = document.createElement('span'); nw.className = 'lyc'; nw.dataset.ly = 'cn'; nw.title = 'Ник';
-    var nm = document.createElement('b'); nm.textContent = o.n == null ? '' : o.n; nw.appendChild(nm);
-    cw.appendChild(nw);
-    if (o.ti) { var tw = document.createElement('span'); tw.className = 'lyc'; tw.dataset.ly = 'ti'; tw.title = 'Титул'; var tc = chip(o.ti, o.tv); tc.className = 'pfx-chip tch'; tw.appendChild(tc); cw.appendChild(tw); }
-    cn.appendChild(cw); r.appendChild(cn);
-    var cv = document.createElement('td'); cv.className = 'cv';
-    var vw = document.createElement('span'); vw.className = 'lyc'; vw.dataset.ly = 'cv'; vw.title = 'Число и подпись';
-    var vb = document.createElement('b'); vb.textContent = o.v == null ? '' : o.v; vw.appendChild(vb);
-    var vs = document.createElement('small'); vs.textContent = o.h || 'Волна'; vw.appendChild(vs);
-    cv.appendChild(vw); r.appendChild(cv);
-    if (f[2]) row(r, f, 1);
-    return r;
-  }
   /* PFX.preview(kind, d, size) — пробный показ ещё не сохранённого украшения: kind 'fr' | 'dc' | 'bg' | 'sg'. Для 'bg' вернёт строку таблицы, для 'sg' — svg погона. */
-  var PVS = { tkw: { v: '245', h: 'Волна' }, tkb: { v: '155', h: 'Боссов' }, mj: { v: '12', h: 'Прошёл' }, mjs: { v: '1:52', h: 'Время' } };
-  function preview(kind, d, size, o) {
+  function preview(kind, d, size) {
     define({ [kind + ':__pv']: { n: '…', d: d } });
     if (kind === 'av') { var im = document.createElement('img'); im.src = d.img || ''; im.alt = ''; im.style.cssText = 'width:' + (size || 64) + 'px;height:' + (size || 64) + 'px;border-radius:50%;object-fit:cover;border:2px solid var(--rust,#c4511f)'; return im; }
-    /* Превью подложки — та же строка tr.cmp, что в рейтинге: её собирает PFX.cmpRow, вид задаёт
-       общий блок .lb tr.cmp, ширину и фон — .cmpbox (--cmpw, обратный зум панели).
-       o.mode — какой список показывать: tkw «Волны», tkb «Боссы», mj «Прошёл», mjs «Время»;
-       o.edit — показать рамки блоков, которые двигают в редакторе. */
-    if (kind === 'bg') {
-      var s = PVS[(o && o.mode) || 'tkw'] || PVS.tkw;
-      var box = document.createElement('div'); box.className = 'cmpbox' + (o && (o.mode === 'mj' || o.mode === 'mjs') ? ' mj' : '') + (o && o.edit ? ' edt' : '');
-      var t = document.createElement('table'), tb = document.createElement('tbody');
-      t.className = 'lb';
-      tb.appendChild(cmpRow({ i: 0, n: 'Ник игрока', a: 'img/avatar/default.png', f: ['', '', 'bg:__pv'], ti: 'Титул', tv: 'w3', v: s.v, h: s.h })); // аватар-образец: видно, как он встанет в подложку
-      t.appendChild(tb); box.appendChild(t);
-      return box;
-    }
+    if (kind === 'bg') { var t = document.createElement('table'), tr = document.createElement('tr'), td = document.createElement('td'); t.style.cssText = 'width:100%;border-collapse:collapse'; td.style.cssText = 'height:56px;padding:0 12px;text-align:left'; td.appendChild(el('', 'A', ['', '', ''], 32)); td.appendChild(document.createTextNode('Ник игрока')); tr.appendChild(td); t.appendChild(tr); row(tr, ['', '', 'bg:__pv'], 1); return t; }
     if (kind === 'sg') { var b = document.createElement('span'); b.innerHTML = sgSvg(d, size || 64); return b.firstChild || b; }
     return el('', 'A', [kind === 'fr' ? 'fr:__pv' : '', kind === 'dc' ? 'dc:__pv' : '', ''], size || 64);
   }
@@ -418,7 +292,7 @@
     return c;
   }
   var AVATARS = {}; // аватары из папки img/avatar (создаются в админке)
-  window.PFX = { card: card, cmpRow: cmpRow, applyLy: applyLy, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
+  window.PFX = { card: card, chip: chip, badge: badge, useCard: useCard, plateOf: function (f) { return PLATES[ident(f && f[2], 'bg:')] || null; }, LAY: LAY, AVATARS: AVATARS, FRAMES: FRAMES, DECOS: DECOS, PLATES: PLATES, define: define, preview: preview, el: el, row: row, has: function (f) { return !!(f && (f[0] || f[1])); },
     name: function (id) { var t = id && id.slice(0, 3), k = id && id.slice(3); return t === 'fr:' ? (FRAMES[k] || {}).n || id : t === 'dc:' ? (DECOS[k] || {}).n || id : t === 'bg:' ? (PLATES[k] || {}).n || id : t === 'av:' ? (AVATARS[k] || {}).n || id : id; } };
 })();
 
