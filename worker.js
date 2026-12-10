@@ -3373,7 +3373,16 @@ async function apiAdminSup(req, env, json) {
   const b = a.body || {}, adm = a.s.sid;
   await supTables(env);
   await admTables(env);
-  const who = async (w) => { const p = await findPlayer(env, w); return p; };
+  // «me» — только свой аккаунт: главный админ может сбросить, скачать, записать и откатить свой прогресс.
+  // Цель берётся из входа, ввести чужой номер нельзя. Забаннить или сбросить рейтинг себя по-прежнему нельзя.
+  const selfOf = async (w) => {
+    if (String(w) !== 'me') return null;
+    if (a.lvl < 2) return { error: 'not_owner' };
+    let nick = '';
+    try { const r = await env.DB.prepare('SELECT nick FROM pf_prof WHERE sid = ?1').bind(adm).first(); nick = (r && r.nick) || ''; } catch (e) { /* профиля нет */ }
+    return { sid: adm, nick, me: true };
+  };
+  const who = async (w) => { const s = await selfOf(w); return s || findPlayer(env, w); };
   if (b.list) {
     const rows = (await env.DB.prepare(b.arch ? 'SELECT * FROM sup_tk WHERE st = 3 ORDER BY COALESCE(ct, t) DESC LIMIT 100' : 'SELECT * FROM sup_tk WHERE st < 3 ORDER BY (st = 0) DESC, id DESC LIMIT 100').all()).results || [];
     const nw = await env.DB.prepare('SELECT COUNT(*) AS c FROM sup_tk WHERE st = 0').first();
@@ -3420,7 +3429,7 @@ async function apiAdminSup(req, env, json) {
     for (const q of (await env.DB.prepare('SELECT k, v FROM tk_part WHERE sid = ?1').bind(sidp).all()).results || []) { try { pr[q.k] = JSON.parse(q.v); } catch (e) { /* пусто */ } }
     const sks = {};
     for (const [tk, o] of Object.entries((pr.skills && pr.skills.sks) || {})) if (o && Array.isArray(o.own) && o.own.length) sks[tk] = o.own;
-    return json({ ok: true, tk: (pr.tanks && pr.tanks.tk) || [], sks, sid: p.sid, nick: p.nick, ctx: await supCtx(env, p.sid, ''), admin: (await adminLevel(env, p.sid)) > 0, rate, parts: (pc && pc.c) || 0, bal: (bal && bal.b) || 0, ban: bm, baks });
+    return json({ ok: true, tk: (pr.tanks && pr.tanks.tk) || [], sks, me: !!p.me, sid: p.sid, nick: p.nick, ctx: await supCtx(env, p.sid, ''), admin: (await adminLevel(env, p.sid)) > 0, rate, parts: (pc && pc.c) || 0, bal: (bal && bal.b) || 0, ban: bm, baks });
   }
   if (b.ban) {
     const p = await who(b.ban.who);
@@ -3452,7 +3461,7 @@ async function apiAdminSup(req, env, json) {
     if (!x.confirm) return json({ error: 'no_confirm' }, 400);
     const p = await who(x.who);
     if (p.error) return json({ error: p.error }, 404);
-    const dn = await adminTargetDeny(env, p.sid, a.lvl, { admin: 'res_admin', owner: 'res_owner' });
+    const dn = p.me ? '' : await adminTargetDeny(env, p.sid, a.lvl, { admin: 'res_admin', owner: 'res_owner' });
     if (dn) return json({ error: dn }, 400);
     if (b.rrate) {
       const scope = x.scope === 'mj' || x.scope === 'tk' ? x.scope : 'all';
@@ -3474,7 +3483,7 @@ async function apiAdminSup(req, env, json) {
   if (b.pexp) { // \u043F\u0440\u043E\u0433\u0440\u0435\u0441\u0441 \u0438\u0433\u0440\u043E\u043A\u0430 \u043E\u0434\u043D\u0438\u043C \u0444\u0430\u0439\u043B\u043E\u043C: \u0447\u0430\u0441\u0442\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F, \u0431\u0430\u043B\u0430\u043D\u0441 \u043C\u043E\u043D\u0435\u0442 \u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432, \u044D\u043F\u043E\u0445\u0430
     const pl = await who(b.pexp);
     if (pl.error) return json({ error: pl.error }, 404);
-    const dn = await adminTargetDeny(env, pl.sid, a.lvl, { admin: 'exp_admin', owner: 'exp_owner' });
+    const dn = pl.me ? '' : await adminTargetDeny(env, pl.sid, a.lvl, { admin: 'exp_admin', owner: 'exp_owner' });
     if (dn) return json({ error: dn }, 400);
     await tkTables(env);
     await invTables(env);
@@ -3525,7 +3534,7 @@ async function apiAdminSup(req, env, json) {
     if (bad.length) return json({ error: 'bad_progress', bad: bad.slice(0, 8) }, 400);
     const pl = await who(b.who || f.acc);
     if (pl.error) return json({ error: pl.error }, 404);
-    const dn = await adminTargetDeny(env, pl.sid, a.lvl, { admin: 'imp_admin', owner: 'imp_owner' });
+    const dn = pl.me ? '' : await adminTargetDeny(env, pl.sid, a.lvl, { admin: 'imp_admin', owner: 'imp_owner' });
     if (dn) return json({ error: dn }, 400);
     if (String(f.acc || '') && String(f.acc) !== pl.sid) return json({ error: 'acc_mismatch', acc: pl.sid }, 409);
     const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
@@ -3564,7 +3573,7 @@ async function apiAdminSup(req, env, json) {
   if (b.restore) { // вернуть данные из копии
     const r = await env.DB.prepare('SELECT * FROM sup_bak WHERE id = ?1').bind(Number(b.restore) || 0).first();
     if (!r) return json({ error: 'no_backup' }, 404);
-    const dn = await adminTargetDeny(env, r.acc, a.lvl, { admin: 'back_admin', owner: 'back_owner' });
+    const dn = (r.acc === adm && a.lvl >= 2) ? '' : await adminTargetDeny(env, r.acc, a.lvl, { admin: 'back_admin', owner: 'back_owner' });
     if (dn) return json({ error: dn }, 400);
     let d = {};
     try { d = JSON.parse(r.data); } catch (e) { return json({ error: 'bad_backup' }, 500); }
