@@ -1964,7 +1964,7 @@ function adSup(host,view,who){
    const B=id=>$('#'+id);
    if(B('sp-ban'))B('sp-ban').onclick=()=>{if(!confirm('Забанить '+(p.nick||p.sid)+'?'))return;call({ban:{who:did,days:+B('sp-d').value,reason:B('sp-r').value}}).then(()=>{ok('⛔ Забанен.');bans()}).catch(fail)};
    if(B('sp-unb'))B('sp-unb').onclick=()=>call({unban:did}).then(()=>{ok('✅ Бан снят.');bans()}).catch(fail);
-   B('sp-rr').onclick=()=>{const s=B('sp-s').value;if(!confirm('Сбросить рейтинг ('+B('sp-s').selectedOptions[0].textContent+') игрока '+(p.nick||p.sid)+'? Копия сохранится, откатить можно ниже.'))return;call({rrate:{who:did,scope:s,confirm:true}}).then(j=>ok('✅ Рейтинг сброшен. Копия №'+j.bid+'.')).catch(fail)};
+   if(B('sp-rr'))B('sp-rr').onclick=()=>{const s=B('sp-s').value;if(!confirm('Сбросить рейтинг ('+B('sp-s').selectedOptions[0].textContent+') игрока '+(p.nick||p.sid)+'? Копия сохранится, откатить можно ниже.'))return;call({rrate:{who:did,scope:s,confirm:true}}).then(j=>ok('✅ Рейтинг сброшен. Копия №'+j.bid+'.')).catch(fail)};
    const rs=(w,nm)=>{if(!confirm('Сбросить «'+nm+'» у игрока '+(p.nick||p.sid)+'?'))return;call({rprog:{who:did,confirm:true,what:w}}).then(j=>ok('✅ Сброшено: '+nm+'. Копия №'+j.bid+'. Игрок увидит это при следующем заходе.')).catch(fail)};
    if(B('sp-tr'))B('sp-tr').onclick=()=>rs(['tank:'+B('sp-tt').value],'танк '+B('sp-tt').selectedOptions[0].textContent);
    host.querySelectorAll('[data-ka]').forEach(bt=>bt.onclick=()=>rs(['skin:'+bt.dataset.ka],'все скины: '+tkName(bt.dataset.ka)));
