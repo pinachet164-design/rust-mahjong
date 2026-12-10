@@ -469,11 +469,39 @@ document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classLis
 var _h=location.hash,_lk=/[#&]linked=(steam|discord)/.test(_h),_lkw=(_h.match(/[#&]linked=([a-z]+)/)||[])[1],_er=(_h.match(/[#&]error=([a-z_]+)/)||[])[1];
 loadSession();renderAuth();
 $('pfcl').onclick=function(){$('pfov').classList.remove('show')};$('lgcl').onclick=function(){$('lgov').classList.remove('show')};
-if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}$('pflo').onclick=function(){
-  if(!confirm('Выйти из аккаунта?\nПрогресс сохранён в облаке, а на этом устройстве будет очищен. При следующем входе он вернётся.'))return;
-  try{['tk','tk-q','tk-bak','tk-own','tk-cloud'].forEach(function(k){localStorage.removeItem(k)})}catch(e){} // tk-cloud (номера версий облака) тоже чистим: иначе следующий вход отправит пустой прогресс с верной базой и сервер его примет
-  logout();
-};
+if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}
+// Перед выходом отправляем несохранённое в облако: иначе монеты и прогресс, не успевшие на сервер, пропадут вместе с данными телефона.
+// Части строятся из 'tk', номера версий берём из 'tk-cloud', эпоха из 'tk-ep' — без эпохи не отправляем: сервер мог сбросить прогресс.
+function tkFlushBeforeLogout(){
+  var sv=null,q=null,meta=null,ep=null;
+  try{var raw=localStorage.getItem('tk');if(raw)sv=JSON.parse(raw);q=JSON.parse(localStorage.getItem('tk-q')||'{}');meta=JSON.parse(localStorage.getItem('tk-cloud')||'{}');ep=localStorage.getItem('tk-ep')}catch(e){}
+  if(!tok||ep===null)return Promise.resolve(false);
+  var P={tanks:['tk','tank','lt'],xp:['xp','fx'],mods:['mod','eq'],skills:['sk','sks'],ammo:['am','brk','lg','st'],waves:['mw','kl']},parts=[];
+  if(sv&&sv.v>=2&&meta&&meta.prt&&meta.sent)for(var k in P){
+    var o={};for(var i=0;i<P[k].length;i++)if(sv[P[k][i]]!==undefined)o[P[k][i]]=sv[P[k][i]];
+    if(JSON.stringify(o)!==meta.sent[k])parts.push({k:k,base:meta.prt[k]||0,v:o});
+  }
+  var ops=[],pend=Math.round(+q.pend||0);
+  if(q.inflight&&q.inflight.op)ops.push(q.inflight);
+  if(pend)ops.push({op:'lo-'+(crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36)),d:pend});
+  if(!parts.length&&!ops.length)return Promise.resolve(true); // всё уже на сервере
+  return fetch(API+'/api/tkp',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({ops:ops,parts:parts,ep:+ep||0,end:1})})
+    .then(function(r){return r.ok?r.json():{stale:1}}).then(function(j){return !(j&&j.stale)}).catch(function(){return false});
+}
+function pfLogout(){
+  if(!confirm('Выйти из аккаунта?\nПрогресс сохранён в облаке, а на этом устройстве будет очищен. При следующем входе он вернётся.'))return Promise.resolve(false);
+  return tkFlushBeforeLogout().then(function(saved){
+    try{
+      // 'tk' и 'tk-own' удаляем только когда несохранённое ушло в облако: иначе сохранение остаётся на устройстве, а tk-own не даст смешать его с чужим аккаунтом
+      var keys=['tk-q','tk-bak','tk-cloud'];if(saved)keys.push('tk','tk-own');
+      keys.forEach(function(k){localStorage.removeItem(k)});
+    }catch(e){}
+    logout();
+    if(!saved)alert('Не удалось сохранить прогресс в облако. Он остался на этом устройстве и вернётся при следующем входе.');
+    return saved;
+  });
+}
+$('pflo').onclick=pfLogout;
 if(_lk&&me)openProfile((_lkw==='discord'?'Discord':'Steam')+' привязан ✓'+(/[#&]role=1/.test(_h)?' Роль «бета тестер» выдана!':''));
 else if(_er==='link_conflict'&&me)openProfile('У этого Steam уже есть свой аккаунт с прогрессом, привязать его нельзя. Войдите через Steam отдельно.');
 else if(_er==='link_other'&&me)openProfile('К аккаунту уже привязан другой Steam.');
