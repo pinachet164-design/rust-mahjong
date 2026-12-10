@@ -21,7 +21,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 const DAY = 86400000;
 // Пути, открытые и забаненному игроку: вход, поддержка и публичные списки. Всё остальное под /api/ закрыто
-const PUBLIC_API = new Set(['/api/me', '/api/support', '/api/cosdefs', '/api/leaderboard', '/api/speed', '/api/tanks', '/api/seasons']);
+const PUBLIC_API = new Set(['/api/me', '/api/support', '/api/cosdefs', '/api/leaderboard', '/api/speed', '/api/tanks', '/api/board', '/api/seasons']);
 
 function totalLevels(env) {
   const n = Number(env.TOTAL_LEVELS);
@@ -538,6 +538,7 @@ async function apiComplete(req, env, json) {
     }
     await kvDrop(env, ['mjboard']); // счётчик прохождений вырос всегда: таблица прохождений пересчитается сразу
     if (out.record) await kvDrop(env, ['mjspeed']); // скорость пересчитываем, только если время улучшилось
+    await kvDrop(env, ['board']); // общая вкладка рейтинга: прохождений стало больше
   }
   return json(out);
 }
@@ -629,6 +630,7 @@ async function apiTank(req, env, json) {
     if (newW) await kvDrop(env, ['tanks:wave']); // рейтинг покажет рекорд сразу, а не после кэша
     if (newS) await kvDrop(env, ['tanks:score']);
     if (newB) await kvDrop(env, ['tanks:boss']);
+    if (newW || newS || newB) await kvDrop(env, ['board']); // общая вкладка рейтинга
     if (Math.random() < 0.02) await DB.prepare('DELETE FROM tk_run WHERE t < ?1').bind(Date.now() - 25200000).run();
   }
   return json({ wave, score, bosses, kills, best: { w: nw, s: ns, b: nb }, record });
@@ -998,6 +1000,43 @@ async function apiTanks(url, env, json) {
     return out;
   });
   const players = (await banDrop(env, list.map((p) => ({ ...p })))).slice(0, 50);
+  return json({ players }, 200, { 'Cache-Control': 'public, max-age=10' });
+}
+
+// Рейтинг одной вкладкой: танчики (tk_rate) и маджонг (KV) в одном списке.
+// Ответ один на все четыре сортировки: он отдаёт все числа игрока, порядок выбирает страница.
+async function boardAll(env) {
+  return kvCache(env, 'board', async () => {
+    await tkTables(env);
+    const ss = season(env, 'TANK_RATING_SEASON'), map = new Map();
+    for (const m of (await env.DB.prepare('SELECT id, n, a, s, b, wl, wm, wh, kl, km, kh, tl, tm, th FROM tk_rate WHERE ss = ?1').bind(ss).all()).results || []) {
+      const x = [m.wl || 0, m.wm || 0, m.wh || 0], w = Math.max(...x), bi = x.indexOf(w);
+      map.set(m.id, { id: m.id, n: m.n, a: m.a, w, s: m.s || 0, b: m.b || 0, tc: ['l', 'm', 'h'][bi], tn: [m.tl, m.tm, m.th][bi] || '', x, k: [m.kl || 0, m.km || 0, m.kh || 0] });
+    }
+    for (const [pre, f] of [[pfx(env, 'MJ_SEASON', 'u'), 'c'], [pfx(env, 'MJ_SEASON', 't'), 'ms']]) { // прохождения и лучшее время маджонга
+      let cursor;
+      do {
+        const l = await env.RATING.list({ prefix: pre, cursor });
+        for (const k of l.keys) {
+          const md = k.metadata || {}, id = k.name.slice(pre.length), v = Number(md[f]) || 0;
+          if (!v) continue;
+          const p = map.get(id) || { id, n: md.n, a: md.a, w: 0, s: 0, b: 0, tc: 'l', tn: '', x: [0, 0, 0], k: [0, 0, 0] };
+          p[f] = v;
+          map.set(id, p);
+        }
+        cursor = l.list_complete ? undefined : l.cursor;
+      } while (cursor);
+    }
+    const out = [...map.values()].filter((p) => p.w > 0 || p.s > 0 || p.b > 0 || p.c > 0 || p.ms > 0);
+    await pfOverlay(env, out);
+    for (let i = 0; i < out.length; i += 90) await tkTitles(env, out.slice(i, i + 90)); // титулы — кусками: у D1 лимит параметров
+    return out;
+  });
+}
+async function apiBoardAll(url, env, json) {
+  if (!env.DB) return json({ error: 'no_db' }, 503);
+  const list = (await boardAll(env)).slice().sort((a, b) => (b.w - a.w) || (b.s - a.s));
+  const players = (await banDrop(env, list.slice(0, 200))).map((p) => ({ ...p }));
   return json({ players }, 200, { 'Cache-Control': 'public, max-age=10' });
 }
 
@@ -3546,7 +3585,7 @@ async function apiAdminSup(req, env, json) {
   }
   return json({ error: 'bad_request' }, 400);
 }
-function cacheDrop(env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score', 'mjboard', 'mjspeed']); } catch (e) { /* ничего */ } }
+function cacheDrop(env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score', 'mjboard', 'mjspeed', 'board']); } catch (e) { /* ничего */ } }
 
 // ===== Все таблицы и колонки в одном месте =====
 // tkTables, invTables, bossTables, supTables, tsTables, achWork, cfgWork, cosTable зовут только dbEnsure.
@@ -3667,6 +3706,7 @@ export default {
         case '/api/speed': return await apiSpeed(env, json);
         case '/api/tank': return await apiTank(req, env, json);
         case '/api/tanks': return await apiTanks(url, env, json);
+        case '/api/board': return await apiBoardAll(url, env, json);
         case '/api/tkp': return await apiTkp(req, env, json);
         case '/api/boss': return await apiBoss(req, env, json);
         case '/api/boss/start': return await apiBossStart(req, env, json);
