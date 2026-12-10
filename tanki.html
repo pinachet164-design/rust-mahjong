@@ -256,7 +256,7 @@ const R=(a,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a),C=(v,a,b)=>Ma
 const ad=(a,b)=>{let d=b-a;while(d>PI)d-=2*PI;while(d<-PI)d+=2*PI;return d},la=(a,b,k)=>a+ad(a,b)*Math.min(1,k);
 let wx=null,WXS=1,wnd=0,al=[],mn=[],wk=[],hb=[],ex=[],pz=[],ta=[],pk,up,pause=0,rpN=0,paused=0,W,H,S,GW,GH,OK,cam={x:0,y:0},p,en,bl,pt,rg,ob,queue,score,wave,spawnT,waitT,over,started,shake=0,slow=0,hurt=0,last=0;
 const keys={},st={L:null,R:null},ms={x:0,y:0,on:0,down:0};
-let dn=[],WS={d:0,k:0,b:0,xp:0,co:0,hp0:0}; // dn — всплывающие цифры урона; WS — итоги текущей волны
+let dn=[],WS={d:0,k:0,b:0,xp:0,co:0,hp0:0,bd:0,ws:0,st:0,t0:0}; // dn — всплывающие цифры урона; WS — итоги текущей волны
 function dtxt(px,py,t,c,big){dn.push({x:px,y:py,v:t,l:1.1,m:1.1,c,big})}
 function dnum(e,v,c,pre){if(e.dn&&e.dn.l>e.dn.m-.2){e.dn.v+=v;e.dn.l=e.dn.m;return}const o={x:e.x+R(-.3,.3)*S,y:e.y-e.r*S*1.5-S*1.25,v,l:.9,m:.9,c,pre};e.dn=o;dn.push(o)}
 /* Враги устроены как танки игрока: класс (cl) + ступень врага берут таблицу игрока (hp, скорость, броня, пробитие, масса), а коэффициенты ниже подстраивают тип.
@@ -272,6 +272,7 @@ const TY={s:{cl:'l',hpk:1,dmk:1,spk:.8,ark:1,pnk:1,wtk:1,cd:1.2,c:'#d9a32e',r:.4
  B:{cl:'m',hpk:8,dmk:.7,spk:.4,ark:1.1,pnk:1.1,wtk:5,cd:1,c:'#8c1f1f',r:1.15,pts:1000,pd:1.1,pr:4,tw:.9,dl:7,dd:2,de:4,wx:.3,wf:4,ws:.85,wd:3,mm:10,mh:3,mr:4}};
 const TY0=JSON.parse(JSON.stringify(TY)); // заводские множители типов врагов (правки админки накладываются сверху)
 const HK=5,HD=9,ETIER_WAVES=10,WAVE_MAX=24; // врагу нужно HK попаданий равного игрока; игроку HD попаданий равного врага; ступень врага растёт раз в ETIER_WAVES волн (максимум X); врагов за волну не больше WAVE_MAX
+const LEAD=.6,STUCK_T=3; // опережение: доля времени полёта снаряда (0.6); после стольких секунд застревания враг идёт в отчёт волны
 const UNLOCK={s:1,Q:4,n:7,M:10,K:12,h:15,Z:20,R:25},WTS={s:4,Q:2,n:4,M:1.5,K:1.5,h:2,Z:1,R:1}; // с какой волны появляется тип и его доля в волне
 const UNLOCK0={...UNLOCK},WTS0={...WTS};
 const EIC={s:'⚡',n:'⚙',h:'🛡',Q:'🔥',M:'💣',Z:'🎯',R:'✚',K:'💥',B:'👑'};
@@ -617,18 +618,23 @@ function boom(px,py,k){
 let FOV=1;try{FOV=C(+(localStorage.getItem('tk-fov')||1)||1,.7,1.3)}catch(e){}
 const camUpd=()=>{cam.x=p.x-W/(2*FOV);cam.y=p.y-H/(2*FOV)};
 const inV=(e,m)=>Math.abs(e.x-p.x)<W/(2*FOV)+m&&Math.abs(e.y-p.y)<H/(2*FOV)+m;
+// линия видимости до игрока с кэшем 0,15 с: враг стреляет только когда ствол видит танк, а не когда тот просто в кадре
+function losShot(e,dt){e.losT=(e.losT||0)-dt;if(e.losT<=0){e.losT=.15;e.losV=aimClear(e,p)}return e.losV===true}
+// точка спавна: не внутри стены и с линией видимости до игрока — иначе враг выходит из-за угла уже вплотную
+function spawnOk(px,py,r){return !ob.some(o=>px+r>o.x&&px-r<o.x+o.w&&py+r>o.y&&py-r<o.y+o.h)&&aimClear({x:px,y:py},p)}
 function spawnPos(r){const mg=S*1.5;
  for(let i=0;i<14;i++){const a=R(2*PI),c=Math.cos(a),sn=Math.sin(a),t=Math.min((W/(2*FOV)+mg)/(Math.abs(c)||1e-6),(H/(2*FOV)+mg)/(Math.abs(sn)||1e-6)),px=C(p.x+c*t,r,GW-r),py=C(p.y+sn*t,r,GH-r);
-  if(Math.abs(px-p.x)>W/(2*FOV)+S*.3||Math.abs(py-p.y)>H/(2*FOV)+S*.3)return[px,py]}
- return[p.x<GW/2?GW-r:r,p.y<GH/2?GH-r:r]}
+  if((Math.abs(px-p.x)>W/(2*FOV)+S*.3||Math.abs(py-p.y)>H/(2*FOV)+S*.3)&&spawnOk(px,py,r))return[px,py]}
+ const fx=p.x<GW/2?GW-r:r,fy=p.y<GH/2?GH-r:r;return[fx,fy]}
 // куда попал снаряд: 0 лоб, 1 борт, 2 корма; al — угол к нормали брони
 function hitZone(ang,vx,vy){const d=Math.abs(ad(Math.atan2(vy,vx),ang+PI));return d<PI/4?{z:0,al:d}:d>PI*.75?{z:2,al:PI-d}:{z:1,al:Math.abs(PI/2-d)}}
 const pens=(pn,ar,h)=>pn*(1+R(-PENVAR,PENVAR))>=ar[h.z]/Math.cos(h.al); // пробитие ±25% против брони зоны / cos угла
 const etier=w=>Math.max(1,Math.min(10,1+Math.floor((w-1)/ETIER_WAVES)+CLS_OFF[TK().c]));
 const refT=(c,t)=>BOTR[c+t]||BOTR.l1,bossRow=t=>BOSSR[t]||BOSSR[1]; // танк игрока того же класса и ступени — эталон для врага
 const ONE={hpk:1,dmk:1,spk:1,ark:1,pnk:1,wtk:1};
+let spawnN=0; // номер спавна: соседи получают разные бока для обхода
 function mk(t){const Y=TY[t],r=Y.r*S;const[px,py]=spawnPos(r);const et=etier(wave),f=t=='B'?bossRow(et):refT(Y.cl,et),M=t=='B'?ONE:Y,bv=((wave/5|0)-1)%3,H_=Math.max(1,Math.ceil(f.hp*M.hpk)),ab=f.ab*M.ark;eload(t,et);if(t=='B')bload(bv);
- return{type:t,tier:et,hp:H_,mh:H_,bv,sp:+(f.sp*M.spk).toFixed(2),c:t=='B'?['#8c1f1f','#a0501a','#1f5a8c'][bv]:Y.c,r:Y.r*eZ({type:t,tier:et,bv}),pts:Math.round(Y.pts*(1+EC.ptg*(et-1))),cdMax:Y.cd*(f.cd/f.d.cd),ak:f.d.tt/f.tt,rk:f.rk,x:px,y:py,a:PI/2,t:PI/2,cd:R(1,2),ph:R(6),w:0,rc:0,fl:0,tr:0,ar:[ab,ab*ASIDE,ab*AREAR],pen:f.pn*M.pnk,dmg:f.dm*M.dmk,wt:f.wt*M.wtk,vk:Y.vk||1,blife:Y.bl||1.3,aimT:0}}
+ return{type:t,tier:et,hp:H_,mh:H_,bv,sp:+(f.sp*M.spk).toFixed(2),c:t=='B'?['#8c1f1f','#a0501a','#1f5a8c'][bv]:Y.c,r:Y.r*eZ({type:t,tier:et,bv}),pts:Math.round(Y.pts*(1+EC.ptg*(et-1))),cdMax:Y.cd*(f.cd/f.d.cd),ak:f.d.tt/f.tt,rk:f.rk,x:px,y:py,a:PI/2,t:PI/2,cd:R(1,2),ph:R(6),w:0,rc:0,fl:0,tr:0,ar:[ab,ab*ASIDE,ab*AREAR],pen:f.pn*M.pnk,dmg:f.dm*M.dmk,wt:f.wt*M.wtk,vk:Y.vk||1,blife:Y.bl||1.3,aimT:0,losT:0,losV:0,side:0,stT:0,stk:0,fk:spawnN++%2?1:-1}}
 // состав волны: какие типы врагов открыты к этой волне; снайперов не больше 1 (с 40-й волны 2), ремонтников не больше 2
 function compose(){const n=Math.min(3+wave*2,WAVE_MAX),av=Object.keys(UNLOCK).filter(k=>wave>=UNLOCK[k]),cnt={},list=[],cap=k=>k=='Z'?(wave<40?(TY.Z.cap==null?1:TY.Z.cap):(TY.Z.cap2==null?2:TY.Z.cap2)):k=='R'?(TY.R.cap==null?2:TY.R.cap):(TY[k]&&TY[k].cap!=null?TY[k].cap:99);
  for(let i=0;i<n;i++){let tot=0;const w=av.map(k=>{const v=(cnt[k]||0)>=cap(k)?0:WTS[k]*(wave-UNLOCK[k]<5?1.6:1);tot+=v;return v});let r=Math.random()*tot,k=av[0];for(let j=0;j<av.length;j++){if((r-=w[j])<=0){k=av[j];break}}cnt[k]=(cnt[k]||0)+1;list.push(k)}
@@ -655,17 +661,35 @@ function reset(){fitWorld();pload();bT0=Date.now();bWarn=0;beatT=0;TKc=eff(TK())
   do{px=R(S,GW-S-w);py=R(S,GH-S-h)}while(n++<40&&(Math.hypot(px+w/2-GW/2,py+h/2-GH/2)<S*3.5||ob.some(o=>!(px>o.x+o.w+S||px+w<o.x-S||py>o.y+o.h+S||py+h<o.y-S))));
   ob.push({x:px,y:py,w,h,hp:st_?1e9:3,steel:st_})}
  if(wb)wbSetup();else startWave()}
-function startWave(){wave++;waveCred=0;svs();WS={d:0,k:0,b:0,xp:0,co:0,hp0:p.hp};if(wave>1)buildMap((wave-1)%3);for(const t of compose())queue.push(t);if(wave%5==0){queue.length=Math.min(queue.length,6);queue.push('B')}const mm=Math.round(TY.B.mm==null?10:TY.B.mm),mini=mm>3&&wave>=mm-3&&wave%5!=0&&wave%mm==mm-3;if(mini)queue.push('E');pickWx();spawnT=.5;$('#wv').textContent=wave;banner((wave%5==0?'⚠ БОСС «'+BN[((wave/5|0)-1)%3]+'»':'Волна '+wave)+(mini?' · ⭐ Элита':'')+WXN[wx||''])}
+function startWave(){wave++;waveCred=0;svs();WS={d:0,k:0,b:0,xp:0,co:0,hp0:p.hp,bd:0,ws:0,st:0,t0:Date.now()};if(wave>1)buildMap((wave-1)%3);for(const t of compose())queue.push(t);if(wave%5==0){queue.length=Math.min(queue.length,6);queue.push('B')}const mm=Math.round(TY.B.mm==null?10:TY.B.mm),mini=mm>3&&wave>=mm-3&&wave%5!=0&&wave%mm==mm-3;if(mini)queue.push('E');pickWx();spawnT=.5;$('#wv').textContent=wave;banner((wave%5==0?'⚠ БОСС «'+BN[((wave/5|0)-1)%3]+'»':'Волна '+wave)+(mini?' · ⭐ Элита':'')+WXN[wx||''])}
 function banner(t,st){const b=$('#ban');b.textContent=t;b.removeAttribute('style');if(st)evSty(b,st);b.classList.add('s');setTimeout(()=>b.classList.remove('s'),1200)}
 function push(e,o,r){const cx=C(e.x,o.x,o.x+o.w),cy=C(e.y,o.y,o.y+o.h),dx=e.x-cx,dy=e.y-cy,d=Math.hypot(dx,dy);if(d<r){if(d>.001){e.x+=dx/d*(r-d);e.y+=dy/d*(r-d)}else e.x+=r}}
 function moveT(e,dx,dy,dt){const r=e.r*S,px=e.x,py=e.y;e.x=C(e.x+dx*e.sp*S*dt*WXS,r,GW-r);e.y=C(e.y+dy*e.sp*S*dt*WXS,r,GH-r);for(const o of ob)push(e,o,r);
  e.tr+=Math.hypot(e.x-px,e.y-py);if(e.tr>S*.5){e.tr=0;g.save();g.translate(e.x,e.y);g.rotate(e.a);g.fillStyle='rgba(12,15,9,.22)';g.fillRect(-r*.3,-r*.8,r*.35,r*.4);g.fillRect(-r*.3,r*.4,r*.35,r*.4);g.restore()}}
+// обход препятствий: вперёд почти не проехали — идём вбок; бок и таймер держатся, чтобы враг не дёргался у стены
+function dodge(e,ang,mv,dt,ox,oy){const gone=Math.hypot(e.x-ox,e.y-oy),need=Math.abs(mv)*e.sp*S*dt*WXS*.45;
+ if(Math.abs(mv)>.3&&gone<need){e.stk=(e.stk||0)+dt;if(!e.side||e.stT<=0){e.side=Math.random()<.5?-1:1;e.stT=1.4}
+  e.stT-=dt;const a2=ang+e.side*PI*.5,bx=e.x,by=e.y;moveT(e,Math.cos(a2),Math.sin(a2),dt);
+  if(Math.hypot(e.x-bx,e.y-by)<Math.abs(mv)*e.sp*S*dt*WXS*.2){e.side*=-1;e.stT=1.2}}
+ else{e.stT=Math.max(0,(e.stT||0)-dt);e.stk=Math.max(0,(e.stk||0)-dt*.5)}
+ if(e.stk>STUCK_T&&!e.stkC){e.stkC=1;WS.st=(WS.st||0)+1}}
+// фланг: пока далеко, каждый идёт на свою точку сбоку от игрока; ближе 4 клеток — прямо на него. Снайпер, камикадзе и ремонтник идут напрямую
+function flankAng(e,dx,dy,d,ty){const base=Math.atan2(dy,dx);if(!e.fk||ty=='Z'||ty=='K'||ty=='R')return base;
+ const k=C((d-S*4)/(S*9),0,1);if(k<=0)return base;const o=2.6*S*k*e.fk;return Math.atan2(dy+dx/d*o,dx-dy/d*o)}
+// опережение: башня смотрит туда, где игрок будет через время полёта снаряда; снайпер и миномёт бьют прямо по цели
+function leadAng(e,dx,dy,ty){const base=Math.atan2(dy,dx);if(ty=='Z'||ty=='R'||ty=='Q'||ty=='K')return base;
+ const sp=p.spd||0;if(sp<S*.4)return base;const t=Math.min(Math.hypot(dx,dy)/(9*S*(e.vk||1)),.7),k=LEAD*t*sp;
+ return Math.atan2(dy+Math.sin(p.a)*k,dx+Math.cos(p.a)*k)}
+// не стрелять, если в стволе свой: снаряд уйдёт в союзника
+function allyBlock(e){const cx=Math.cos(e.t),sy=Math.sin(e.t);
+ for(const o of en){if(o===e||o.dead)continue;const rx=o.x-e.x,ry=o.y-e.y,al=rx*cx+ry*sy;if(al<=0||al>14*S)continue;if(Math.abs(ry*cx-rx*sy)<(e.r+o.r)*S*.9)return true}
+ return false}
 function shoot(e,own,spread,q){let sk=null;if(e===p){sk=pickShell();if(!sk){if(!(p.nmT>0)){dtxt(p.x,p.y-p.r*S*2,'Нет снарядов!','#ff6a5a');p.nmT=1.2}return}RK[sk]--}const SH=sk?SHL(TKc,sk):null;const a=e.t+R(-spread,spread),r=e.r*S,mx=e.x+Math.cos(e.t)*r*1.3,my=e.y+Math.sin(e.t)*r*1.3,sp=own?17*S:9*S;
  const pw=e===p,W_=pw?WP.std:WA,np=own?W_.pel:1;for(let i=0;i<np;i++){const aa=own?e.t+R(-W_.spr,W_.spr):a,vm=own?W_.v:(e.vk||1);for(const o of pw&&p.dbl>0?[-.28,.28]:[0])bl.push({x:mx-Math.sin(e.t)*o*S,y:my+Math.cos(e.t)*o*S,vx:Math.cos(aa)*sp*vm*(SH?SH.v:1),vy:Math.sin(aa)*sp*vm*(SH?SH.v:1),own,life:own?W_.life:(e.blife||1.3),dm:own?p.dm*W_.d*(SH?SH.dm:1):1,he:sk=='he',ed:own?0:e.dmg,pl:pw&&own,bs:!own&&e.type=='B',pn:own?(pw?TKc.pn*SH.pn:TKc.pn*.6):e.pen})}if(!q){e.rc=r*.35;muzzle(mx,my,e.t,own);sfx(own?0:1)}}
 function kill(e){if(!e.sm){achK++;if(e.type=='B')achB++}if(e.mini){for(const t of 'rd')pk.push({x:e.x+R(-1,1)*S,y:e.y+R(-1,1)*S,t,l:16});pk.push({x:e.x,y:e.y+S,t:'a',n:Math.round(TKc.cap*.25),l:16});dtxt(e.x,e.y-S*2,'⭐ Элита уничтожена!','#f2c14e',1)}if(!e.sm){sv.kl[TK().c]++;runKills++;if(e.type!='B'&&e.type!='W'){runKT[e.type]=(runKT[e.type]|0)+1;achT[e.type]=(achT[e.type]|0)+1}if(e.mini){runKT.e=(runKT.e|0)+1;achT.e=(achT.e|0)+1}}const rs=e.type!='B'&&al.length<3&&Math.random()<NEC;if(rs){P(e.x,e.y,0,0,.5,S*4,'g','80,255,200');spark(e.x,e.y);al.push({ek:ekey(e),x:e.x,y:e.y,a:e.a,t:e.t,r:e.r,sp:4.2,c:e.c,hp:1,cd:.4,rc:0,fl:0,tr:0,life:18})}else{wreck(e);boom(e.x,e.y,e.type=='B'?2.8:e.type=='h'?1.7:1)}score+=e.pts;e.dead=1;WS.k++;if(e.type=='B')WS.b++;if(!e.sm){const k=rewK(),xp=Math.round(e.pts/EC.xpd*k),co=Math.round(e.pts/EC.cod*k);WS.xp+=xp;WS.co+=co;addXP(xp);sv.co+=co}svs();if(e.type=='B'){bosses++;report(wave-1,score)}if(e.sm){}else if(e.type=='R')pk.push({x:e.x,y:e.y,t:'r',l:14});else if(e.type=='B'||Math.random()<.2)pk.push({x:e.x,y:e.y,t:'rds'[R(3)|0],l:12});if(!e.sm&&(e.type=='B'||Math.random()<(rtot(RK)<TKc.cap*.25?.55:.25)))pk.push({x:e.x+R(-.6,.6)*S,y:e.y+R(-.6,.6)*S,t:'a',n:Math.round(TKc.cap*(e.type=='B'?.10:.02)),l:14})}
 function vec(s,k){const dx=s.x-s.ox,dy=s.y-s.oy,h=Math.hypot(dx,dy)||1,m=Math.min(1,h*(k||1)/(S*2.2));return{x:dx/h*m,y:dy/h*m,m}}
 
-function hitP(v,quiet){p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
+function hitP(v,quiet){WS.bd=(WS.bd||0)+Math.max(0,v);p.hp-=v;p.fl=.08;hurt=.3;shake=Math.max(shake,5);vib(30);if(!quiet)dnum(p,v,'#ff6a5a','-');if(p.hp<=0)die()}
 function tankSw(){if(endTtl&&endTtl!=='🪖 Танчики')endTtl='';ovStat()} // смена танка: заголовок меню снова по состоянию выбранного танка
 let liveInfo=null; // {tank,wave,until} — живой бой на другом устройстве/вкладке; null — свободно
 const leftTxt=u=>{const s=Math.max(0,Math.ceil((u-Date.now())/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
@@ -741,20 +765,20 @@ function update(dt){camUpd();
   let ang,mv;
   if(ty=='R'){[ang,mv]=repMove(e,d,dx,dy)}
   else if(ty=='K'){ang=Math.atan2(dy,dx)+Math.sin(e.w*3+e.ph)*.25;mv=1}
-  else{const want=(ty=='s'?3:ty=='Z'?16:7)*S;ang=Math.atan2(dy,dx)+Math.sin(e.w*1.3+e.ph)*(ty=='s'?1.1:ty=='Z'?.15:.5);mv=ty=='Z'?(d<want*.8?-1:d<want*1.15?0:1):(d<want*.7?-.6:d<want?.2:1)}
+  else{const want=(ty=='s'?3:ty=='Z'?16:7)*S;ang=flankAng(e,dx,dy,d,ty)+Math.sin(e.w*1.3+e.ph)*(ty=='s'?1.1:ty=='Z'?.15:.5);mv=ty=='Z'?(d<want*.8?-1:d<want*1.15?0:1):(d<want*.7?-.6:d<want?.2:1)}
   if(e.hold>0){e.hold-=dt;mv=0}else if(e.dash)mv=0;
-  moveT(e,Math.cos(ang)*mv,Math.sin(ang)*mv,dt);if(!e.dash)e.a=la(e.a,mv<0?ang+PI:ang,dt*6);
-  if(!(ty=='Z'&&e.aimT>0&&e.aimT<=.4))e.t=la(e.t,Math.atan2(dy,dx),dt*(ty=='h'?2:ty=='Z'?2.2:3.5));e.cd-=dt;
+  const eox=e.x,eoy=e.y;moveT(e,Math.cos(ang)*mv,Math.sin(ang)*mv,dt);dodge(e,ang,mv,dt,eox,eoy);if(!e.dash)e.a=la(e.a,mv<0?ang+PI:ang,dt*6);
+  if(!(ty=='Z'&&e.aimT>0&&e.aimT<=.4))e.t=la(e.t,leadAng(e,dx,dy,ty),dt*(ty=='h'?2:ty=='Z'?2.2:3.5));e.cd-=dt;
   if(ty=='Z'){ // снайпер: красная линия 1,2 с (первые 0,8 с следит, последние 0,4 с замирает), потом быстрый выстрел
-   if(e.aimT>0){e.aimT-=dt;if(e.aimT<=0){shoot(e,false,0);e.cd=e.cdMax*R(.9,1.2)}}else if(e.cd<=0&&d<(TY.Z.rg||28)*S)e.aimT=(TY.Z.at||1.2)*(e.ak||1)}
+   if(e.aimT>0){e.aimT-=dt;if(e.aimT<=0){shoot(e,false,0);e.cd=e.cdMax*R(.9,1.2)}}else if(e.cd<=0&&d<(TY.Z.rg||28)*S&&losShot(e,dt))e.aimT=(TY.Z.at||1.2)*(e.ak||1)}
   else if(ty=='K'){kamiTick(e,d)}
-  else if(ty=='R'){e.hc=(e.hc==null?2:e.hc)-dt;if(e.hc<=0){e.hc=TY.R.hi||3;healNear(e)}}
-  else{if(e.br>0){e.bc-=dt;if(e.bc<=0){shoot(e,false,.04);e.br--;e.bc=.13}}if(e.cd<=0&&!(e.hold>0)&&!e.dash&&d<(ty=='M'?20:14)*S&&inV(e,S*.6)){efire(e);e.cd=e.cdMax*R(.8,1.3)*(ty=='B'&&e.hp<e.mh*(TY.B.ph||.5)?(TY.B.br||.6):1)}}
+  else if(ty=='R')repTick(e,dt);
+  else{if(e.br>0){e.bc-=dt;if(e.bc<=0){shoot(e,false,.04);e.br--;e.bc=.13}}if(e.cd<=0&&!(e.hold>0)&&!e.dash&&d<(ty=='M'?20:14)*S&&inV(e,S*.6)&&losShot(e,dt)&&!allyBlock(e)){efire(e);e.cd=e.cdMax*R(.8,1.3)*(ty=='B'&&e.hp<e.mh*(TY.B.ph||.5)?(TY.B.br||.6):1)}}
   for(const o of en)if(o!==e){const ex=e.x-o.x,ey=e.y-o.y,dd=Math.hypot(ex,ey),m=(e.r+o.r)*S;if(dd<m&&dd>.01){e.x+=ex/dd*(m-dd)*.5;e.y+=ey/dd*(m-dd)*.5}}
   const pr=(e.r+p.r)*S;if(d<pr&&d>.01){e.x-=dx/d*(pr-d);e.y-=dy/d*(pr-d);if(e.ramT<=0&&p.spd>S*1.5)ram(e)}}
  for(const b of bl){b.x+=b.vx*dt+wnd*dt;b.y+=b.vy*dt;b.life-=dt;
   if(b.x<0||b.x>GW||b.y<0||b.y>GH){b.life=0;spark(C(b.x,0,GW),C(b.y,0,GH))}
-  for(const o of ob)if(b.life>0&&b.x>o.x&&b.x<o.x+o.w&&b.y>o.y&&b.y<o.y+o.h){b.life=0;spark(b.x,b.y);if(!o.steel&&--o.hp<=0){crate(o);o.dead=1}}
+  for(const o of ob)if(b.life>0&&b.x>o.x&&b.x<o.x+o.w&&b.y>o.y&&b.y<o.y+o.h){b.life=0;spark(b.x,b.y);if(!b.own)WS.ws=(WS.ws||0)+1;if(!o.steel&&--o.hp<=0){crate(o);o.dead=1}}
   if(b.life<=0)continue;
   if(b.own){for(const e of en)if(!e.dead&&!(b.h&&b.h.includes(e))&&Math.hypot(b.x-e.x,b.y-e.y)<e.r*S){if(b.pr)(b.h=b.h||[]).push(e);else b.life=0;e.fl=.08;spark(b.x,b.y);sfx(3);{const hz=hitZone(e.a,b.vx,b.vy);
    const pr=b.pn!=null?penr(b.pn,e.ar,hz):{ok:true,f:1};if(e.rk>0&&hz.z==0&&Math.random()*100<e.rk){if(!(e.npT>0)){dtxt(e.x,e.y-e.r*S*1.5-S*1.25,'Рикошет','#9fd8ff');e.npT=.5}}else if(!pr.ok&&!b.he){if(!(e.npT>0)){dtxt(e.x,e.y-e.r*S*1.5-S*1.25,'Не пробил','#aab4c0');e.npT=.5}}
@@ -838,8 +862,9 @@ function waveScreen(get){const u=$('#up');pause=1;
  const render=()=>{const o=get(),A=o.acts;u.innerHTML='<h2>'+o.title+'</h2><div class="ws">'+(typeof o.rows=='function'?o.rows():o.rows)+'</div><p>Монет всего: '+sv.co+' 🪙</p>'+(o.card?o.card():'')+'<div class="cd" style="margin-top:8px">'+o.bar.map(k=>'<button'+(A[k].cl?' class="'+A[k].cl+'" style="margin:0"':'')+' data-k="'+k+'"'+(A[k].dis?' disabled':'')+'>'+A[k].l+'</button>').join('')+'</div>';u.classList.remove('h');
   u.querySelectorAll('button[data-k]').forEach(b=>b.onclick=()=>{const it=A[b.dataset.k];if(!it.keep){u.classList.add('h');pause=0}it.fn();if(it.keep)render()})};
  render()}
+const wTime=t0=>{if(!t0)return '—';const s=Math.max(0,Math.round((Date.now()-t0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function showUp(){const wd=waveDone()||{first:false,bn:0},first=wd.first,rk=rewK(),bn=wd.bn;p.hp=Math.min(p.mhp,p.hp+150);let fixed=0;const cost=()=>Math.ceil(EC.rpb*Math.pow(EC.rpg,rpN));
- waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
+ waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Время волны</span><b>'+wTime(WS.t0)+'</b><span>Урон от врагов</span><b>'+Math.round(WS.bd||0)+'</b><span>Выстрелы врагов в стены</span><b>'+(WS.ws||0)+'</b><span>Застревали у стен</span><b>'+(WS.st||0)+'</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
   card:()=>'<div class="cd"><button data-k="rp"'+(fixed||sv.co<cost()||p.hp>=p.mhp?' disabled':'')+'><b>🔧</b>Полный ремонт<small>'+cost()+' 🪙</small></button></div>',
   acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();cloudFlush();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена')}}},
   bar:['nx','ex']}))}
@@ -914,9 +939,10 @@ function wxDraw(){if(!wx||!started||over)return;const t=last/1000;x.save();
  x.restore()}
 function mkMini(m){m.mini=1;m.hp=m.mh=Math.ceil(m.mh*(TY.B.mh==null?3:TY.B.mh));m.r*=1.2;m.pts=Math.round(m.pts*(TY.B.mr==null?4:TY.B.mr));m.c='#e0b030'}
 function kamiTick(e,d){const pr=(e.r+p.r)*S;if(d<S*6)e.fl=Math.max(e.fl,(last/120|0)%2?.05:0);if(d<pr*1.15){const k=TY.K.kx==null?2:TY.K.kx;P(e.x,e.y,0,0,.4,S*5,'g','255,120,40');boom(e.x,e.y,1.3);shake=Math.max(shake,7);if(!e.dead){e.sm=1;e.dead=1;e.hp=0;wreck(e);if(d<pr+S*1.2)hitP(e.dmg*k)}}}
-function teleOpen(e,k,tw,n){const q={e,k,t:tw,m:tw};if(k=='ring'){q.n=n;q.a0=e.k}else{q.a=Math.atan2(p.y-e.y,p.x-e.x);q.L=Math.max(2,TY.B.dl==null?7:TY.B.dl)*S;e.t=q.a}ta.push(q);e.hold=tw;sfx(3)}
+function teleOpen(e,k,tw,n,h){const q={e,k,t:tw,m:tw};if(k=='ring'){q.n=n;q.a0=e.k}else if(k=='vol'){q.a=e.t}else{q.a=Math.atan2(p.y-e.y,p.x-e.x);q.L=Math.max(2,TY.B.dl==null?7:TY.B.dl)*S;e.t=q.a}ta.push(q);e.hold=h==null?tw:h;sfx(3)}
 function teleTick(dt){for(const q of ta){q.t-=dt;if(q.t<=0&&!q.done){q.done=1;const e=q.e;if(e.dead||over)continue;
    if(q.k=='ring'){const t0=e.t;for(let i=0;i<q.n;i++){e.t=i*2*PI/q.n+q.a0;shoot(e,false,0,i>0)}e.t=t0}
+   else if(q.k=='vol'){e.hold=0;bossSalvo(e,q.a,e.hp<e.mh*(TY.B.ph||.5))}
    else{e.dash={a:q.a,t:.4,v:q.L/.4,hit:0};e.hold=0}}}
  ta=ta.filter(q=>!q.done&&!q.e.dead);
  for(const e of en){const d=e.dash;if(!d)continue;if(e.dead||over){e.dash=null;continue}d.t-=dt;const r=e.r*S;e.x=C(e.x+Math.cos(d.a)*d.v*dt,r,GW-r);e.y=C(e.y+Math.sin(d.a)*d.v*dt,r,GH-r);for(const o of ob)push(e,o,r);e.a=d.a;
@@ -926,9 +952,12 @@ function teleTick(dt){for(const q of ta){q.t-=dt;if(q.t<=0&&!q.done){q.done=1;co
 function teleDraw(){for(const q of ta){const e=q.e,u=1-q.t/q.m,f=Math.floor(last/90)%2?1:.7;
   if(q.k=='ring'){const al=(.18+.6*u)*f;x.strokeStyle='rgba(255,70,55,'+al+')';x.lineWidth=2+u*3;x.beginPath();for(let i=0;i<q.n;i++){const a=i*2*PI/q.n+q.a0;x.moveTo(e.x+Math.cos(a)*e.r*S*1.1,e.y+Math.sin(a)*e.r*S*1.1);x.lineTo(e.x+Math.cos(a)*S*11,e.y+Math.sin(a)*S*11)}x.stroke();
    x.beginPath();x.arc(e.x,e.y,e.r*S*(1.2+u*.9),0,7);x.stroke()}
+  else if(q.k=='vol'){const al=(.14+.5*u)*f;x.strokeStyle='rgba(255,80,60,'+al+')';x.lineWidth=1.5+u*2;for(let i=-2;i<=2;i++){const a=q.a+i*.25;x.beginPath();x.moveTo(e.x+Math.cos(a)*e.r*S*1.1,e.y+Math.sin(a)*e.r*S*1.1);x.lineTo(e.x+Math.cos(a)*S*11,e.y+Math.sin(a)*S*11);x.stroke()}}
   else{const w=e.r*S*2.1,c=Math.cos(q.a),s=Math.sin(q.a),nx=-s*w/2,ny=c*w/2,ex=e.x+c*q.L,ey=e.y+s*q.L;x.fillStyle='rgba(255,50,40,'+(.1+.28*u)*f+')';x.beginPath();x.moveTo(e.x+nx,e.y+ny);x.lineTo(ex+nx,ey+ny);x.lineTo(ex-nx,ey-ny);x.lineTo(e.x-nx,e.y-ny);x.closePath();x.fill();
    x.strokeStyle='rgba(255,90,70,'+(.3+.5*u)*f+')';x.lineWidth=2+u*2;x.beginPath();x.moveTo(e.x+nx,e.y+ny);x.lineTo(ex+nx,ey+ny);x.moveTo(e.x-nx,e.y-ny);x.lineTo(ex-nx,ey-ny);x.stroke();
    x.beginPath();for(let k=1;k<=3;k++){const m=q.L*(.55+k*.14),px=e.x+c*m,py=e.y+s*m;x.moveTo(px-c*S*.5+nx*.5,py-s*S*.5+ny*.5);x.lineTo(px,py);x.lineTo(px-c*S*.5-nx*.5,py-s*S*.5-ny*.5)}x.stroke()}}}
+// обычный залп босса: те же выстрелы, что были раньше, но теперь из телеграфа
+function bossSalvo(e,t0,ph){const n=ph?2:1;for(let i=-n;i<=n;i++){e.t=t0+i*.25;shoot(e,false,.03,i!=0)}e.t=t0;if(e.bv==2&&e.k%3==0)for(let i=0;i<(TY.B.sn==null?2:TY.B.sn);i++){if(en.filter(x=>x.sm&&!x.dead).length+pz.length>=(TY.B.sm||BOSS_MIN))break;portalOpen(e)}}
 function efire(e){const t0=e.t,ty=e.type;
  if(ty=='M'){mn.push({x:e.x,y:e.y,l:TY.M.ml||25,a:.8,d:e.dmg*(TY.M.mdm||2.5)});if(mn.length>(TY.M.mc||12))mn.shift();return}
  if(ty=='Q'){e.br=TY.Q.bn||3;e.bc=0;return}
@@ -936,15 +965,18 @@ function efire(e){const t0=e.t,ty=e.type;
   const tw=Math.max(.2,TY.B.tw==null?.9:TY.B.tw);
   if(e.bv==1&&e.k%2){teleOpen(e,'ring',tw,ph?16:12)}
   else if(e.bv==0&&e.k%Math.max(2,Math.round(TY.B.de||4))==0){teleOpen(e,'dash',tw)}
-  else{const n=ph?2:1;for(let i=-n;i<=n;i++){e.t=t0+i*.25;shoot(e,false,.03,i!=0)}if(e.bv==2&&e.k%3==0)for(let i=0;i<(TY.B.sn==null?2:TY.B.sn);i++){if(en.filter(x=>x.sm&&!x.dead).length+pz.length>=(TY.B.sm||BOSS_MIN))break;portalOpen(e)}}
+  else teleOpen(e,'vol',Math.min(.6,tw),0,0) // обычный залп тоже предупреждается: красные лучи за 0,6 с
   e.t=t0;return}
  shoot(e,false,.1)}
 // ремонтник: идёт к самому раненому союзнику, держится подальше от игрока и лечит
 function repMove(e,d,dx,dy){let best=null,bs=-1e9;for(const o of en){if(o===e||o.dead||o.type=='R')continue;const sc=(o.hp<o.mh*.9?1000:0)-Math.hypot(o.x-e.x,o.y-e.y)/S;if(sc>bs){bs=sc;best=o}}
  if(d<7*S)return[Math.atan2(-dy,-dx),1];if(!best)return[Math.atan2(-dy,-dx),.5];
  const ex=best.x-e.x,ey=best.y-e.y,ed=Math.hypot(ex,ey);return ed<S*2.5?[Math.atan2(ey,ex),0]:[Math.atan2(ey,ex),ed>S*5?1:.4]}
-function healNear(e){let best=null,bk=1;for(const o of en){if(o===e||o.dead||o.hlT>0||o.hp>=o.mh*.9||Math.hypot(o.x-e.x,o.y-e.y)>(TY.R.hr||6)*S)continue;const k=o.hp/o.mh;if(k<bk){bk=k;best=o}}
- if(!best)return;const v=Math.round(best.mh*(best.type=='B'?.05:.15));best.hp=Math.min(best.mh,best.hp+v);best.hlT=4;hb.push({a:e,b:best,l:.5});dtxt(best.x,best.y-best.r*S*1.5-S*1.25,'+'+v,'#6fe08a')}
+function repTarget(e){let best=null,bk=1;for(const o of en){if(o===e||o.dead||o.hlT>0||o.hp>=o.mh*.9||Math.hypot(o.x-e.x,o.y-e.y)>(TY.R.hr||6)*S||!aimClear(e,o))continue;const k=o.hp/o.mh;if(k<bk){bk=k;best=o}}}
+// канал лечения: 1 с по линии видимости, потом лечение; канал прервался — начинать заново
+function repTick(e,dt){e.hc=(e.hc==null?2:e.hc)-dt;const tg=repTarget(e);if(!tg){e.chT=null;e.che=0;return}
+ if(e.chT!==tg){e.chT=tg;e.che=0}e.che=(e.che||0)+dt;
+ if(e.hc<=0&&e.che>=1){e.hc=TY.R.hi||3;const v=Math.round(tg.mh*(tg.type=='B'?.05:.15));tg.hp=Math.min(tg.mh,tg.hp+v);tg.hlT=4;hb.push({a:e,b:tg,l:.5});dtxt(tg.x,tg.y-tg.r*S*1.5-S*1.25,'+'+v,'#6fe08a');e.che=0;e.chT=null}}
 function superShot(){const sk=pickShell();if(!sk)return;RK[sk]--;const SH=SHL(TKc,sk),r=p.r*S,mx=p.x+Math.cos(p.t)*r*1.4,my=p.y+Math.sin(p.t)*r*1.4;bl.push({x:mx,y:my,vx:Math.cos(p.t)*26*S,vy:Math.sin(p.t)*26*S,own:true,life:1.2,dm:10*p.dm*SH.dm,pr:1,big:1,pl:1,he:sk=='he',pn:TKc.pn*2*SH.pn});muzzle(mx,my,p.t,true);P(mx,my,0,0,.2,S*3,'g','255,240,160');shake=9;p.rc=r*.6}
 let gcl='l',gtk=null,gmsg='',gsk=0,gshop=0,gedit=0;
 const f1=v=>Math.round(v*10)/10,RM=['I','II','III','IV','V','VI','VII','VIII','IX','X'];
