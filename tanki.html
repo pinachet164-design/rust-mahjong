@@ -676,10 +676,22 @@ function dodge(e,ang,mv,dt,ox,oy){const gone=Math.hypot(e.x-ox,e.y-oy),need=Math
 // фланг: пока далеко, каждый идёт на свою точку сбоку от игрока; ближе 4 клеток — прямо на него. Снайпер, камикадзе и ремонтник идут напрямую
 function flankAng(e,dx,dy,d,ty){const base=Math.atan2(dy,dx);if(!e.fk||ty=='Z'||ty=='K'||ty=='R')return base;
  const k=C((d-S*4)/(S*9),0,1);if(k<=0)return base;const o=2.6*S*k*e.fk;return Math.atan2(dy+dx/d*o,dx-dy/d*o)}
-// опережение: башня смотрит туда, где игрок будет через время полёта снаряда; снайпер и миномёт бьют прямо по цели
-function leadAng(e,dx,dy,ty){const base=Math.atan2(dy,dx);if(ty=='Z'||ty=='R'||ty=='Q'||ty=='K')return base;
- const sp=p.spd||0;if(sp<S*.4)return base;const t=Math.min(Math.hypot(dx,dy)/(9*S*(e.vk||1)),.7),k=LEAD*t*sp;
- return Math.atan2(dy+Math.sin(p.a)*k,dx+Math.cos(p.a)*k)}
+// память: где враг последний раз видел игрока. Пока видимости нет — идём к этой точке, а дойдя, обходим укрытие боком (сторона фланга), пока танк не откроется
+const MEM_T=7;
+function huntAng(e,dx,dy,d,vis,dt){
+ if(vis){e.mx=p.x;e.my=p.y;e.mt=e.w;e.hsT=0;e.hd=d;return flankAng(e,dx,dy,d,e.type)}
+ if(e.mt==null||e.w-e.mt>MEM_T){e.hd=d;return Math.atan2(dy,dx)}
+ const bx=e.mx-e.x,by=e.my-e.y,bd=Math.hypot(bx,by)||1,base=Math.atan2(by,bx);e.hd=bd;
+ if(bd>S*2.5)return base;
+ // укрытие: поворот вбок нарастает плавно, чтобы враг не дёргался у стены
+ e.hsT=Math.min(1.2,(e.hsT||0)+dt);
+ return base+Math.min(.9,e.hsT*1.2)*(e.fk||1)}
+// опережение: башня смотрит туда, где игрок будет через время полёта снаряда; точка берётся, только если снаряд дойдёт до неё по прямой (кэш 0,15 с); снайпер и миномёт бьют прямо по цели
+function leadAng(e,dx,dy,ty,dt){const base=Math.atan2(dy,dx);if(ty=='Z'||ty=='R'||ty=='Q'||ty=='K')return base;
+ e.ldT=(e.ldT||0)-dt;if(e.ldT>0)return e.ldA==null?base:e.ldA;e.ldT=.15;e.ldA=null;
+ const sp=p.spd||0;if(sp<S*.4)return base;const t=Math.min(Math.hypot(dx,dy)/(9*S*(e.vk||1)),.7),k=LEAD*t*sp,qx=dx+Math.cos(p.a)*k,qy=dy+Math.sin(p.a)*k;
+ if(aimClear(e,{x:e.x+qx,y:e.y+qy}))e.ldA=Math.atan2(qy,qx);
+ return e.ldA==null?base:e.ldA}
 // не стрелять, если в стволе свой: снаряд уйдёт в союзника
 function allyBlock(e){const cx=Math.cos(e.t),sy=Math.sin(e.t);
  for(const o of en){if(o===e||o.dead)continue;const rx=o.x-e.x,ry=o.y-e.y,al=rx*cx+ry*sy;if(al<=0||al>14*S)continue;if(Math.abs(ry*cx-rx*sy)<(e.r+o.r)*S*.9)return true}
@@ -762,18 +774,19 @@ function update(dt){camUpd();
   if(!queue.length&&!en.length&&waitT<0)waitT=2;if(waitT>=0){waitT-=dt;if(waitT<0){waitT=-1;showUp()}}}
  for(const e of en){e.rc=Math.max(0,e.rc-dt*S*3);e.fl-=dt;e.ramT=(e.ramT||0)-dt;e.npT=(e.npT||0)-dt;if(over)continue;
   const dx=p.x-e.x,dy=p.y-e.y,d=Math.hypot(dx,dy),ty=e.type;e.w+=dt;e.hlT=(e.hlT||0)-dt;if(ty=='W'){wbAI(e,dt,d,dx,dy);continue}
+  const vis=losShot(e,dt);if(vis){e.mx=p.x;e.my=p.y;e.mt=e.w}else if(e.mt!=null&&e.w-e.mt>MEM_T)e.mt=null;
   let ang,mv;
   if(ty=='R'){[ang,mv]=repMove(e,d,dx,dy)}
   else if(ty=='K'){ang=Math.atan2(dy,dx)+Math.sin(e.w*3+e.ph)*.25;mv=1}
-  else{const want=(ty=='s'?3:ty=='Z'?16:7)*S;ang=flankAng(e,dx,dy,d,ty)+Math.sin(e.w*1.3+e.ph)*(ty=='s'?1.1:ty=='Z'?.15:.5);mv=ty=='Z'?(d<want*.8?-1:d<want*1.15?0:1):(d<want*.7?-.6:d<want?.2:1)}
+  else{const want=(ty=='s'?3:ty=='Z'?16:7)*S;ang=huntAng(e,dx,dy,d,vis,dt)+Math.sin(e.w*1.3+e.ph)*(ty=='s'?1.1:ty=='Z'?.15:.5);const dtg=vis?d:e.hd;mv=ty=='Z'?(dtg<want*.8?-1:dtg<want*1.15?0:1):(dtg<want*.7?-.6:dtg<want?.2:1)}
   if(e.hold>0){e.hold-=dt;mv=0}else if(e.dash)mv=0;
   const eox=e.x,eoy=e.y;moveT(e,Math.cos(ang)*mv,Math.sin(ang)*mv,dt);dodge(e,ang,mv,dt,eox,eoy);if(!e.dash)e.a=la(e.a,mv<0?ang+PI:ang,dt*6);
-  if(!(ty=='Z'&&e.aimT>0&&e.aimT<=.4))e.t=la(e.t,leadAng(e,dx,dy,ty),dt*(ty=='h'?2:ty=='Z'?2.2:3.5));e.cd-=dt;
+  if(!(ty=='Z'&&e.aimT>0&&e.aimT<=.4))e.t=la(e.t,leadAng(e,dx,dy,ty,dt),dt*(ty=='h'?2:ty=='Z'?2.2:3.5));e.cd-=dt;
   if(ty=='Z'){ // снайпер: красная линия 1,2 с (первые 0,8 с следит, последние 0,4 с замирает), потом быстрый выстрел
    if(e.aimT>0){e.aimT-=dt;if(e.aimT<=0){shoot(e,false,0);e.cd=e.cdMax*R(.9,1.2)}}else if(e.cd<=0&&d<(TY.Z.rg||28)*S&&losShot(e,dt))e.aimT=(TY.Z.at||1.2)*(e.ak||1)}
   else if(ty=='K'){kamiTick(e,d)}
   else if(ty=='R')repTick(e,dt);
-  else{if(e.br>0){e.bc-=dt;if(e.bc<=0){shoot(e,false,.04);e.br--;e.bc=.13}}if(e.cd<=0&&!(e.hold>0)&&!e.dash&&d<(ty=='M'?20:14)*S&&inV(e,S*.6)&&losShot(e,dt)&&!allyBlock(e)){efire(e);e.cd=e.cdMax*R(.8,1.3)*(ty=='B'&&e.hp<e.mh*(TY.B.ph||.5)?(TY.B.br||.6):1)}}
+  else{if(e.br>0){e.bc-=dt;if(e.bc<=0){shoot(e,false,.04);e.br--;e.bc=.13}}if(e.cd<=0&&!(e.hold>0)&&!e.dash&&d<(ty=='M'?20:14)*S&&inV(e,S*.6)&&vis&&!allyBlock(e)){efire(e);e.cd=e.cdMax*R(.8,1.3)*(ty=='B'&&e.hp<e.mh*(TY.B.ph||.5)?(TY.B.br||.6):1)}}
   for(const o of en)if(o!==e){const ex=e.x-o.x,ey=e.y-o.y,dd=Math.hypot(ex,ey),m=(e.r+o.r)*S;if(dd<m&&dd>.01){e.x+=ex/dd*(m-dd)*.5;e.y+=ey/dd*(m-dd)*.5}}
   const pr=(e.r+p.r)*S;if(d<pr&&d>.01){e.x-=dx/d*(pr-d);e.y-=dy/d*(pr-d);if(e.ramT<=0&&p.spd>S*1.5)ram(e)}}
  for(const b of bl){b.x+=b.vx*dt+wnd*dt;b.y+=b.vy*dt;b.life-=dt;
