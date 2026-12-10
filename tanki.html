@@ -2059,7 +2059,7 @@ function adGive(host){
  call({}).then(j=>{defs=j.defs||{};builtin=j.builtin||{};fill()}).catch(fail);log();
  const go=k=>{const who=$('#gv-w').value.trim();if(!who){msg.textContent='Укажите ник или номер аккаунта.';return}
   const p=K.value=='inv'?{grant:{who,item:I.value,n:(k=='give'?1:-1)*Math.abs(Math.trunc(Number(N.value)||0))}}:{[k]:{id:I.value,who}};
-  call(p).then(j=>{msg.textContent=(k=='give'?'✅ Выдано.':'✅ Забрано.')+(j.items?' Теперь у игрока: '+j.items[I.value]:'')+dcNote(j.dc);log()}).catch(fail)};
+  call(p).then(j=>{msg.textContent=(j&&j.already&&k=='give')?'ℹ️ Уже выдано ранее: '+String((defs[I.value]&&defs[I.value].n)||builtin[I.value]||I.value):(k=='give'?'✅ Выдано.':'✅ Забрано.')+(j.items?' Теперь у игрока: '+j.items[I.value]:'')+dcNote(j.dc);log()}).catch(fail)};
  $('#gv-g').onclick=()=>go('give');$('#gv-t').onclick=()=>go('take')}
 const ECF=[['Награда за бой',[['xpd','Опыт за убийство: очки ÷'],['cod','Монеты за убийство: очки ÷'],['ptg','Рост очков за ступень врагов, +'],['rwmin','Минимум награды на слабых волнах, ×'],['first','Бонус за новую волну (рекорд), доля набранного']]],
  ['Цены по умолчанию (танки с личной ценой не затрагиваются)',[['f2','Первый средний танк, 🪙'],['f3','Первый тяжёлый танк, 🪙'],['xb','Открытие танка II ступени, опыт'],['xg','Рост цены открытия за ступень, ×'],['gdv','Монеты открытия = опыт ÷'],['mx2','Блок Ур. 2: доля опыта открытия'],['mx3','Блок Ур. 3: доля опыта открытия']]],
