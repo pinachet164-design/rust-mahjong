@@ -1033,7 +1033,7 @@ async function boardAll(env) {
     return out;
   });
 }
-async function apiBoardAll(url, env, json) {
+async function apiBoardAll(env, json) {
   if (!env.DB) return json({ error: 'no_db' }, 503);
   const list = (await boardAll(env)).slice().sort((a, b) => (b.w - a.w) || (b.s - a.s));
   const players = (await banDrop(env, list.slice(0, 200))).map((p) => ({ ...p }));
@@ -3706,7 +3706,7 @@ export default {
         case '/api/speed': return await apiSpeed(env, json);
         case '/api/tank': return await apiTank(req, env, json);
         case '/api/tanks': return await apiTanks(url, env, json);
-        case '/api/board': return await apiBoardAll(url, env, json);
+        case '/api/board': return await apiBoardAll(env, json);
         case '/api/tkp': return await apiTkp(req, env, json);
         case '/api/boss': return await apiBoss(req, env, json);
         case '/api/boss/start': return await apiBossStart(req, env, json);

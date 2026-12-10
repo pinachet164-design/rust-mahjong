@@ -459,7 +459,7 @@ function loadLb(id){
   Array.prototype.forEach.call($('tabs').children,function(b){b.className=b.getAttribute('data-id')===id?'':'alt'});
   if(lbAll){drawBoard();return} // все числа уже получены — меняем только порядок
   msg.textContent='Загрузка…';
-  api('/api/board?by=wave').then(function(j){if(lbMode===id)lbAll=j.players||[];drawBoard()}).catch(function(){msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
+  api('/api/board').then(function(j){if(lbMode===id)lbAll=j.players||[];drawBoard()}).catch(function(){msg.textContent='Не удалось загрузить рейтинг. Проверьте адрес сервера в начале скрипта.'});
 }
 $('lb').onclick=function(){lbAll=null;showBoard()};
 $('lbclose').onclick=function(){$('lbov').classList.remove('show')};
