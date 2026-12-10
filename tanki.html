@@ -1541,9 +1541,9 @@ async function geAmmo(t){const fl=[['ac','Вместимость боекомп�
  if(!r){for(const k of keys){if(save[k]===undefined)delete t[k];else t[k]=save[k]}}else garage()}
 let ADTAB='b';
 function adOpen(tab){if(!ADMIN)return;tab=tab||'b';ADTAB=tab;
- const w=invWin('<h2>⚙ Админ-панель</h2><style>#evw #adtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}#evw #adtabs button{flex:0 0 auto;margin:0;padding:8px 12px;font-size:14px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}#evw .hp button{background:var(--acc);color:var(--btx);border:0;border-radius:8px;font-weight:700}#evw .dt.acr{flex-wrap:wrap;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:0;padding:8px 10px;margin:6px 0;text-align:left}#evw .acr>div:first-child{min-width:0;flex:1}#evw .acr b{display:block;font-size:15px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#evw .acr span{display:block;font-size:12px;opacity:.7}#evw .acr .ab{display:flex;flex-direction:row;gap:6px;flex:0 0 auto}#evw .acr .ab button{margin:0;padding:7px 11px;font-size:13px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}</style><div id="adtabs"><button id="adt5"'+(tab=='b'?' style="outline:2px solid #f2c14e"':'')+'>Боты</button><button id="adt6"'+(tab=='y'?' style="outline:2px solid #f2c14e"':'')+'>Типы врагов</button><button id="adt2"'+(tab=='e'?' style="outline:2px solid #f2c14e"':'')+'>События</button><button id="adt9"'+(tab=='w'?' style="outline:2px solid #f2c14e"':'')+'>Мировой босс</button><button id="adt3"'+(tab=='c'?' style="outline:2px solid #f2c14e"':'')+'>Цены</button><button id="adt4"'+(tab=='d'?' style="outline:2px solid #f2c14e"':'')+'>Украшения</button><button id="adt8"'+(tab=='r'?' style="outline:2px solid #f2c14e"':'')+'>Роли</button><button id="adt12"'+(tab=='p'?' style="outline:2px solid #f2c14e"':'')+'>Погоны</button><button id="adt13"'+(tab=='a'?' style="outline:2px solid #f2c14e"':'')+'>Достижения</button><button id="adt10"'+(tab=='x'?' style="outline:2px solid #f2c14e"':'')+'>Экономика</button><button id="adt7"'+(tab=='g'?' style="outline:2px solid #f2c14e"':'')+'>Выдача</button><button id="adt11"'+(tab=='s'?' style="outline:2px solid #f2c14e"':'')+'>Поддержка'+(SUPN?' ('+SUPN+')':'')+'</button><button id="adt14"'+(tab=='m'?' style="outline:2px solid #f2c14e"':'')+'>Платежи</button><button id="adt15"'+(tab=='k'?' style="outline:2px solid #f2c14e"':'')+'>Бэкап</button></div><div id="adc"></div>');
- adPubBar();$('#adt2').onclick=()=>adOpen('e');$('#adt9').onclick=()=>adOpen('w');$('#adt3').onclick=()=>adOpen('c');$('#adt4').onclick=()=>adOpen('d');$('#adt5').onclick=()=>adOpen('b');$('#adt6').onclick=()=>adOpen('y');$('#adt7').onclick=()=>adOpen('g');$('#adt10').onclick=()=>adOpen('x');$('#adt8').onclick=()=>adOpen('r');$('#adt12').onclick=()=>adOpen('p');$('#adt13').onclick=()=>adOpen('a');$('#adt11').onclick=()=>adOpen('s');$('#adt14').onclick=()=>adOpen('m');$('#adt15').onclick=()=>adOpen('k');
- if(tab=='e')adEvents($('#adc'));else if(tab=='w')adEvents($('#adc'),null,'b');else if(tab=='x')adEco($('#adc'));else if(tab=='c')adCfg($('#adc'));else if(tab=='d')adCos($('#adc'));else if(tab=='r')adCos($('#adc'),'r');else if(tab=='p')adCos($('#adc'),'p');else if(tab=='a')adAch($('#adc'));else if(tab=='y')adTypes($('#adc'));else if(tab=='g')adGive($('#adc'));else if(tab=='s')adSup($('#adc'));else if(tab=='m')adPay($('#adc'));else if(tab=='k')adBackup($('#adc'));else adBots($('#adc'))}
+ const w=invWin('<h2>⚙ Админ-панель</h2><style>#evw #adtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}#evw #adtabs button{flex:0 0 auto;margin:0;padding:8px 12px;font-size:14px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}#evw .hp button{background:var(--acc);color:var(--btx);border:0;border-radius:8px;font-weight:700}#evw .dt.acr{flex-wrap:wrap;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:0;padding:8px 10px;margin:6px 0;text-align:left}#evw .acr>div:first-child{min-width:0;flex:1}#evw .acr b{display:block;font-size:15px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#evw .acr span{display:block;font-size:12px;opacity:.7}#evw .acr .ab{display:flex;flex-direction:row;gap:6px;flex:0 0 auto}#evw .acr .ab button{margin:0;padding:7px 11px;font-size:13px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}</style><div id="adtabs"><button id="adt5"'+(tab=='b'?' style="outline:2px solid #f2c14e"':'')+'>Боты</button><button id="adt6"'+(tab=='y'?' style="outline:2px solid #f2c14e"':'')+'>Типы врагов</button><button id="adt2"'+(tab=='e'?' style="outline:2px solid #f2c14e"':'')+'>События</button><button id="adt9"'+(tab=='w'?' style="outline:2px solid #f2c14e"':'')+'>Мировой босс</button><button id="adt3"'+(tab=='c'?' style="outline:2px solid #f2c14e"':'')+'>Цены</button><button id="adt4"'+(tab=='d'?' style="outline:2px solid #f2c14e"':'')+'>Украшения</button><button id="adt8"'+(tab=='r'?' style="outline:2px solid #f2c14e"':'')+'>Роли</button><button id="adt12"'+(tab=='p'?' style="outline:2px solid #f2c14e"':'')+'>Погоны</button><button id="adt13"'+(tab=='a'?' style="outline:2px solid #f2c14e"':'')+'>Достижения</button><button id="adt10"'+(tab=='x'?' style="outline:2px solid #f2c14e"':'')+'>Экономика</button><button id="adt7"'+(tab=='g'?' style="outline:2px solid #f2c14e"':'')+'>Выдача</button><button id="adt11"'+(tab=='s'?' style="outline:2px solid #f2c14e"':'')+'>Поддержка'+(SUPN?' ('+SUPN+')':'')+'</button><button id="adt14"'+(tab=='m'?' style="outline:2px solid #f2c14e"':'')+'>Платежи</button><button id="adt15"'+(tab=='k'?' style="outline:2px solid #f2c14e"':'')+'>Бэкап</button><button id="adt16"'+(tab=='o'?' style="outline:2px solid #f2c14e"':'')+'>Комплекты</button></div><div id="adc"></div>');
+ adPubBar();$('#adt2').onclick=()=>adOpen('e');$('#adt9').onclick=()=>adOpen('w');$('#adt3').onclick=()=>adOpen('c');$('#adt4').onclick=()=>adOpen('d');$('#adt5').onclick=()=>adOpen('b');$('#adt6').onclick=()=>adOpen('y');$('#adt7').onclick=()=>adOpen('g');$('#adt10').onclick=()=>adOpen('x');$('#adt8').onclick=()=>adOpen('r');$('#adt12').onclick=()=>adOpen('p');$('#adt13').onclick=()=>adOpen('a');$('#adt11').onclick=()=>adOpen('s');$('#adt14').onclick=()=>adOpen('m');$('#adt15').onclick=()=>adOpen('k');$('#adt16').onclick=()=>adOpen('o');
+ if(tab=='e')adEvents($('#adc'));else if(tab=='w')adEvents($('#adc'),null,'b');else if(tab=='x')adEco($('#adc'));else if(tab=='c')adCfg($('#adc'));else if(tab=='d')adCos($('#adc'));else if(tab=='r')adCos($('#adc'),'r');else if(tab=='p')adCos($('#adc'),'p');else if(tab=='a')adAch($('#adc'));else if(tab=='y')adTypes($('#adc'));else if(tab=='g')adGive($('#adc'));else if(tab=='s')adSup($('#adc'));else if(tab=='m')adPay($('#adc'));else if(tab=='k')adBackup($('#adc'));else if(tab=='o')adSets($('#adc'));else adBots($('#adc'))}
 let ADPUB=null,ADPUBT=0,CFGF=null,CFGH='',ADNOTE='';
 function adPubBar(force){const h=$('#adpub');if(!h)return Promise.resolve(); // индикатор живёт в блоке «Настройки игры» на вкладке «Бэкап»
  return (ADPUB&&!force&&Date.now()-ADPUBT<60000?Promise.resolve(ADPUB):adWork().then(j=>{if(j){ADPUB=j;ADPUBT=Date.now()}return j})).then(j=>{if(!j||!$('#adpub'))return;const dirty=PUBTS===null||stab(TSO)!=stab(PUBTS)||stab(j.cfg)!=stab(PUBCFG||{})||stab(j.cos||{})!=stab(PUBCOS||{});
@@ -1730,6 +1730,142 @@ function adCos(host,mode){const R=mode=='r',SG=mode=='p',kk=id=>id.slice(0,2),is
   const go=k=>{const who=$('#ag-w').value.trim();if(!who){msg.textContent='Укажите ник или номер аккаунта.';return}call({[k]:{id:$('#ag-i').value,who}}).then(j=>{msg.textContent=(k=='give'?'✅ Выдано.':'✅ Забрано.')+dcNote(j.dc)}).catch(fail)};
   $('#ag-g').onclick=()=>go('give');$('#ag-t').onclick=()=>go('take')};
  loadAll()}
+
+/* ===== Админка: комплекты — один код на четыре слота (аватар, рамка, украшение, подложка) ===== */
+const SETK=['av','fr','dc','bg'],SETN={av:'Аватар',fr:'Рамка',dc:'Украшение',bg:'Подложка'};
+function adSets(host){
+ const call=b=>api('/api/admin/cos',b).then(j=>{if(j&&j.error)throw j;return j});
+ const ER={bad_id:'код: только a–z, 0–9, _ (до 16 знаков), «bp» занят',no_name:'укажите название',no_img:'выберите картинку аватара из img/avatar'};
+ let defs={},st=null;
+ const msg=t=>{const m=$('#asm');if(m)m.textContent=t};
+ const fail=e=>msg('Ошибка: '+(ER[e&&e.error]||(e&&e.error)||'нет связи'));
+ const avSrc=p=>/^https?:/.test(p)?p:location.href.replace(/[^\/]*$/,'')+p;
+ const autoN=k=>String((st&&st.name)||'').trim()+' · '+SETN[k];
+ const empty=k=>k=='av'?{}:Object.assign({},COSD,{colors:(COSD.colors||[]).slice()});
+ const bySlug=()=>{const m={};for(const id in defs){const k=id.slice(0,2),sl=id.slice(3);if(!SETN[k])continue;(m[sl]=m[sl]||{})[k]=defs[id]}return m};
+ host.innerHTML='<p>Комплект: один код и одно название на четыре слота. Каждый слот сохраняется отдельной записью (<b>fr:код</b>, <b>dc:код</b>, <b>bg:код</b>, <b>av:код</b>), поэтому игрок надевает их в профиле по отдельности. Картинки лежат в папках <b>'+COS_DIR+'</b> и <b>img/avatar</b>: загрузите файл на GitHub и нажмите «↻».</p><div id="asl"></div><div class="dt" id="ase"></div><small id="asm"></small>';
+ const drawList=()=>{const G=bySlug(),ids=Object.keys(G).sort(),L=$('#asl');
+  L.innerHTML=ids.length?ids.map(sl=>{const g=G[sl],main=(g.fr||g.dc||g.bg||g.av).n;
+   const has=SETK.filter(k=>g[k]).map(k=>SETN[k]).join(' · ');
+   return '<div class="dt acr"><div><b>'+String(main).replace(/</g,'&lt;')+'</b><span>'+has+' · '+sl+'</span></div><div class="ab"><button data-e="'+sl+'" title="Изменить комплект">✎</button><button data-d="'+sl+'" title="Удалить комплект">🗑</button></div></div>'}).join(''):'<p>Комплектов пока нет — создайте первый ниже.</p>';
+  L.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{form(b.dataset.e);$('#ase').scrollIntoView({block:'nearest'})});
+  L.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{const sl=b.dataset.d,g=bySlug()[sl],ks=SETK.filter(k=>g[k]);
+   if(!confirm('Удалить комплект «'+((g.fr||g.dc||g.bg||g.av).n)+'» целиком ('+ks.length+' шт.)? У игроков он исчезнет из профиля.'))return;
+   msg('Удаляю…');ks.reduce((p,k)=>p.then(()=>call({del:k+':'+sl})),Promise.resolve()).then(()=>{msg('✅ Комплект удалён.');return reload(null)}).catch(fail)})};
+ const reload=sl=>call({}).then(j=>{defs=j.defs||{};drawList();form(sl===undefined?null:sl)}).catch(fail);
+ const collect=()=>{if(!st)return;const k=st.slot,d=st.d[k]||(st.d[k]={});
+  if($('#as-n'))st.name=$('#as-n').value;
+  if($('#as-s')){const v=$('#as-s').value.trim().toLowerCase();if(v)st.slug=v}
+  if($('#as-on'))st.on[k]=$('#as-on').checked;
+  if($('#as-sn'))st.n[k]=$('#as-sn').value.trim();
+  const B=$('#as-b');
+  if(B)B.querySelectorAll('[data-f]').forEach(i=>{const f=i.dataset.f;
+   if(i.type=='checkbox')d[f]=i.checked;
+   else if(i.tagName=='SELECT'){if(i.value)d[f]=i.value;else delete d[f]}
+   else if(i.type=='color')d[f]=i.value;
+   else if(i.value==='')delete d[f];
+   else d[f]=Number(i.value)});
+  const C=$('#as-c');
+  if(C){const cs=[...C.querySelectorAll('[data-c]')].map(i=>i.value);if(cs.length)d.colors=cs}
+  if($('#as-g'))d.glow=$('#as-g').value;
+  if($('#as-sp')){const v=$('#as-sp').value;if(v==='')delete d.speed;else d.speed=Number(v)}
+  if($('#as-all'))st.all=$('#as-all').checked;
+  if(st.all&&k!='av')['fr','dc','bg'].forEach(x=>{if(!st.on[x]&&x!=k)return;const t=st.d[x]||(st.d[x]={});if(d.colors)t.colors=d.colors.slice();if(d.glow)t.glow=d.glow;if(d.speed!==undefined)t.speed=d.speed})};
+ const drawC=()=>{const k=st.slot,d=st.d[k]||(st.d[k]={}),C=$('#as-c');if(!C)return;const cs=d.colors||(d.colors=(COSD.colors||[]).slice());
+  C.innerHTML=cs.map((c,i)=>'<input type="color" data-c="'+i+'" value="'+c+'" style="width:34px;height:30px;padding:0">').join('')+(cs.length<6?'<button data-ca="1">+</button>':'')+(cs.length>1?'<button data-cd="1">−</button>':'');
+  C.querySelectorAll('[data-c]').forEach(i=>i.oninput=()=>{cs[i.dataset.c]=i.value;collect();pv()});
+  const a=C.querySelector('[data-ca]'),r=C.querySelector('[data-cd]');
+  if(a)a.onclick=()=>{cs.push('#ffffff');collect();drawC();pv()};
+  if(r)r.onclick=()=>{if(cs.length>1)cs.pop();collect();drawC();pv()}};
+ const fld=(f,d)=>{const v=d[f[0]]===undefined?f[3]:d[f[0]];
+  if(f[2]=='i')return '<label>'+f[1]+'</label><div><select data-f="'+f[0]+'" style="'+INP+'"><option value="">— нет —</option></select><button data-r="1" style="margin-top:4px">↻</button></div>';
+  if(f[2]=='b')return '<label>'+f[1]+'</label><input data-f="'+f[0]+'" type="checkbox"'+(v?' checked':'')+'>';
+  if(f[2]=='c')return '<label>'+f[1]+'</label><input data-f="'+f[0]+'" type="color" value="'+(v||f[3])+'" style="height:30px;width:60px">';
+  if(f[2]=='t')return '<label>'+f[1]+'</label><input data-f="'+f[0]+'" value="'+String(v==null?'':v).replace(/"/g,'&quot;')+'" style="'+INP+'">';
+  return '<label>'+f[1]+'</label><input data-f="'+f[0]+'" type="number" step="any" value="'+(v===undefined?'':v)+'" style="'+INP+'">'};
+ const fillImgs=()=>{const k=st.slot,S=$('#as-b')&&$('#as-b').querySelector('select[data-f=img]');if(!S)return;const dir=cosDir(k);
+  cosImgs(dir).then(L=>{S.innerHTML='<option value="">— нет —</option>'+L.map(p=>'<option value="'+p+'">'+p.slice(dir.length+1)+'</option>').join('');S.value=L.indexOf(st.d[k].img)>=0?st.d[k].img:''}).catch(()=>{})};
+ const pv=()=>{const P=$('#asp');if(!P||!window.PFX)return;P.innerHTML='';const k=st.slot,f=['','',''];
+  if(st.pv.fr&&st.on.fr){PFX.define({'fr:__set':{n:'…',d:st.d.fr}});f[0]='fr:__set'}
+  if(st.pv.dc&&st.on.dc){PFX.define({'dc:__set':{n:'…',d:st.d.dc}});f[1]='dc:__set'}
+  if(st.pv.bg&&st.on.bg){PFX.define({'bg:__set':{n:'…',d:st.d.bg}});f[2]='bg:__set'}
+  const src=st.pv.av&&st.on.av&&st.d.av.img?avSrc(st.d.av.img):'';
+  try{const av=PFX.el(src,'А',f,72);
+   if(f[2]&&PFX.useCard(st.d.bg)){const nm=document.createElement('div');nm.textContent='Ник игрока';const c=PFX.card(st.d.bg,{av:av,name:nm,title:PFX.chip('Громила')});c.style.maxWidth='460px';P.appendChild(c);return}
+   const t=document.createElement('table');t.style.cssText='width:100%;max-width:460px;border-collapse:collapse';
+   const tr=document.createElement('tr'),td=document.createElement('td');td.style.cssText='height:76px;padding:0 12px;text-align:left';
+   const w=document.createElement('div');w.style.cssText='display:flex;align-items:center;gap:10px;position:relative;z-index:1';
+   w.appendChild(av);const nm=document.createElement('b');nm.textContent='Ник игрока';nm.style.fontSize='16px';w.appendChild(nm);
+   td.appendChild(w);tr.appendChild(td);t.appendChild(tr);if(f[2])PFX.row(tr,f,1);P.appendChild(t)}catch(e){P.textContent='Предпросмотр недоступен'}};
+ const drawP=()=>{const Q=$('#as-p');if(!Q)return;
+  Q.innerHTML=SETK.map(k=>'<label><input type="checkbox" data-p="'+k+'"'+(st.pv[k]?' checked':'')+'> '+SETN[k]+'</label>').join('');
+  Q.querySelectorAll('[data-p]').forEach(i=>i.onchange=()=>{st.pv[i.dataset.p]=i.checked;pv()})};
+ const drawK=()=>{const Q=$('#as-k');if(!Q)return;
+  Q.innerHTML=SETK.map(k=>'<button data-k="'+k+'"'+(k==st.slot?' style="outline:2px solid #f2c14e"':'')+'>'+(st.on[k]?'✓ ':'')+SETN[k]+'</button>').join('');
+  Q.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{collect();st.slot=b.dataset.k;draw()})};
+ const drawS=()=>{const k=st.slot,d=st.d[k]||(st.d[k]={}),F=COSF[k],W=$('#as-f');
+  const head='<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap"><b style="flex:1;text-align:left">'+SETN[k]+'</b><label style="font-size:13px"><input type="checkbox" id="as-on"'+(st.on[k]?' checked':'')+'> есть в комплекте</label></div>';
+  if(!st.on[k]){W.innerHTML=head+'<p style="opacity:.7;text-align:left;font-size:13px">Слот пустой: записи «'+k+':'+(st.slug||'код')+'» нет и она не создастся.</p>';$('#as-on').onchange=()=>{collect();draw()};return}
+  W.innerHTML=head+'<div id="as-b" style="display:grid;grid-template-columns:1fr 150px;gap:6px 10px;align-items:center;text-align:left">'
+   +'<label>Название для игрока</label><input id="as-sn" maxlength="40" placeholder="'+String(autoN(k)).replace(/"/g,'&quot;')+'" value="'+String(st.n[k]||'').replace(/"/g,'&quot;')+'" style="'+INP+'">'
+   +(k=='av'?'':'<label>Цвета</label><div id="as-c" style="display:flex;gap:4px;flex-wrap:wrap;align-items:center"></div>'
+    +'<label>Свечение</label><input id="as-g" type="color" value="'+(d.glow||'#8ab4ff')+'" style="height:30px;width:60px">'
+    +'<label>Скорость, с</label><input id="as-sp" type="number" step="any" value="'+(d.speed==null?'':d.speed)+'" style="'+INP+'">'
+    +'<div style="grid-column:1/3;font-size:12px"><label><input type="checkbox" id="as-all"'+(st.all?' checked':'')+'> эти цвета, свечение и скорость — сразу рамке, украшению и подложке</label></div>')
+   +F.map(f=>fld(f,d)).join('')+'</div>';
+  const B=$('#as-b');
+  B.querySelectorAll('[data-f]').forEach(i=>{i.oninput=i.onchange=()=>{collect();pv()}});
+  B.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{COSIMG={};fillImgs()});
+  if($('#as-sn'))$('#as-sn').oninput=()=>collect();
+  if($('#as-g'))$('#as-g').oninput=()=>{collect();pv()};
+  if($('#as-sp'))$('#as-sp').oninput=()=>{collect();pv()};
+  if($('#as-all'))$('#as-all').onchange=()=>{collect();pv()};
+  $('#as-on').onchange=()=>{collect();draw()};
+  drawC();fillImgs()};
+ const draw=()=>{const E=$('#ase');
+  E.innerHTML='<div class="dh"><div><b>'+(st.slug?'Комплект: '+String(st.name||st.slug).replace(/</g,'&lt;'):'Новый комплект')+'</b><span style="opacity:.6;font-size:12px"> · один код на все слоты</span></div></div>'
+   +'<div id="as-p" style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;font-size:12px;margin:6px 0"></div><div id="asp" style="margin:6px 0;display:flex;justify-content:center;align-items:center"></div>'
+   +'<div style="display:grid;grid-template-columns:1fr 150px;gap:6px 10px;align-items:center;text-align:left">'
+   +'<label>Код</label>'+(st.slug?'<b>'+st.slug+'</b>':'<input id="as-s" maxlength="16" style="'+INP+'">')
+   +'<label>Название комплекта</label><input id="as-n" maxlength="40" value="'+String(st.name||'').replace(/"/g,'&quot;')+'" style="'+INP+'">'
+   +'<label>Слоты</label><div id="as-k" style="display:flex;gap:6px;flex-wrap:wrap"></div>'
+   +'</div><div class="dt" id="as-f" style="margin-top:8px"></div>'
+   +'<div class="oa" style="margin-top:10px"><button id="as-ok">Сохранить комплект</button>'+(st.slug?'<button id="as-no">Отмена</button>':'')+'</div>';
+  drawP();drawK();drawS();pv();
+  $('#as-n').oninput=()=>collect();
+  if($('#as-s'))$('#as-s').oninput=()=>collect();
+  $('#as-ok').onclick=save;
+  if($('#as-no'))$('#as-no').onclick=()=>form(null)};
+ const save=()=>{
+  const slug=(st.slug||'')||String((($('#as-s')||{}).value)||'').trim().toLowerCase();
+  collect();
+  if(!/^[a-z0-9_]{1,16}$/.test(slug)){msg('Код: только a–z, 0–9, _ (до 16 знаков).');return}
+  if(slug=='bp'){msg('Код «bp» занят встроенными украшениями.');return}
+  const name=String(st.name||'').trim();
+  if(!name){msg('Укажите название комплекта.');return}
+  const ks=SETK.filter(k=>st.on[k]);
+  if(!ks.length){msg('Включите хотя бы один слот.');return}
+  if(st.on.av&&!st.d.av.img){msg('Для аватара выберите картинку из img/avatar.');return}
+  const jobs=[];
+  ks.forEach(k=>jobs.push({save:{kind:k,slug:slug,name:String(st.n[k]||autoN(k)).slice(0,40),data:st.d[k]}}));
+  SETK.forEach(k=>{if(st.had[k]&&!st.on[k])jobs.push({del:k+':'+slug})});
+  const ok=[],bad=[];
+  $('#as-ok').disabled=true;msg('Сохраняю…');
+  jobs.reduce((p,b)=>p.then(()=>call(b).then(()=>{ok.push(b.save?SETN[b.save.kind]:'удалено')}).catch(e=>{bad.push((b.save?SETN[b.save.kind]:'удаление')+': '+(ER[e&&e.error]||(e&&e.error)||'нет связи'))})),Promise.resolve()).then(()=>{
+   $('#as-ok').disabled=false;
+   msg((ok.length?'✅ '+ok.join(', ')+'. ':'')+(bad.length?'⚠ '+bad.join('; ')+'. ':'')+'Игроки увидят после публикации (вкладка «Бэкап»).');
+   try{adPubBar(true)}catch(e){}
+   if(bad.length)return reload(undefined);
+   st.slug=slug;return reload(slug)}).catch(e=>{$('#as-ok').disabled=false;fail(e)})};
+ const form=sl=>{
+  const E=$('#ase');
+  st={slug:sl||'',slot:'fr',name:'',all:false,on:{},pv:{av:true,fr:true,dc:true,bg:true},d:{},n:{},had:{}};
+  SETK.forEach(k=>{const x=sl?defs[k+':'+sl]:null;st.on[k]=!!x;st.had[k]=!!x;st.d[k]=x?Object.assign({},x.d):empty(k);st.n[k]=x?x.n:''});
+  if(!sl){st.on.fr=true;st.on.dc=true} // новый комплект: рамка и украшение включены, подложка и аватар — по желанию
+  if(sl){const main=defs['fr:'+sl]||defs['dc:'+sl]||defs['bg:'+sl]||defs['av:'+sl];st.name=String(main.n||'').replace(/ · (Аватар|Рамка|Украшение|Подложка)$/,'')}
+  draw()};
+ reload(null);
+}
 
 const GIVE_INV=[['gem','💎 Кристаллы'],['key','🔑 Ключи'],['chest','📦 Сундуки'],['shield','🛡 Щиты'],['salvo','Залпы'],['dbl','Двойная стрельба'],['aim','🎯 Автоприцел'],['repair','🔧 Ремкомплекты']];
 /* ===== Админка: поддержка, баны и сбросы ===== */
