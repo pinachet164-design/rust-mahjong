@@ -471,7 +471,7 @@ loadSession();renderAuth();
 $('pfcl').onclick=function(){$('pfov').classList.remove('show')};$('lgcl').onclick=function(){$('lgov').classList.remove('show')};
 if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}$('pflo').onclick=function(){
   if(!confirm('Выйти из аккаунта?\nПрогресс сохранён в облаке, а на этом устройстве будет очищен. При следующем входе он вернётся.'))return;
-  try{['tk','tk-q','tk-bak','tk-own'].forEach(function(k){localStorage.removeItem(k)})}catch(e){}
+  try{['tk','tk-q','tk-bak','tk-own','tk-cloud'].forEach(function(k){localStorage.removeItem(k)})}catch(e){} // tk-cloud (номера версий облака) тоже чистим: иначе следующий вход отправит пустой прогресс с верной базой и сервер его примет
   logout();
 };
 if(_lk&&me)openProfile((_lkw==='discord'?'Discord':'Steam')+' привязан ✓'+(/[#&]role=1/.test(_h)?' Роль «бета тестер» выдана!':''));
