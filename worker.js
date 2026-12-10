@@ -534,6 +534,7 @@ async function apiComplete(req, env, json) {
       out.best = prev;
       out.record = false;
     }
+    await kvDrop(env, ['mjboard', 'mjspeed']); // таблицы прохождений и скорости обновятся сразу, а не через кэш
   }
   return json(out);
 }
@@ -612,6 +613,7 @@ async function apiTank(req, env, json) {
   const oldW = Math.max(cw.l, cw.m, cw.h), oldS = row.s || 0;
   const newCw = Math.max(cw[cls], wave), nw = Math.max(oldW, newCw), ns = Math.max(oldS, score), nb = (row.b || 0) + gained;
   const record = newCw > cw[cls] || ns > oldS || gained > 0;
+  const newW = newCw > cw[cls], newS = ns > oldS, newB = gained > 0; // что именно стало рекордом — только эти списки и нужно пересчитать
   const fin = body.fin === 1 || body.fin === true;
   if (record || kxGain || (fin && gk > 0)) {
     if (newCw > cw[cls] || !ct[cls]) ct[cls] = tn; // танк, на котором поставлен рекорд класса
@@ -621,6 +623,9 @@ async function apiTank(req, env, json) {
       DB.prepare('INSERT INTO tk_rate (ss, id, n, a, s, b, wl, wm, wh, kl, km, kh, tl, tm, th, kx) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16) ON CONFLICT(ss, id) DO UPDATE SET kx=excluded.kx, n=excluded.n, a=excluded.a, s=excluded.s, b=excluded.b, wl=excluded.wl, wm=excluded.wm, wh=excluded.wh, kl=excluded.kl, km=excluded.km, kh=excluded.kh, tl=excluded.tl, tm=excluded.tm, th=excluded.th')
         .bind(ss, s.sid, s.n || '', s.a || '', ns, nb, cw.l, cw.m, cw.h, ck.l, ck.m, ck.h, ct.l, ct.m, ct.h, kxNew),
     ]);
+    if (newW) await kvDrop(env, ['tanks:wave']); // рейтинг покажет рекорд сразу, а не после кэша
+    if (newS) await kvDrop(env, ['tanks:score']);
+    if (newB) await kvDrop(env, ['tanks:boss']);
     if (Math.random() < 0.02) await DB.prepare('DELETE FROM tk_run WHERE t < ?1').bind(Date.now() - 25200000).run();
   }
   return json({ wave, score, bosses, kills, best: { w: nw, s: ns, b: nb }, record });
@@ -970,9 +975,10 @@ async function tkTitles(env, list) {
 }
 
 // Рейтинг танчиков: ?by=wave (больше волн, рядом очки), ?by=boss (больше убитых боссов) или ?by=score
-// Кэш тяжёлых выборок: память изолята (2 мин) → KV (10 мин) → пересчёт. Cache API на адресе workers.dev не работает, поэтому раньше каждый показ рейтинга шёл в базу.
+// Кэш тяжёлых выборок: память изолята (15 с) → KV (10 мин) → пересчёт. Cache API на адресе workers.dev не работает, поэтому раньше каждый показ рейтинга шёл в базу.
+// Память короткая нарочно: новый рекорд сбрасывает KV, и другие изоляты видят его через 15 с, а не через 2 минуты.
 const kvMem = new Map();
-async function kvCache(env, key, fn, memMs = 120000, kvMs = 600000) {
+async function kvCache(env, key, fn, memMs = 15000, kvMs = 600000) {
   const now = Date.now(), m = kvMem.get(key);
   if (m && now - m.t < memMs) return m.v;
   try {
@@ -989,7 +995,7 @@ async function apiTanks(url, env, json) {
   const q = url.searchParams.get('by');
   const by = q === 'boss' ? 'boss' : q === 'score' ? 'score' : 'wave';
   if (!env.DB) return json({ error: 'no_db' }, 503);
-  // Рейтинг считается раз в несколько минут (kvCache), бан-фильтр применяется при каждом запросе
+  // Рейтинг пересчитывается после нового рекорда (kvDrop в apiTank), бан-фильтр применяется при каждом запросе
   await tkTables(env);
   const list = await kvCache(env, 'tanks:' + by, async () => {
     const ss = season(env, 'TANK_RATING_SEASON');
@@ -1006,7 +1012,7 @@ async function apiTanks(url, env, json) {
     return out;
   });
   const players = (await banDrop(env, list.map((p) => ({ ...p })))).slice(0, 50);
-  return json({ players }, 200, { 'Cache-Control': 'public, max-age=60' });
+  return json({ players }, 200, { 'Cache-Control': 'public, max-age=10' });
 }
 
 // Коды, которые игрок уже получил и которые ещё актуальны
@@ -3621,7 +3627,7 @@ async function apiAdminSup(req, env, json) {
   }
   return json({ error: 'bad_request' }, 400);
 }
-function cacheDrop(req, env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score']); } catch (e) { /* ничего */ } try { if (typeof caches !== 'undefined') { const o = new URL(req.url).origin; for (const by of ['wave', 'boss', 'score']) caches.default.delete(new Request(o + '/__cache/tanks?by=' + by)); } } catch (e) { /* кэш живёт 5 минут */ } }
+function cacheDrop(req, env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score', 'mjboard', 'mjspeed']); } catch (e) { /* ничего */ } try { if (typeof caches !== 'undefined') { const o = new URL(req.url).origin; for (const by of ['wave', 'boss', 'score']) caches.default.delete(new Request(o + '/__cache/tanks?by=' + by)); } } catch (e) { /* кэш живёт 5 минут */ } }
 
 export default {
   async fetch(req, env, ctx) {
