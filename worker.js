@@ -1682,10 +1682,18 @@ async function apiAdminCos(req, env, json) {
       const dn = await adminTargetDeny(env, sid, a.lvl, { admin: 'cos_admin', owner: 'cos_owner' });
       if (dn) return json({ error: dn }, 400);
     }
-    let dc = '';
+    let dc = '', already = false;
     if (b.give) {
-      dc = (await cosGrant(env, sid, [id], 'admin'))[id] || '';
-      if (dc === 'locked' || dc === 'not_reward') return json({ error: 'role_' + dc }, 400);
+      // Украшение и роль — отметка «есть / нет»: второй раз не начисляем и не пишем строку в журнал
+      const had = await env.DB.prepare('SELECT src FROM pf_cos WHERE sid = ?1 AND item = ?2').bind(sid, id).first();
+      if (had) {
+        already = true;
+        // пришло от роли — закрепляем за игроком, чтобы предмет не пропал при снятии роли (без записи в журнал)
+        if (String(had.src || '').startsWith('role:')) await env.DB.prepare("UPDATE pf_cos SET src = 'admin' WHERE sid = ?1 AND item = ?2").bind(sid, id).run();
+      } else {
+        dc = (await cosGrant(env, sid, [id], 'admin'))[id] || '';
+        if (dc === 'locked' || dc === 'not_reward') return json({ error: 'role_' + dc }, 400);
+      }
     }
     else {
       await cosTake(env, sid, id);
@@ -1696,6 +1704,7 @@ async function apiAdminCos(req, env, json) {
         if (defs[id].d.dcid && !defs[id].d.lock) dc = await dcSetRole(env, sid, defs[id].d.dcid, false);
       }
     }
+    if (already) return json({ ok: true, sid, already: true }); // ничего не изменилось — ни журнала, ни Discord
     await admLog(env, a.s.sid, sid, 'cos', id, b.give ? 1 : -1, dc ? 'Discord: ' + dc : '');
     return json({ ok: true, sid, dc });
   }
