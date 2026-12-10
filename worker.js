@@ -20,6 +20,8 @@
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const DAY = 86400000;
+// Пути, открытые и забаненному игроку: вход, поддержка и публичные списки. Всё остальное под /api/ закрыто
+const PUBLIC_API = new Set(['/api/me', '/api/support', '/api/cosdefs', '/api/leaderboard', '/api/speed', '/api/tanks', '/api/seasons']);
 
 function totalLevels(env) {
   const n = Number(env.TOTAL_LEVELS);
@@ -534,7 +536,8 @@ async function apiComplete(req, env, json) {
       out.best = prev;
       out.record = false;
     }
-    await kvDrop(env, ['mjboard', 'mjspeed']); // таблицы прохождений и скорости обновятся сразу, а не через кэш
+    await kvDrop(env, ['mjboard']); // счётчик прохождений вырос всегда: таблица прохождений пересчитается сразу
+    if (out.record) await kvDrop(env, ['mjspeed']); // скорость пересчитываем, только если время улучшилось
   }
   return json(out);
 }
@@ -637,24 +640,7 @@ async function apiTank(req, env, json) {
 // Запись раздела принимается, только если игра знает его актуальную версию; иначе сервер возвращает свою и не перезаписывает.
 // Для tanks (открытые танки объединяются) и waves (рекорды берутся по максимуму) устаревшая запись сливается, а не отбрасывается.
 const TK_PARTS = ['tanks', 'xp', 'mods', 'skills', 'ammo', 'waves'];
-let tkReady = false;
-async function tkTables(env) {
-  if (tkReady) return;
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_ledger (sid TEXT NOT NULL, op TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (sid, op))'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_part (sid TEXT NOT NULL, k TEXT NOT NULL, rev INTEGER NOT NULL, v TEXT NOT NULL, PRIMARY KEY (sid, k))'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_rate (ss TEXT NOT NULL, id TEXT NOT NULL, n TEXT, a TEXT, s INTEGER DEFAULT 0, b INTEGER DEFAULT 0, wl INTEGER DEFAULT 0, wm INTEGER DEFAULT 0, wh INTEGER DEFAULT 0, kl INTEGER DEFAULT 0, km INTEGER DEFAULT 0, kh INTEGER DEFAULT 0, tl TEXT, tm TEXT, th TEXT, PRIMARY KEY (ss, id))'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS acc_ident (prov TEXT NOT NULL, subj TEXT NOT NULL, acc TEXT NOT NULL, PRIMARY KEY (prov, subj))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS acc_ident_acc ON acc_ident (acc)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS dc_beta (acc TEXT PRIMARY KEY, did TEXT NOT NULL, t INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_run (id TEXT PRIMARY KEY, bosses INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, t INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_live (ss TEXT PRIMARY KEY, live TEXT NOT NULL, tank TEXT, wave INTEGER, t INTEGER NOT NULL, hold INTEGER DEFAULT 0)'),
-  ]);
-  try { await env.DB.prepare('ALTER TABLE tk_rate ADD COLUMN kx TEXT').run(); } catch (e) { /* колонка уже есть */ } // убито врагов по типам (JSON) — для достижений
-  try { await env.DB.prepare('ALTER TABLE tk_run ADD COLUMN kx TEXT').run(); } catch (e) { /* колонка уже есть */ } // что по типам уже учтено в этом забеге
-  try { await env.DB.prepare('ALTER TABLE tk_live ADD COLUMN hold INTEGER DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ } // 1 — вкладка в фоне (телефон спит): блокировка держится до 15:30
-  tkReady = true;
-}
+async function tkTables(env) { await dbEnsure(env); } // таблицы и колонки создаются в одном месте — dbEnsure в конце файла
 // ===== «Танк в бою»: одна живая запись на аккаунт =====
 // Вход в бой пишет строку на 15:30. Конец боя, смерть и выход снимают её тем же запросом сохранения (/api/tkp с end:1).
 // Пока запись жива, второй бой с этого аккаунта не начинается — ни во второй вкладке, ни на другом устройстве.
@@ -906,11 +892,11 @@ function achClean(o) { // проверка описания достижения
   if (o.on === false) out.on = false;
   return out;
 }
-let achReady = false, achCache = null, achAt = 0;
+let achCache = null, achAt = 0;
 async function achWork(env) { // рабочая копия (D1): для админки и выгрузки; пока в базе ничего нет — стандартный список
   let rows = null;
   try {
-    if (!achReady) { await env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_achdef (id TEXT PRIMARY KEY, data TEXT, t INTEGER)').run(); achReady = true; }
+    await dbEnsure(env);
     const l = (await env.DB.prepare('SELECT id, data FROM tk_achdef').all()).results || [];
     if (l.some((r) => r.id === '_init')) { rows = []; for (const r of l) { if (r.id === '_init') continue; try { const o = achClean(JSON.parse(r.data)); if (o) rows.push(o); } catch (e) { /* битая запись */ } } }
   } catch (e) { /* таблицы нет */ }
@@ -1089,32 +1075,9 @@ async function apiSeasons(env, json) {
 // Награда: монеты = нанесённый урон / BOSS_RATE (по умолчанию 300), но не больше остатка здоровья и дневного лимита на игрока (BOSS_DAY_CAP — доля здоровья босса, по умолчанию 0.15); зачисляются записью в журнал tk_ledger — игра увидит их при следующей синхронизации.
 const DEF_PRICES = [1000, 1500, 2250]; // цены платных сбросов; переопределяются полем prices события или переменной BOSS_PRICES («2000,3500,6000»)
 const BOSS_TANK = { l1: [.70, .154], l2: [.76, .150], l3: [.98, .170], l4: [.86, .140], l5: [1.30, .175], l6: [1.00, .128], l7: [1.08, .124], m1: [1.00, .220], m2: [1.10, .215], m3: [1.20, .210], m4: [1.30, .205], m5: [1.45, .200], m6: [1.60, .195], m7: [1.80, .190], h1: [1.90, .396], h2: [2.05, .390], h3: [2.25, .384], h4: [2.45, .376], h5: [2.70, .370], h6: [2.95, .364], h7: [3.25, .358], l8: [1.16, .120], l9: [1.26, .116], l10: [1.40, .110], m8: [1.95, .185], m9: [2.15, .180], m10: [2.40, .175], h8: [3.55, .352], h9: [3.90, .346], h10: [4.30, .340] }; // урон выстрела (÷10) и перезарядка танков всех ступеней (как в tanki.html; для танков-вариантов взят сильнейший)
-let bossReady = false;
-let awReady = false;
-async function awCol(env) { if (awReady) return; try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN aw TEXT').run(); } catch (e) { /* уже есть */ } awReady = true; }
 const SQL_EVENT = "CREATE TABLE IF NOT EXISTS tk_event (id TEXT PRIMARY KEY, type TEXT NOT NULL, title TEXT, text TEXT, img TEXT, hp INTEGER DEFAULT 0, hp_now INTEGER DEFAULT 0, att INTEGER DEFAULT 3, rst INTEGER DEFAULT 3, prices TEXT, from_t INTEGER, to_t INTEGER, minl INTEGER DEFAULT 8, maxl INTEGER DEFAULT 10, state TEXT DEFAULT 'on', aw TEXT, t INTEGER)";
-async function bossTables(env) {
-  if (bossReady) return;
-  await tkTables(env);
-  await env.DB.batch([
-    env.DB.prepare(SQL_EVENT),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_boss_dmg (eid TEXT NOT NULL, sid TEXT NOT NULL, n TEXT, a TEXT, dmg INTEGER DEFAULT 0, runs INTEGER DEFAULT 0, PRIMARY KEY (eid, sid))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS tk_boss_dmg_d ON tk_boss_dmg (eid, dmg)'), // топ-10 и место игрока без полного чтения таблицы урона
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_boss_day (eid TEXT NOT NULL, sid TEXT NOT NULL, day INTEGER NOT NULL, used INTEGER DEFAULT 0, resets INTEGER DEFAULT 0, PRIMARY KEY (eid, sid, day))'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_boss_run (id TEXT PRIMARY KEY, eid TEXT NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL, tank TEXT, fin INTEGER DEFAULT 0)'),
-  ]);
-  try { await env.DB.prepare('ALTER TABLE tk_boss_day ADD COLUMN dmg INTEGER DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ }
-  try { await env.DB.prepare('ALTER TABLE tk_boss_day ADD COLUMN gx INTEGER DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ }
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN del_h INTEGER').run(); } catch (e) { /* колонка уже есть */ } // срок показа после победы/окончания, часов (пусто = 24)
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN dead_t INTEGER').run(); } catch (e) { /* колонка уже есть */ } // когда босса победили
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN img_x REAL').run(); } catch (e) { /* колонка уже есть */ } // кадр картинки плашки: точка по горизонтали, 0–1
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN img_y REAL').run(); } catch (e) { /* колонка уже есть */ } // то же по вертикали
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN st TEXT').run(); } catch (e) { /* колонка уже есть */ } // ТТХ мирового босса: JSON ar/he/hit/cd1/cd2/dm/sp/cdm, у каждого босса свои
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN skin TEXT').run(); } catch (e) { /* колонка уже есть */ } // папка скина босса в img/tanks (пусто — boss/world)
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN skin_z REAL').run(); } catch (e) { /* колонка уже есть */ } // множитель размера картинки скина, 0.3–3
-  try { await env.DB.prepare('ALTER TABLE tk_event ADD COLUMN stl TEXT').run(); } catch (e) { /* колонка уже есть */ } // стиль текста события: JSON {'t':…,'b':…} — название и текст, у каждого события свои
-  bossReady = true;
-}
+async function awCol(env) { await dbEnsure(env); } // срок показа объявления: колонка aw создаётся вместе с остальными
+async function bossTables(env) { await dbEnsure(env); }
 const bossRate = (env) => Math.max(1, Number(env.BOSS_RATE) || 300);
 const bossDayCap = (env, e) => Math.max(1, Math.ceil(e.hp * (Number(env.BOSS_DAY_CAP) > 0 ? Number(env.BOSS_DAY_CAP) : 0.15)));
 const bossDay = () => Math.floor((Date.now() + UNTIL_UTC_OFFSET_H * 3600000) / DAY);
@@ -1319,12 +1282,8 @@ for (const m in MP_KEYS) for (const L of '23') for (const f in MP_KEYS[m]) TS_KE
 // экономика: ec:main — награды за бой и цены по умолчанию
 const EC_KEYS = { xpd: [1, 1000], cod: [1, 10000], ptg: [0, 5], rwmin: [0, 1], first: [0, 5], f2: [0, 1e7], f3: [0, 1e7], xb: [1, 1e6], xg: [1, 5], gdv: [0.1, 100], mx2: [0, 5], mx3: [0, 5], xfx: [1, 10000], rpb: [0, 1e5], rpg: [1, 3], rep: [0, 1000] };
 const SQL_TSTATS = 'CREATE TABLE IF NOT EXISTS tk_tstats (id TEXT PRIMARY KEY, data TEXT NOT NULL, t INTEGER, by TEXT)';
-let tsReady = false, tsCache = null, tsAt = 0;
-async function tsTables(env) {
-  if (tsReady) return;
-  await env.DB.prepare(SQL_TSTATS).run();
-  tsReady = true;
-}
+let tsCache = null, tsAt = 0;
+async function tsTables(env) { await dbEnsure(env); }
 // Рабочая копия настроек лежит в D1 (её читает и пишет только админка). Игра и сервер берут ОПУБЛИКОВАННУЮ копию — файл config.json из репозитория (GitHub Pages):
 // так чтение настроек не тратит лимит базы. Пока файла нет (до первой публикации), вместо него временно читается база.
 async function tsWork(env) {
@@ -1339,7 +1298,7 @@ const SQL_CFG = 'CREATE TABLE IF NOT EXISTS tk_cfg (k TEXT PRIMARY KEY, v TEXT N
 async function cfgWork(env) {
   const m = {};
   try {
-    if (!cfgReady) { await env.DB.prepare(SQL_CFG).run(); cfgReady = true; }
+    await dbEnsure(env);
     for (const r of (await env.DB.prepare('SELECT k, v FROM tk_cfg').all()).results || []) if (CFG_DEF[r.k]) m[r.k] = r.v;
   } catch (e) { /* без таблицы — значения Cloudflare */ }
   return m;
@@ -1442,7 +1401,7 @@ const CFG_DEF = {
   INV_STARTER: { l: 'Стартовый набор (щит, залп, двойная, ремкомплект) новому игроку', k: 'int', min: 0, max: 100, d: '3' },
   TANK_WAVE_SECONDS: { l: 'Минимум секунд на волну (защита рейтинга)', k: 'float', min: 1, max: 120, d: '12' },
 };
-let cfgReady = false, cfgCache = null, cfgAt = 0;
+let cfgCache = null, cfgAt = 0;
 async function cfgAll(env) { return (await pubConfig(env)).cfg; }
 function cfgClean(key, raw) { // вернёт строку-значение или null, если не подходит
   const d = CFG_DEF[key], s = String(raw).trim();
@@ -1481,13 +1440,13 @@ const COS_KIND = {
   sg: { cn: [0, 5], w: [0.8, 3.5], gap: [2.5, 6], lw: [0.5, 3], glow: 'b' }, // погон титула: форма, цвета, шевроны (shape, bg, ln, ch, st, top — ниже в cosClean)
   av: { free: 'b', def: 'b' }, // аватар: только картинка из img/avatar/; free — доступен всем; def — заглушка по умолчанию (одна), её видят те, кто ничего не выбрал
 };
-let cosdReady = false, cosdCache = null, cosdAt = 0;
+let cosdCache = null, cosdAt = 0;
 const SQL_COSDEF = 'CREATE TABLE IF NOT EXISTS tk_cosdef (id TEXT PRIMARY KEY, name TEXT, data TEXT, t INTEGER)';
-const cosTable = (env) => env.DB.prepare(SQL_COSDEF).run();
+const cosTable = (env) => dbEnsure(env);
 async function cosWork(env) { // рабочая копия описаний украшений (D1): для админки и выгрузки в config.json
   const m = {};
   try {
-    if (!cosdReady) { await cosTable(env); cosdReady = true; }
+    await cosTable(env);
     for (const r of (await env.DB.prepare('SELECT id, name, data FROM tk_cosdef').all()).results || []) { try { m[r.id] = { n: r.name, d: JSON.parse(r.data) }; } catch (e) { /* битая запись */ } }
   } catch (e) { /* таблицы нет */ }
   return m;
@@ -1583,12 +1542,7 @@ async function findPlayer(env, who) {
   return { error: 'no_player' };
 }
 // Журнал выдачи из админки
-let admReady = false;
-async function admTables(env) {
-  if (admReady) return;
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS adm_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, adm TEXT, sid TEXT, nick TEXT, kind TEXT, item TEXT, n INTEGER, note TEXT)').run();
-  admReady = true;
-}
+async function admTables(env) { await dbEnsure(env); }
 async function admLog(env, adm, sid, kind, item, n, note) {
   try {
     await admTables(env);
@@ -1970,16 +1924,7 @@ const INV_ITEMS = ['gem', 'key', 'chest', 'shield', 'salvo', 'dbl', 'aim', 'repa
 const INV_USE = ['shield', 'salvo', 'dbl', 'aim', 'repair'];
 const CHEST_LOOT = { shield: 4, salvo: 3.5, dbl: 3.5, aim: 3, repair: 3, goldMin: 10, goldMax: 200 }; // шансы в процентах; остальное — золото
 const BOSS_DROP = { keyChance: 0.3, keyMax: 6, gemChance: 0.25, gemMin: 1, gemMax: 10 };
-let invReady = false;
-async function invTables(env) {
-  if (invReady) return;
-  await tkTables(env);
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_inv_log (sid TEXT NOT NULL, op TEXT NOT NULL, item TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER, PRIMARY KEY (sid, op, item))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS tk_inv_log_sid ON tk_inv_log (sid, item)'),
-  ]);
-  invReady = true;
-}
+async function invTables(env) { await dbEnsure(env); }
 const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
 const chestPrice = (env) => Math.max(1, Number(env.CHEST_GEMS) || 30);
 const keyPrice = (env) => Math.max(1, Number(env.KEY_GEMS) || 20);
@@ -2111,11 +2056,8 @@ const DQ_POOL = [
   { id: 'r8', t: 'r', n: 8, g: 120, name: 'Пройти 8 волн за один забег' }, { id: 'r15', t: 'r', n: 15, g: 240, name: 'Пройти 15 волн за один забег' },
 ];
 const DQ_TYPES = ['w', 'k', 'b', 'r'];
-let dqReady = false;
 async function dqTables(env) {
-  if (dqReady) return;
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS tk_dq_run (sid TEXT NOT NULL, day INTEGER NOT NULL, run TEXT NOT NULL, w INTEGER, k INTEGER, b INTEGER, PRIMARY KEY (sid, day, run))').run();
-  dqReady = true;
+  await dbEnsure(env);
 }
 function dqPick(day) { // одинаково для всех в этот день: три разных вида из четырёх, уровень сложности случайный
   let x = (day * 2654435761 + 12345) >>> 0;
@@ -2198,12 +2140,7 @@ async function ymSha1(p, secret) {
 }
 // ===== Журнал платежей: одна строка на уведомление ЮMoney =====
 // Отдельная таблица: tk_inv_log сворачивает старые записи в 'snap', а история платежей должна остаться.
-let payReady = false;
-async function payTables(env) {
-  if (payReady) return;
-  await env.DB.prepare("CREATE TABLE IF NOT EXISTS pay_log (op TEXT PRIMARY KEY, sid TEXT, label TEXT, amount REAL, gems INTEGER, st TEXT, t INTEGER, fwd TEXT, sign_ok INTEGER, tries INTEGER DEFAULT 0, note TEXT, adm TEXT, ct INTEGER)").run();
-  payReady = true;
-}
+async function payTables(env) { await dbEnsure(env); }
 async function payLogWrite(env, rec) { // журнал не должен ломать приём платежа: любые ошибки глотаем
   try {
     await payTables(env);
@@ -2682,18 +2619,7 @@ const COS = { 'fr:bp': 'Рамка участника боя с боссом', '
 // Что получают за победу над мировым боссом. Правила суммируются. Позже добавьте, например:
 //   { rank: [1, 1], items: ['fr:t1', 'dc:t1'] }, { rank: [2, 2], items: [...] }, { rank: [3, 3], items: [...] }
 const BOSS_AWARDS = [{ all: true, items: ['fr:bp', 'dc:bp', 'bg:bp'] }];
-let pfReady = false;
-async function pfTables(env) {
-  if (pfReady) return;
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS pf_prof (sid TEXT PRIMARY KEY, nick TEXT, nick_lc TEXT, nick_n INTEGER DEFAULT 0, fr TEXT DEFAULT \'\', dc TEXT DEFAULT \'\')'),
-    env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS pf_nick_lc ON pf_prof (nick_lc) WHERE nick_lc IS NOT NULL'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS pf_cos (sid TEXT NOT NULL, item TEXT NOT NULL, src TEXT, t INTEGER, PRIMARY KEY (sid, item))'),
-  ]);
-  try { await env.DB.prepare("ALTER TABLE pf_prof ADD COLUMN bg TEXT DEFAULT ''").run(); } catch (e) { /* колонка уже есть */ }
-  try { await env.DB.prepare("ALTER TABLE pf_prof ADD COLUMN av TEXT DEFAULT ''").run(); } catch (e) { /* колонка уже есть */ }
-  pfReady = true;
-}
+async function pfTables(env) { await dbEnsure(env); }
 const nickPrice = (env) => Math.max(0, Math.floor(Number(env.NICK_GEMS === undefined ? 50 : env.NICK_GEMS)) || 0);
 const LOOK = { a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к', m: 'м', h: 'н', t: 'т', b: 'в', i: 'и', u: 'и', '0': 'о', '3': 'з', '4': 'ч', '6': 'б' };
 const nickFold = (n) => String(n).normalize('NFKC').toLowerCase().replace(/ё/g, 'е').replace(/[a-z0-9]/g, (c) => LOOK[c] || c).replace(/[^а-я]/g, (c) => (/[a-z]/.test(c) ? c : '')).replace(/[^\p{L}\p{N}]/gu, '');
@@ -3044,14 +2970,14 @@ async function cmdRating(env, origin, kind) {
   }
   return { embeds: [{ title, color: COLOR, description: lines.length ? lines.join('\n') : 'Пока никого в рейтинге нет.', footer: { text: 'Rust Amigos · полный рейтинг на сайте' } }] };
 }
-// Короткий кэш внешних данных, чтобы не дёргать чужие сайты на каждую команду
-async function cachedFetchJson(url, key, sec) {
-  const cache = typeof caches !== 'undefined' ? caches.default : null, ck = new Request('https://cache.local/' + key);
-  if (cache) { const hit = await cache.match(ck); if (hit) return hit.json(); }
+// Короткий кэш внешних данных в KV: Cache API на адресе workers.dev не работает, а чужие сайты дёргать на каждую команду незачем
+async function cachedFetchJson(env, url, key, sec) {
+  const k = 'dcf:' + key, now = Date.now();
+  try { const v = await env.RATING.get(k, 'json'); if (v && v.t && now - v.t < sec * 1000) return v.d; } catch (e) { /* кэш не обязателен */ }
   const r = await fetch(url, { headers: { 'User-Agent': 'rust-amigos-bot', Accept: 'application/json' } });
   if (!r.ok) throw new Error('http ' + r.status);
-  const t = await r.text(), data = JSON.parse(t);
-  if (cache) await cache.put(ck, new Response(t, { headers: { 'Cache-Control': 'max-age=' + sec } }));
+  const data = JSON.parse(await r.text());
+  try { await env.RATING.put(k, JSON.stringify({ t: now, d: data }), { expirationTtl: Math.max(60, sec) }); } catch (e) { /* записать не смогли — не страшно */ }
   return data;
 }
 const tsOf = (d) => Math.floor(d / 1000);
@@ -3067,8 +2993,8 @@ const freeReply = (name, list, none) => {
   if (!list.length) return { content: none };
   return { content: '🎁 **' + name + ': бесплатные раздачи** · по сроку окончания', embeds: list.slice(0, 8).map(freeEmbed) };
 };
-async function cmdSteamFree() {
-  const d = await cachedFetchJson('https://www.gamerpower.com/api/giveaways?platform=steam&type=game', 'steamfree', 900);
+async function cmdSteamFree(env) {
+  const d = await cachedFetchJson(env, 'https://www.gamerpower.com/api/giveaways?platform=steam&type=game', 'steamfree', 900);
   const list = (Array.isArray(d) ? d : []).filter((x) => x && x.status !== 'Expired' && !/\bkeys?\b/i.test(x.title || '') && !/alienware|key giveaway/i.test((x.title || '') + ' ' + (x.instructions || ''))).map((x) => {
     const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(x.end_date || '');
     return { title: x.title, old: x.worth, end: m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : null, url: x.open_giveaway_url || x.gamerpower_url, img: x.thumbnail };
@@ -3095,12 +3021,10 @@ function parseSteamRows(html) {
 }
 async function cmdSteamSale(env, minDisc) {
   minDisc = Math.min(99, Math.max(10, parseInt(minDisc, 10) || 80));
-  const cc = env.STEAM_CC || 'kz', cache = typeof caches !== 'undefined' ? caches.default : null;
-  const ck = new Request('https://cache.local/steamsale-' + cc + '-' + minDisc);
-  let picks;
-  const hit = cache ? await cache.match(ck) : null;
-  if (hit) picks = await hit.json();
-  else {
+  const cc = env.STEAM_CC || 'kz', k = 'dcf:steamsale-' + cc + '-' + minDisc, now = Date.now();
+  let picks = null;
+  try { const v = await env.RATING.get(k, 'json'); if (v && v.t && now - v.t < 900000) picks = v.d; } catch (e) { /* кэш не обязателен */ }
+  if (!picks) {
     picks = [];
     for (let start = 0; start < 300 && picks.length < 5; start += 100) { // игры со скидкой, лучшие отзывы сверху; листаем, пока не наберём 5
       const r = await fetch('https://store.steampowered.com/search/results/?query&start=' + start + '&count=100&sort_by=Reviews_DESC&specials=1&category1=998&infinite=1&cc=' + cc + '&l=english', { headers: { 'User-Agent': 'Mozilla/5.0 rust-amigos-bot', Accept: 'application/json' } });
@@ -3110,7 +3034,7 @@ async function cmdSteamSale(env, minDisc) {
       rows.forEach((x) => { if (x.disc >= minDisc && x.rev >= 500 && !picks.some((p) => p.id === x.id)) picks.push(x); });
     }
     picks = picks.slice(0, 5);
-    if (cache && picks.length) await cache.put(ck, new Response(JSON.stringify(picks), { headers: { 'Cache-Control': 'max-age=900' } }));
+    if (picks.length) { try { await env.RATING.put(k, JSON.stringify({ t: now, d: picks }), { expirationTtl: 900 }); } catch (e) { /* не страшно */ } }
   }
   if (!picks.length) return { content: 'Не нашёл в Steam игр со скидкой от ' + minDisc + '% и заметным числом отзывов.' };
   return {
@@ -3124,7 +3048,7 @@ async function cmdSteamSale(env, minDisc) {
 }
 async function cmdEpicFree(env) {
   const cc = env.EPIC_COUNTRY || 'KZ';
-  const d = await cachedFetchJson('https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=ru&country=' + cc + '&allowCountries=' + cc, 'epicfree-' + cc, 900);
+  const d = await cachedFetchJson(env, 'https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=ru&country=' + cc + '&allowCountries=' + cc, 'epicfree-' + cc, 900);
   const els = (d && d.data && d.data.Catalog && d.data.Catalog.searchStore && d.data.Catalog.searchStore.elements) || [];
   const now = Date.now(), list = [], soon = [];
   for (const e of els) {
@@ -3169,7 +3093,7 @@ async function discordInteraction(req, env, ctx, url) {
       else if (name === 'босс') data = await cmdBoss(env);
       else if (name === 'боссадмин') data = await cmdBossAdmin(env, p);
       else if (name === 'выдать') data = await cmdGive(env, p);
-      else if (name === 'steamfree') data = await cmdSteamFree();
+      else if (name === 'steamfree') data = await cmdSteamFree(env);
       else if (name === 'epicfree') data = await cmdEpicFree(env);
       else if (name === 'steamsale') data = await cmdSteamSale(env, opt);
       else data = { content: 'Эта команда больше не поддерживается.' };
@@ -3268,21 +3192,7 @@ async function discordRegister(req, env) {
 // sup_bak — копии данных перед сбросом, чтобы можно было вернуть.
 const SUP_SUBJ = { bug: 'Ошибка в игре', report: 'Жалоба на игрока', reward: 'Награда или оплата', question: 'Вопрос', other: 'Другое' };
 const SUP_MAX = 300;
-let supReady = false;
-async function supTables(env) {
-  if (supReady) return;
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sup_tk (id INTEGER PRIMARY KEY AUTOINCREMENT, acc TEXT NOT NULL, nick TEXT, subj TEXT, msg TEXT, t INTEGER, st INTEGER DEFAULT 0, rt INTEGER, ctx TEXT)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS sup_tk_acc ON sup_tk (acc, st)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sup_msg (id INTEGER PRIMARY KEY AUTOINCREMENT, tid INTEGER NOT NULL, who TEXT, msg TEXT, t INTEGER)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS sup_msg_tid ON sup_msg (tid)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sup_ban (acc TEXT PRIMARY KEY, t INTEGER, until INTEGER DEFAULT 0, reason TEXT, adm TEXT)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sup_ep (acc TEXT PRIMARY KEY, ep INTEGER DEFAULT 0)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sup_bak (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, acc TEXT, kind TEXT, data TEXT, adm TEXT)'),
-  ]);
-  try { await env.DB.prepare('ALTER TABLE sup_tk ADD COLUMN ct INTEGER').run(); } catch (e) { /* колонка уже есть */ }
-  supReady = true;
-}
+async function supTables(env) { await dbEnsure(env); }
 // Активные баны держим в памяти на 30 секунд: проверка на каждый запрос не нагружает базу
 let banC = null;
 async function banMap(env, fresh) {
@@ -3471,7 +3381,7 @@ async function apiAdminSup(req, env, json) {
     if (dn) return json({ error: dn }, 400);
     const days = Math.max(0, Math.min(3650, Math.floor(Number(b.ban.days) || 0))), until = days ? Date.now() + days * 86400000 : 0, reason = supClean(b.ban.reason, 120);
     await env.DB.prepare('INSERT INTO sup_ban (acc, t, until, reason, adm) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(acc) DO UPDATE SET t = excluded.t, until = excluded.until, reason = excluded.reason, adm = excluded.adm').bind(p.sid, Date.now(), until, reason, adm).run();
-    banC = null; cacheDrop(req, env);
+    banC = null; cacheDrop(env);
     await admLog(env, adm, p.sid, 'ban', days ? days + ' дн.' : 'навсегда', days, reason);
     return json({ ok: true, sid: p.sid, nick: p.nick, until });
   }
@@ -3501,7 +3411,7 @@ async function apiAdminSup(req, env, json) {
       const bid = await supSnap(env, p.sid, 'rate', adm);
       if (scope !== 'mj') { await tkTables(env); await env.DB.prepare('DELETE FROM tk_rate WHERE id = ?1').bind(p.sid).run(); }
       if (scope !== 'tk') for (const t of ['u', 't']) await env.RATING.delete(pfx(env, 'MJ_SEASON', t) + p.sid);
-      cacheDrop(req, env);
+      cacheDrop(env);
       await admLog(env, adm, p.sid, 'resetrate', scope, bid, 'копия №' + bid);
       return json({ ok: true, sid: p.sid, nick: p.nick, bid });
     }
@@ -3620,14 +3530,78 @@ async function apiAdminSup(req, env, json) {
     } else {
       for (const x of d.tk || []) await env.DB.prepare('INSERT OR REPLACE INTO tk_rate (ss, id, n, a, s, b, wl, wm, wh, kl, km, kh, tl, tm, th, kx) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)').bind(x.ss, x.id, x.n, x.a, x.s, x.b, x.wl, x.wm, x.wh, x.kl, x.km, x.kh, x.tl, x.tm, x.th, x.kx === undefined ? null : x.kx).run();
       for (const [k, x] of Object.entries(d.mj || {})) await env.RATING.put(k, x.v, x.m ? { metadata: x.m } : undefined);
-      cacheDrop(req, env);
+      cacheDrop(env);
     }
     await admLog(env, adm, r.acc, 'restore', r.kind, r.id, 'копия №' + r.id);
     return json({ ok: true });
   }
   return json({ error: 'bad_request' }, 400);
 }
-function cacheDrop(req, env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score', 'mjboard', 'mjspeed']); } catch (e) { /* ничего */ } try { if (typeof caches !== 'undefined') { const o = new URL(req.url).origin; for (const by of ['wave', 'boss', 'score']) caches.default.delete(new Request(o + '/__cache/tanks?by=' + by)); } } catch (e) { /* кэш живёт 5 минут */ } }
+function cacheDrop(env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss', 'tanks:score', 'mjboard', 'mjspeed']); } catch (e) { /* ничего */ } }
+
+// ===== Все таблицы и колонки в одном месте =====
+// tkTables, invTables, bossTables, supTables, tsTables, achWork, cfgWork, cosTable зовут только dbEnsure.
+// Новую таблицу добавляем строкой в DDL, новую колонку — строкой в ALTER_COLS. Больше мест нет.
+const DDL = [
+  'CREATE TABLE IF NOT EXISTS tk_ledger (sid TEXT NOT NULL, op TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (sid, op))',
+  'CREATE TABLE IF NOT EXISTS tk_part (sid TEXT NOT NULL, k TEXT NOT NULL, rev INTEGER NOT NULL, v TEXT NOT NULL, PRIMARY KEY (sid, k))',
+  'CREATE TABLE IF NOT EXISTS tk_rate (ss TEXT NOT NULL, id TEXT NOT NULL, n TEXT, a TEXT, s INTEGER DEFAULT 0, b INTEGER DEFAULT 0, wl INTEGER DEFAULT 0, wm INTEGER DEFAULT 0, wh INTEGER DEFAULT 0, kl INTEGER DEFAULT 0, km INTEGER DEFAULT 0, kh INTEGER DEFAULT 0, tl TEXT, tm TEXT, th TEXT, PRIMARY KEY (ss, id))',
+  'CREATE TABLE IF NOT EXISTS acc_ident (prov TEXT NOT NULL, subj TEXT NOT NULL, acc TEXT NOT NULL, PRIMARY KEY (prov, subj))',
+  'CREATE INDEX IF NOT EXISTS acc_ident_acc ON acc_ident (acc)',
+  'CREATE TABLE IF NOT EXISTS dc_beta (acc TEXT PRIMARY KEY, did TEXT NOT NULL, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS tk_run (id TEXT PRIMARY KEY, bosses INTEGER DEFAULT 0, kills INTEGER DEFAULT 0, t INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS tk_live (ss TEXT PRIMARY KEY, live TEXT NOT NULL, tank TEXT, wave INTEGER, t INTEGER NOT NULL, hold INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS tk_inv_log (sid TEXT NOT NULL, op TEXT NOT NULL, item TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER, PRIMARY KEY (sid, op, item))',
+  'CREATE INDEX IF NOT EXISTS tk_inv_log_sid ON tk_inv_log (sid, item)',
+  SQL_EVENT,
+  'CREATE TABLE IF NOT EXISTS tk_boss_dmg (eid TEXT NOT NULL, sid TEXT NOT NULL, n TEXT, a TEXT, dmg INTEGER DEFAULT 0, runs INTEGER DEFAULT 0, PRIMARY KEY (eid, sid))',
+  'CREATE INDEX IF NOT EXISTS tk_boss_dmg_d ON tk_boss_dmg (eid, dmg)',
+  'CREATE TABLE IF NOT EXISTS tk_boss_day (eid TEXT NOT NULL, sid TEXT NOT NULL, day INTEGER NOT NULL, used INTEGER DEFAULT 0, resets INTEGER DEFAULT 0, PRIMARY KEY (eid, sid, day))',
+  'CREATE TABLE IF NOT EXISTS tk_boss_run (id TEXT PRIMARY KEY, eid TEXT NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL, tank TEXT, fin INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS sup_tk (id INTEGER PRIMARY KEY AUTOINCREMENT, acc TEXT NOT NULL, nick TEXT, subj TEXT, msg TEXT, t INTEGER, st INTEGER DEFAULT 0, rt INTEGER, ctx TEXT)',
+  'CREATE INDEX IF NOT EXISTS sup_tk_acc ON sup_tk (acc, st)',
+  'CREATE TABLE IF NOT EXISTS sup_msg (id INTEGER PRIMARY KEY AUTOINCREMENT, tid INTEGER NOT NULL, who TEXT, msg TEXT, t INTEGER)',
+  'CREATE INDEX IF NOT EXISTS sup_msg_tid ON sup_msg (tid)',
+  'CREATE TABLE IF NOT EXISTS sup_ban (acc TEXT PRIMARY KEY, t INTEGER, until INTEGER DEFAULT 0, reason TEXT, adm TEXT)',
+  'CREATE TABLE IF NOT EXISTS sup_ep (acc TEXT PRIMARY KEY, ep INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS sup_bak (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, acc TEXT, kind TEXT, data TEXT, adm TEXT)',
+  SQL_TSTATS,
+  SQL_CFG,
+  SQL_COSDEF,
+  'CREATE TABLE IF NOT EXISTS tk_achdef (id TEXT PRIMARY KEY, data TEXT, t INTEGER)',
+  'CREATE TABLE IF NOT EXISTS adm_log (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, adm TEXT, sid TEXT, nick TEXT, kind TEXT, item TEXT, n INTEGER, note TEXT)',
+  'CREATE TABLE IF NOT EXISTS tk_dq_run (sid TEXT NOT NULL, day INTEGER NOT NULL, run TEXT NOT NULL, w INTEGER, k INTEGER, b INTEGER, PRIMARY KEY (sid, day, run))',
+  'CREATE TABLE IF NOT EXISTS pay_log (op TEXT PRIMARY KEY, sid TEXT, label TEXT, amount REAL, gems INTEGER, st TEXT, t INTEGER, fwd TEXT, sign_ok INTEGER, tries INTEGER DEFAULT 0, note TEXT, adm TEXT, ct INTEGER)',
+  "CREATE TABLE IF NOT EXISTS pf_prof (sid TEXT PRIMARY KEY, nick TEXT, nick_lc TEXT, nick_n INTEGER DEFAULT 0, fr TEXT DEFAULT '', dc TEXT DEFAULT '')",
+  'CREATE UNIQUE INDEX IF NOT EXISTS pf_nick_lc ON pf_prof (nick_lc) WHERE nick_lc IS NOT NULL',
+  'CREATE TABLE IF NOT EXISTS pf_cos (sid TEXT NOT NULL, item TEXT NOT NULL, src TEXT, t INTEGER, PRIMARY KEY (sid, item))',
+];
+const ALTER_COLS = [ // колонки, добавленные позже схемы: ошибка «такая колонка уже есть» — норма
+  'ALTER TABLE tk_rate ADD COLUMN kx TEXT', // убито врагов по типам (JSON) — для достижений
+  'ALTER TABLE tk_run ADD COLUMN kx TEXT', // что по типам уже учтено в этом забеге
+  'ALTER TABLE tk_live ADD COLUMN hold INTEGER DEFAULT 0', // 1 — вкладка в фоне: блокировка держится до 15:30
+  'ALTER TABLE sup_tk ADD COLUMN ct INTEGER',
+  "ALTER TABLE pf_prof ADD COLUMN bg TEXT DEFAULT ''",
+  "ALTER TABLE pf_prof ADD COLUMN av TEXT DEFAULT ''",
+  'ALTER TABLE tk_boss_day ADD COLUMN dmg INTEGER DEFAULT 0',
+  'ALTER TABLE tk_boss_day ADD COLUMN gx INTEGER DEFAULT 0',
+  'ALTER TABLE tk_event ADD COLUMN aw TEXT',
+  'ALTER TABLE tk_event ADD COLUMN del_h INTEGER', // срок показа после победы/окончания, часов (пусто = 24)
+  'ALTER TABLE tk_event ADD COLUMN dead_t INTEGER', // когда босса победили
+  'ALTER TABLE tk_event ADD COLUMN img_x REAL', // кадр картинки плашки: точка по горизонтали, 0–1
+  'ALTER TABLE tk_event ADD COLUMN img_y REAL', // то же по вертикали
+  'ALTER TABLE tk_event ADD COLUMN st TEXT', // ТТХ мирового босса: JSON ar/he/hit/cd1/cd2/dm/sp/cdm
+  'ALTER TABLE tk_event ADD COLUMN skin TEXT', // папка скина босса в img/tanks (пусто — boss/world)
+  'ALTER TABLE tk_event ADD COLUMN skin_z REAL', // множитель размера картинки скина, 0.3–3
+  'ALTER TABLE tk_event ADD COLUMN stl TEXT', // стиль текста события: JSON {'t':…,'b':…}
+];
+let dbReady = false;
+async function dbEnsure(env) {
+  if (!env.DB || dbReady) return;
+  await env.DB.batch(DDL.map((s) => env.DB.prepare(s)));
+  for (const s of ALTER_COLS) { try { await env.DB.prepare(s).run(); } catch (e) { /* колонка уже есть */ } }
+  dbReady = true;
+}
 
 export default {
   async fetch(req, env, ctx) {
@@ -3656,7 +3630,7 @@ export default {
       return json({ error: 'not_configured' }, 500);
 
     try {
-      if (env.DB && url.pathname.startsWith('/api/') && !/^\/api\/(me|support|admin\/|cosdefs|leaderboard|speed|tanks|seasons)/.test(url.pathname)) { // забаненному закрыт весь сайт, кроме связи с поддержкой
+      if (env.DB && url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/admin/') && !PUBLIC_API.has(url.pathname)) { // забаненному закрыт весь сайт, кроме входа, поддержки и публичных списков
         const h = req.headers.get('Authorization') || '', sp = await verify(h.startsWith('Bearer ') ? h.slice(7) : '', env.SESSION_SECRET), bm = sp && sp.k === 's' ? (await banMap(env))[sp.sid] : null;
         if (bm) return json({ error: 'banned', until: bm.until, reason: bm.reason }, 403);
       }
@@ -3730,6 +3704,8 @@ export default {
         default: return json({ error: 'not_found' }, 404);
       }
     } catch (e) {
+      // В журнал Cloudflare (Observability): путь и стек. Тела запросов и секретов здесь нет
+      console.error('worker_error', url.pathname, (e && e.stack) || String(e));
       return json({ error: 'server_error' }, 500);
     }
   },
