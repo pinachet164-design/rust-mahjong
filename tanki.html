@@ -97,10 +97,16 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #ov #wtabs button.on,#ov #wsel button.on{border-color:#f2c14e}
 #ov .lk{background:rgba(10,22,48,.55)}
 #ov #t2{text-shadow:0 1px 4px rgba(0,0,0,.4)}
-#evs{display:none;width:100%;max-width:560px;margin:0 auto 4px;flex-direction:column;align-items:center;gap:4px}
+#evs{display:none;position:relative;width:100%;max-width:560px;margin:0 auto 4px;flex-direction:column;align-items:center;gap:6px}
 #evs.on{display:flex}
-#evt{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;width:100%;padding:24px 24px;box-sizing:border-box;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-#evt::-webkit-scrollbar{display:none}
+#evv{display:flex;align-items:center;justify-content:center;gap:14px;width:auto;max-width:100%;min-width:0}
+#ov #evs .evb{display:none;flex:0 0 34px;width:34px;height:48px;margin:0!important;padding:0;border:2px solid rgba(160,200,255,.3);border-radius:12px;background:rgba(10,22,48,.72);color:#dfe8f7;font:700 22px/1 system-ui;cursor:pointer;align-items:center;justify-content:center;box-sizing:border-box}
+#ov #evs .evb.on{display:flex}
+@media (hover:none),(max-width:700px){#ov #evs .evb.on{display:none}}
+#evt{display:flex;justify-content:center;align-items:center;width:auto;max-width:100%;min-width:0;padding:24px 0;box-sizing:border-box;touch-action:pan-y;transition:transform .26s cubic-bezier(.2,.9,.3,1);-webkit-user-select:none;user-select:none}
+@media (hover:hover) and (pointer:fine){#ov #evt .evc{cursor:grab}#ov #evt .evc:active{cursor:grabbing}}
+#ov #evt .evc{display:none}
+#ov #evt .evc.cur{display:flex}
 #ov .evc{--ec:#ff6a3d;--eg:255,106,61;position:relative;flex:0 0 auto;width:min(84vw,330px);min-height:66px;box-sizing:border-box;scroll-snap-align:center;display:flex;align-items:center;gap:10px;text-align:left;padding:8px 18px;border-radius:999px;border:2px solid var(--ec);background:linear-gradient(90deg,rgba(8,16,36,.82),rgba(20,40,80,.72));color:var(--tx);cursor:pointer;margin:0!important;font-size:inherit;font-weight:400;animation:evp 1.9s ease-in-out infinite}
 #ov .evc.a{--ec:#4aa8ff;--eg:74,168,255}
 @keyframes evp{0%,100%{box-shadow:0 0 6px 0 rgba(var(--eg),.35),inset 0 0 8px rgba(var(--eg),.15)}50%{box-shadow:0 0 18px 3px rgba(var(--eg),.8),inset 0 0 14px rgba(var(--eg),.35)}}
@@ -137,7 +143,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #ov button,#ov a,#up button,#pp button,#dz button,#pz button,#sh button,#sb button,#mn,#ps,#trb button,#evw button{transition:transform .12s ease}
 #ov button:active:not(:disabled),#ov a:active,#up button:active:not(:disabled),#pp button:active,#dz button:active,#pz button:active,#sh button:active,#sb button:active,#mn:active,#ps:active,#trb button:active:not(:disabled),#evw button:active:not(:disabled){transform:translateY(1px) scale(.98)}
 }
-@media (min-width:900px){#evs{max-width:min(1120px,100%)}#evt{justify-content:safe center}#ov .evc{flex:0 1 330px;width:auto;min-width:250px}#evt:has(.bg) .evc{flex:0 0 330px}}
+@media (min-width:900px){#evs{max-width:min(1120px,100%)}#ov #evt .evc{width:330px}}
 #wbh{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--sat,env(safe-area-inset-top,0px)) + 54px);width:min(64vw,440px);display:none;pointer-events:none;z-index:3;font-weight:700;text-shadow:0 1px 3px #000}
 #wbh.on{display:block}#wbh .r1{display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px}
 #wbh .b{position:relative;height:14px;border-radius:8px;background:rgba(0,0,0,.55);overflow:hidden;margin-bottom:4px;border:1px solid rgba(255,255,255,.18)}
@@ -203,8 +209,11 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evw .iv .it{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:13px;line-height:1.35;color:#c9d7ef}#evw .iv .it b{font-size:15px;color:#fff}#evw .iv .it b em{font-style:normal;color:#f2c14e;margin-left:6px}#evw .iv .it small{color:#a9bddd;font-size:12px}
 #evw .pay{margin:10px 0 2px;padding:10px;border:1px solid rgba(242,193,78,.4);border-radius:12px;font-size:13px;color:#c9d7ef}#evw .pay input{width:90px;padding:8px;border-radius:8px;border:1px solid #556;background:#0b1830;color:#fff;font-size:16px;margin:0 6px}#evw .pay .pb{display:flex;gap:8px;margin-top:8px}#evw .pay .pb button{flex:1;margin:0;padding:10px 4px;font-size:14px;background:var(--acc);color:var(--btx);border:0;border-radius:10px;font-weight:700}#evw .pay small{display:block;margin-top:6px;font-size:11px;opacity:.8}
 #evw .ab{display:flex;flex-direction:column;gap:8px;margin:10px 0 2px}#evw .ab button{margin:0;padding:11px 8px;font-size:15px;background:var(--acc);color:var(--btx);border:0;border-radius:12px;font-weight:700}#evw .ab button:disabled{opacity:.45}#evw .ab small{display:block;font-weight:400;font-size:11px;opacity:.85}
-#evd{display:flex;gap:6px;min-height:8px}
-#evd i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3)}#evd i.on{background:#fff}
+#evd{display:flex;gap:2px;min-height:8px;align-items:center;justify-content:center}
+#ov #evd button{width:24px;height:24px;margin:0!important;padding:0;border:0;border-radius:50%;background:none;color:inherit;display:flex;align-items:center;justify-content:center;box-sizing:border-box}
+#ov #evd button::after{content:'';width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.32);transition:background .15s ease,transform .15s ease}
+#ov #evd button.on::after{background:#fff;transform:scale(1.35)}
+#ov #evd button:focus-visible{outline:2px solid #9cc6ff;outline-offset:2px}
 #evw{position:fixed;inset:0;z-index:8;background:rgba(4,10,24,.82);display:none;align-items:center;justify-content:center;padding:14px}
 #evw.on{display:flex}
 /* Открытие окна события: событие появляется мягко, босс — с ударом, как карточки и сундук (инвентарь и прочие окна открываются без анимации) */
@@ -228,7 +237,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evw .bt button.x{background:rgba(255,255,255,.12);color:var(--tx);flex:0 0 auto;padding:12px 18px}
 #evw .bt button:disabled{opacity:.5}
 #evw .ok{color:#8fd48a}#evw .no{color:#ff9a8a}
-@media (max-height:480px){#ov .evc{min-height:52px}#ov .evc.bg{min-height:84px;height:84px}#evt{padding:14px 18px}}
+@media (max-height:480px){#ov .evc{min-height:52px}#ov .evc.bg{min-height:84px;height:84px}#evt{padding:14px 0}}
 
 
 @media (prefers-reduced-motion:reduce){#ov .evc,#ov .evc .bz{animation:none}#ov .evc .bz{display:none}}
@@ -246,7 +255,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 <div id="dz"><div class="dzb"><h2>Меню</h2><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Вид сверху: <span id="fovv">100%</span></b><small style="display:block;margin-bottom:6px">Меньше — дальше видно карту, больше — ближе.</small><input id="fov" type="range" min="70" max="130" step="5" value="100" style="width:100%"></div><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Движение: <span id="cvm">100%</span></b><small style="display:block;margin-bottom:6px">Насколько быстро танк набирает полную скорость</small><input id="ctm" type="range" min="50" max="250" step="10" value="100" style="width:100%"></div><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Прицел: <span id="cva">100%</span></b><small style="display:block;margin-bottom:6px">Скорость поворота башни и отклик правого джойстика</small><input id="cta" type="range" min="50" max="250" step="10" value="100" style="width:100%"></div><button id="ctr" style="font-size:14px;padding:9px 16px">Сбросить чувствительность (100 %)</button><small style="display:block;line-height:1.4;color:var(--mut)">Чувствительность хранится на этом устройстве. На компьютере: WASD — движение, мышь — прицел, клик и пробел — огонь. Клавиши 1–3 — снаряды (ББ, БП, ОФ), 4 — залп, 5 — щит, 6 — двойная стрельба, 7 — ремкомплект, 8 — автоприцел.</small><p>Дезертировать? Награды текущей волны будут потеряны, забег засчитается как поражение, а танк будет разбит.</p><div class="cd"><button id="dai">Указка</button><button id="dsr" style="background:#8c3a2a;color:#fff">Дезертировать</button><button id="dcn">Отмена</button></div></div></div>
 <div id="sh"><button data-k="ap" data-hk="1"><b>ББ</b><i></i></button><button data-k="pc" data-hk="2"><b>БП</b><i></i></button><button data-k="he" data-hk="3"><b>ОФ</b><i></i></button></div><div id='sb'><button data-s='x' data-hk='4'>💥 25</button><button data-s='s' data-hk='5'>🛡 20</button><button data-s='d' data-hk='6'>⚡ 15</button><button data-s='r' data-hk='7'>🔧 0</button><button data-s='a' data-hk='8'>🎯 0</button></div>
 <div id="evw"></div>
-<div id="ov"><div id="top"><div id="trb" style="display:none"><button id="frb"><span>🎁 Сундук</span></button><button id="gemb">💎 <span id="gemn">0</span></button></div><div id="evs"><div id="evt"></div><div id="evd"></div></div></div><h1 id="t1">🪖 Танчики</h1><p id="t2">Левый палец — движение, правый — прицел и огонь. На компьютере: WASD, мышь, клик.</p><div class="tg" style="margin-top:2px">Стартовая волна</div><div id="wtabs"></div><div id="wsel"></div><button id="go">Играть</button><button id="fs" style="display:none;background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px"></button><p id="fsh" class="tg" style="display:none;max-width:320px;line-height:1.5"></p><button id="shop" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🔧 Гараж · <span id="co">0</span> 🪙</button><button id="mkt" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🛒 Магазин</button><button id="dqb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">📋 Задания</button><button id="invb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎒 Инвентарь</button><button id="acb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🏆 Достижения</button><button id="adb" style="display:none;background:#40303a;color:var(--tx);margin-top:4px;font-size:16px">⚙ Админ</button><a class="lk" href="index.html">☰ Меню игр</a><div id="au"></div></div>
+<div id="ov"><div id="top"><div id="trb" style="display:none"><button id="frb"><span>🎁 Сундук</span></button><button id="gemb">💎 <span id="gemn">0</span></button></div><div id="evs"><div id="evv"><button id="evl" class="evb" type="button" aria-label="Предыдущее событие">‹</button><div id="evt"></div><button id="evr" class="evb" type="button" aria-label="Следующее событие">›</button></div><div id="evd"></div></div></div><h1 id="t1">🪖 Танчики</h1><p id="t2">Левый палец — движение, правый — прицел и огонь. На компьютере: WASD, мышь, клик.</p><div class="tg" style="margin-top:2px">Стартовая волна</div><div id="wtabs"></div><div id="wsel"></div><button id="go">Играть</button><button id="fs" style="display:none;background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px"></button><p id="fsh" class="tg" style="display:none;max-width:320px;line-height:1.5"></p><button id="shop" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🔧 Гараж · <span id="co">0</span> 🪙</button><button id="mkt" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🛒 Магазин</button><button id="dqb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">📋 Задания</button><button id="invb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎒 Инвентарь</button><button id="acb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🏆 Достижения</button><button id="adb" style="display:none;background:#40303a;color:var(--tx);margin-top:4px;font-size:16px">⚙ Админ</button><a class="lk" href="index.html">☰ Меню игр</a><div id="au"></div></div>
 <script src="shell.js"></script>
 <script src="frames.js"></script>
 <script>try{UPD.init(function(){return typeof started!='undefined'&&started&&!over&&!(typeof gameOver!='undefined'&&gameOver)})}catch(e){}</script>
@@ -1117,14 +1126,15 @@ const evNow=()=>Date.now()+evOff,evSt=e=>e.dead?'dead':!e.from?'on':evNow()<e.fr
 const evDate=t=>new Date(t).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
 function evLeft(ms){const d=Math.floor(ms/DAY),h=Math.floor(ms%DAY/36e5),m=Math.floor(ms%36e5/6e4);return d?d+' д '+h+' ч':h?h+' ч '+m+' мин':m+' мин'}
 const BZ='<svg class="bz %s" viewBox="0 0 14 34"><path d="M9 1 3 15h6L4 33"/></svg>';
-function evRender(){const box=$('#evs'),tr=$('#evt'),dt=$('#evd');if(!box)return;tr.innerHTML='';dt.innerHTML='';const L=EVS.filter(e=>evSt(e)!='end');box.classList.toggle('on',!!L.length);
- L.forEach((e,i)=>{const c=document.createElement('button');c.className='evc'+(e.type=='boss'?'':' a');const st=evSt(e);
+let evI=0,evN=0,evSw=0;
+function evRender(){const box=$('#evs'),tr=$('#evt'),dt=$('#evd');if(!box)return;tr.innerHTML='';dt.innerHTML='';const L=EVS.filter(e=>evSt(e)!='end');box.classList.toggle('on',!!L.length);evN=L.length;if(evI>=evN)evI=0;
+ L.forEach((e,i)=>{const c=document.createElement('button');c.className='evc'+(e.type=='boss'?'':' a');c.__e=e;const st=evSt(e);
   const sub=e.type=='boss'?(st=='dead'?'Побеждён! Награды выданы':st=='on'?'Идёт · ещё '+evLeft(e.to-evNow()):'Старт: '+evDate(e.from)):esc(e.sub||'');
   if(e.img){c.className+=' bg';c.style.backgroundImage='linear-gradient(0deg,rgba(8,16,36,.93),rgba(8,16,36,.5) 52%,rgba(8,16,36,.1)),url('+esc(e.img)+')';c.style.backgroundPosition='0 0,'+Math.round((e.imgX==null?0.5:e.imgX)*100)+'% '+Math.round((e.imgY==null?0.5:e.imgY)*100)+'%';c.style.backgroundSize='100% 100%,cover'}
   c.innerHTML=BZ.replace('%s','l')+BZ.replace('%s','r')+'<span class="et"><b>'+esc(e.title)+'</b><small>'+sub+'</small></span>';
-  const et=c.querySelector('.et');evSty(et&&et.querySelector('b'),e.stl&&e.stl.t);evSty(et&&et.querySelector('small'),e.stl&&e.stl.b,'b');c.onclick=()=>{if(c.classList.contains('pr'))return;if(EV_RM){evOpen(e.id);return}c.classList.add('pr');setTimeout(()=>{c.classList.remove('pr');evOpen(e.id)},140)};tr.appendChild(c);pzPaint(et&&et.querySelector('b'),e.stl&&e.stl.p,c);pzPaint(et&&et.querySelector('small'),e.stl&&e.stl.s,c);const d=document.createElement('i');dt.appendChild(d)});
- dt.style.display=L.length>1?'flex':'none';evDots();}
-function evDots(){const tr=$('#evt'),ds=$('#evd').children;if(!ds.length)return;$('#evd').style.visibility=tr.scrollWidth>tr.clientWidth+2?'':'hidden';const w=tr.firstElementChild?tr.firstElementChild.offsetWidth+14:1,k=Math.round(tr.scrollLeft/w);[...ds].forEach((d,i)=>d.className=i==k?'on':'')}
+  const et=c.querySelector('.et');evSty(et&&et.querySelector('b'),e.stl&&e.stl.t);evSty(et&&et.querySelector('small'),e.stl&&e.stl.b,'b');c.onclick=()=>{if(evSw||c.classList.contains('pr'))return;if(EV_RM){evOpen(e.id);return}c.classList.add('pr');setTimeout(()=>{c.classList.remove('pr');evOpen(e.id)},140)};tr.appendChild(c);const d=document.createElement('button');d.type='button';d.className='ed';d.setAttribute('aria-label','Событие '+(i+1));d.onclick=()=>evShow(i);dt.appendChild(d)});
+ dt.style.display=evN>1?'flex':'none';$('#evl').classList.toggle('on',evN>1);$('#evr').classList.toggle('on',evN>1);evShow(evI)}
+function evShow(i){if(!evN)return;evI=((i%evN)+evN)%evN;const cs=$('#evt').children,ds=$('#evd').children;for(let k=0;k<cs.length;k++)cs[k].classList.toggle('cur',k==evI);for(let k=0;k<ds.length;k++)ds[k].classList.toggle('on',k==evI);const c=cs[evI];if(c&&c.__e){pzPaint(c.querySelector('.et b'),c.__e.stl&&c.__e.stl.p,c);pzPaint(c.querySelector('.et small'),c.__e.stl&&c.__e.stl.s,c)}}
 function evLoad(){return api('/api/boss').then(j=>{EVS=Array.isArray(j.events)?j.events:[];if(j.now)evOff=j.now-Date.now();evRender()}).catch(()=>{})}
 function evOpen(id){const e=EVS.find(v=>v.id==id);if(!e)return;const w=$('#evw'),st=evSt(e),b=e.type=='boss',t=TK();
  w.style.setProperty('--ec',b?'#ff6a3d':'#4aa8ff');w.style.setProperty('--eg',b?'255,106,61':'74,168,255');
@@ -2215,7 +2225,15 @@ function adEvents(host,edit,mode){mode=mode||'n';const B=mode=='b';
 $('#adb').onclick=adOpen;
 
 
-(function(){const tr=$('#evt');if(tr)tr.addEventListener('scroll',evDots,{passive:true});setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('h')&&!$('#evw').classList.contains('on'))evLoad()},120000)})();
+ (function(){const tr=$('#evt');if(tr){let x0=0,y0=0,dx=0,down=0,dg=0;
+  const set=v=>{tr.style.transform=v?'translateX('+Math.round(v*.55)+'px)':''};
+  tr.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;x0=e.clientX;y0=e.clientY;dx=0;down=1;dg=0;try{tr.setPointerCapture(e.pointerId)}catch(_){}},{passive:true});
+  tr.addEventListener('pointermove',e=>{if(!down)return;const mx=e.clientX-x0,my=e.clientY-y0;if(!dg){if(Math.abs(mx)<8||Math.abs(mx)<=Math.abs(my))return;dg=1;evSw=1;tr.style.transition='none'}dx=mx;set(dx)});
+  const end=()=>{if(!down)return;down=0;if(dg){set(0);tr.style.transition='';dg=0;if(Math.abs(dx)>44)evShow(evI+(dx<0?1:-1));dx=0;setTimeout(()=>evSw=0,180)}};
+  tr.addEventListener('pointerup',end);tr.addEventListener('pointercancel',end)}
+ const lb=$('#evl'),rb=$('#evr');if(lb)lb.onclick=()=>evShow(evI-1);if(rb)rb.onclick=()=>evShow(evI+1);
+ addEventListener('keydown',e=>{if(started||!$('#evs').classList.contains('on')||$('#ov').classList.contains('h')||$('#evw').classList.contains('on'))return;const a=document.activeElement;if(a&&(a.tagName=='INPUT'||a.tagName=='TEXTAREA'||a.isContentEditable))return;if(e.key=='ArrowLeft'){e.preventDefault();evShow(evI-1)}else if(e.key=='ArrowRight'){e.preventDefault();evShow(evI+1)}});
+ setInterval(()=>{if(!document.hidden&&!$('#ov').classList.contains('h')&&!$('#evw').classList.contains('on'))evLoad()},120000)})();
 /* Ползунок окна #evw показываем только пока его прокручивают (класс scr на .bs) */
 (function(){const w=$('#evw');let t=0;if(!w)return;w.addEventListener('scroll',ev=>{const b=ev.target;if(!b||!b.classList||!b.classList.contains('bs'))return;b.classList.add('scr');clearTimeout(t);t=setTimeout(()=>b.classList.remove('scr'),600)},{capture:true,passive:true})})();
 function mzFit(){const z=(innerWidth>=900&&innerHeight>=600)?Math.max(1,Math.min(2.2,Math.min(innerWidth/1000,innerHeight/800))):1;document.documentElement.style.setProperty('--mz',z.toFixed(2))}
