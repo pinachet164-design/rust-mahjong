@@ -265,7 +265,7 @@ const R=(a,b)=>b===undefined?Math.random()*a:a+Math.random()*(b-a),C=(v,a,b)=>Ma
 const ad=(a,b)=>{let d=b-a;while(d>PI)d-=2*PI;while(d<-PI)d+=2*PI;return d},la=(a,b,k)=>a+ad(a,b)*Math.min(1,k);
 let wx=null,WXS=1,wnd=0,al=[],mn=[],wk=[],hb=[],ex=[],pz=[],ta=[],pk,up,pause=0,rpN=0,paused=0,W,H,S,GW,GH,OK,cam={x:0,y:0},p,en,bl,pt,rg,ob,queue,score,wave,spawnT,waitT,over,started,shake=0,slow=0,hurt=0,last=0;
 const keys={},st={L:null,R:null},ms={x:0,y:0,on:0,down:0};
-let dn=[],WS={d:0,k:0,b:0,xp:0,co:0,hp0:0,bd:0,ws:0,st:0,t0:0}; // dn — всплывающие цифры урона; WS — итоги текущей волны
+let dn=[],WS={d:0,k:0,b:0,xp:0,co:0,hp0:0,bd:0,t0:0}; // dn — всплывающие цифры урона; WS — итоги текущей волны
 function dtxt(px,py,t,c,big){dn.push({x:px,y:py,v:t,l:1.1,m:1.1,c,big})}
 function dnum(e,v,c,pre){if(e.dn&&e.dn.l>e.dn.m-.2){e.dn.v+=v;e.dn.l=e.dn.m;return}const o={x:e.x+R(-.3,.3)*S,y:e.y-e.r*S*1.5-S*1.25,v,l:.9,m:.9,c,pre};e.dn=o;dn.push(o)}
 /* Враги устроены как танки игрока: класс (cl) + ступень врага берут таблицу игрока (hp, скорость, броня, пробитие, масса), а коэффициенты ниже подстраивают тип.
@@ -281,7 +281,7 @@ const TY={s:{cl:'l',hpk:1,dmk:1,spk:.8,ark:1,pnk:1,wtk:1,cd:1.2,c:'#d9a32e',r:.4
  B:{cl:'m',hpk:8,dmk:.7,spk:.4,ark:1.1,pnk:1.1,wtk:5,cd:1,c:'#8c1f1f',r:1.15,pts:1000,pd:1.1,pr:4,tw:.9,dl:7,dd:2,de:4,wx:.3,wf:4,ws:.85,wd:3,mm:10,mh:3,mr:4}};
 const TY0=JSON.parse(JSON.stringify(TY)); // заводские множители типов врагов (правки админки накладываются сверху)
 const HK=5,HD=9,ETIER_WAVES=10,WAVE_MAX=24; // врагу нужно HK попаданий равного игрока; игроку HD попаданий равного врага; ступень врага растёт раз в ETIER_WAVES волн (максимум X); врагов за волну не больше WAVE_MAX
-const LEAD=.6,STUCK_T=3; // опережение: доля времени полёта снаряда (0.6); после стольких секунд застревания враг идёт в отчёт волны
+const LEAD=.6; // опережение: доля времени полёта снаряда (0.6)
 const UNLOCK={s:1,Q:4,n:7,M:10,K:12,h:15,Z:20,R:25},WTS={s:4,Q:2,n:4,M:1.5,K:1.5,h:2,Z:1,R:1}; // с какой волны появляется тип и его доля в волне
 const UNLOCK0={...UNLOCK},WTS0={...WTS};
 const EIC={s:'⚡',n:'⚙',h:'🛡',Q:'🔥',M:'💣',Z:'🎯',R:'✚',K:'💥',B:'👑'};
@@ -674,7 +674,7 @@ function reset(){fitWorld();pload();bT0=Date.now();bWarn=0;beatT=0;TKc=eff(TK())
   do{px=R(S,GW-S-w);py=R(S,GH-S-h)}while(n++<40&&(Math.hypot(px+w/2-GW/2,py+h/2-GH/2)<S*3.5||ob.some(o=>!(px>o.x+o.w+S||px+w<o.x-S||py>o.y+o.h+S||py+h<o.y-S))));
   ob.push({x:px,y:py,w,h,hp:st_?1e9:3,steel:st_})}
  if(wb)wbSetup();else startWave()}
-function startWave(){wave++;waveCred=0;svs();WS={d:0,k:0,b:0,xp:0,co:0,hp0:p.hp,bd:0,ws:0,st:0,t0:Date.now()};if(wave>1)buildMap((wave-1)%3);for(const t of compose())queue.push(t);if(wave%5==0){queue.length=Math.min(queue.length,6);queue.push('B')}const mm=Math.round(TY.B.mm==null?10:TY.B.mm),mini=mm>3&&wave>=mm-3&&wave%5!=0&&wave%mm==mm-3;if(mini)queue.push('E');pickWx();spawnT=.5;$('#wv').textContent=wave;banner((wave%5==0?'⚠ БОСС «'+BN[((wave/5|0)-1)%3]+'»':'Волна '+wave)+(mini?' · ⭐ Элита':'')+WXN[wx||''])}
+function startWave(){wave++;waveCred=0;svs();WS={d:0,k:0,b:0,xp:0,co:0,hp0:p.hp,bd:0,t0:Date.now()};if(wave>1)buildMap((wave-1)%3);for(const t of compose())queue.push(t);if(wave%5==0){queue.length=Math.min(queue.length,6);queue.push('B')}const mm=Math.round(TY.B.mm==null?10:TY.B.mm),mini=mm>3&&wave>=mm-3&&wave%5!=0&&wave%mm==mm-3;if(mini)queue.push('E');pickWx();spawnT=.5;$('#wv').textContent=wave;banner((wave%5==0?'⚠ БОСС «'+BN[((wave/5|0)-1)%3]+'»':'Волна '+wave)+(mini?' · ⭐ Элита':'')+WXN[wx||''])}
 function banner(t,st){const b=$('#ban');b.textContent=t;b.removeAttribute('style');if(st)evSty(b,st);b.classList.add('s');setTimeout(()=>b.classList.remove('s'),1200)}
 function push(e,o,r){const cx=C(e.x,o.x,o.x+o.w),cy=C(e.y,o.y,o.y+o.h),dx=e.x-cx,dy=e.y-cy,d=Math.hypot(dx,dy);if(d<r){if(d>.001){e.x+=dx/d*(r-d);e.y+=dy/d*(r-d)}else e.x+=r}}
 // откат игрока от более сильного танка: не больше 0.6 клетки за кадр, в границах карты и без заезда в стены
@@ -683,11 +683,12 @@ function moveT(e,dx,dy,dt){const r=e.r*S,px=e.x,py=e.y;e.x=C(e.x+dx*e.sp*S*dt*WX
  e.tr+=Math.hypot(e.x-px,e.y-py);if(e.tr>S*.5){e.tr=0;g.save();g.translate(e.x,e.y);g.rotate(e.a);g.fillStyle='rgba(12,15,9,.22)';g.fillRect(-r*.3,-r*.8,r*.35,r*.4);g.fillRect(-r*.3,r*.4,r*.35,r*.4);g.restore()}}
 // обход препятствий: вперёд почти не проехали — идём вбок; бок и таймер держатся, чтобы враг не дёргался у стены
 function dodge(e,ang,mv,dt,ox,oy){const gone=Math.hypot(e.x-ox,e.y-oy),need=Math.abs(mv)*e.sp*S*dt*WXS*.45;
- if(Math.abs(mv)>.3&&gone<need){e.stk=(e.stk||0)+dt;if(!e.side||e.stT<=0){e.side=Math.random()<.5?-1:1;e.stT=1.4}
+ if(Math.abs(mv)>.3&&gone<need){if(!e.side||e.stT<=0){e.side=Math.random()<.5?-1:1;e.stT=1.4}
   e.stT-=dt;const a2=ang+e.side*PI*.5,bx=e.x,by=e.y;moveT(e,Math.cos(a2),Math.sin(a2),dt);
   if(Math.hypot(e.x-bx,e.y-by)<Math.abs(mv)*e.sp*S*dt*WXS*.2){e.side*=-1;e.stT=1.2}}
- else{e.stT=Math.max(0,(e.stT||0)-dt);e.stk=Math.max(0,(e.stk||0)-dt*.5)}
- if(e.stk>STUCK_T&&!e.stkC){e.stkC=1;WS.st=(WS.st||0)+1}}
+ else{e.stT=Math.max(0,(e.stT||0)-dt)}
+ }
+
 // фланг: пока далеко, каждый идёт на свою точку сбоку от игрока; ближе 4 клеток — прямо на него. Снайпер, камикадзе и ремонтник идут напрямую
 function flankAng(e,dx,dy,d,ty){const base=Math.atan2(dy,dx);if(!e.fk||ty=='Z'||ty=='K'||ty=='R')return base;
  const k=C((d-S*4)/(S*9),0,1);if(k<=0)return base;const o=2.6*S*k*e.fk;return Math.atan2(dy+dx/d*o,dx-dy/d*o)}
@@ -806,7 +807,7 @@ function update(dt){camUpd();
   const pr=(e.r+p.r)*S;if(d<pr&&d>.01){const sh=pushShare(e,p),ov=pr-d;e.x-=dx/d*ov*sh;e.y-=dy/d*ov*sh;if(sh<1)pushP(dx/d*ov*(1-sh),dy/d*ov*(1-sh));if(e.ramT<=0&&p.spd>S*1.5)ram(e)}}
  for(const b of bl){b.x+=b.vx*dt+wnd*dt;b.y+=b.vy*dt;b.life-=dt;
   if(b.x<0||b.x>GW||b.y<0||b.y>GH){b.life=0;spark(C(b.x,0,GW),C(b.y,0,GH))}
-  for(const o of ob)if(b.life>0&&b.x>o.x&&b.x<o.x+o.w&&b.y>o.y&&b.y<o.y+o.h){b.life=0;spark(b.x,b.y);if(!b.own)WS.ws=(WS.ws||0)+1;if(!o.steel&&--o.hp<=0){crate(o);o.dead=1}}
+  for(const o of ob)if(b.life>0&&b.x>o.x&&b.x<o.x+o.w&&b.y>o.y&&b.y<o.y+o.h){b.life=0;spark(b.x,b.y);if(!o.steel&&--o.hp<=0){crate(o);o.dead=1}}
   if(b.life<=0)continue;
   if(b.own){for(const e of en)if(!e.dead&&!(b.h&&b.h.includes(e))&&Math.hypot(b.x-e.x,b.y-e.y)<e.r*S){if(b.pr)(b.h=b.h||[]).push(e);else b.life=0;e.fl=.08;spark(b.x,b.y);sfx(3);{const hz=hitZone(e.a,b.vx,b.vy);
    const pr=b.pn!=null?penr(b.pn,e.ar,hz):{ok:true,f:1};if(e.rk>0&&hz.z==0&&Math.random()*100<e.rk){if(!(e.npT>0)){dtxt(e.x,e.y-e.r*S*1.5-S*1.25,'Рикошет','#9fd8ff');e.npT=.5}}else if(!pr.ok&&!b.he){if(!(e.npT>0)){dtxt(e.x,e.y-e.r*S*1.5-S*1.25,'Не пробил','#aab4c0');e.npT=.5}}
@@ -892,7 +893,7 @@ function waveScreen(get){const u=$('#up');pause=1;
  render()}
 const wTime=t0=>{if(!t0)return '—';const s=Math.max(0,Math.round((Date.now()-t0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 function showUp(){const wd=waveDone()||{first:false,bn:0},first=wd.first,rk=rewK(),bn=wd.bn;p.hp=Math.min(p.mhp,p.hp+150);let fixed=0;const cost=()=>Math.ceil(EC.rpb*Math.pow(EC.rpg,rpN));
- waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Время волны</span><b>'+wTime(WS.t0)+'</b><span>Урон от врагов</span><b>'+Math.round(WS.bd||0)+'</b><span>Выстрелы врагов в стены</span><b>'+(WS.ws||0)+'</b><span>Застревали у стен</span><b>'+(WS.st||0)+'</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
+ waveScreen(()=>({title:'Волна '+wave+' пройдена',rows:()=>'<span>Нанесено урона</span><b>'+Math.round(WS.d)+'</b><span>Уничтожено техники</span><b>'+WS.k+'</b><span>Убито боссов</span><b>'+WS.b+'</b><span>Опыт</span><b>+'+WS.xp+'</b><span>Монеты за волну</span><b>+'+WS.co+' 🪙</b><span>Время волны</span><b>'+wTime(WS.t0)+'</b><span>Урон от врагов</span><b>'+Math.round(WS.bd||0)+'</b><span>Броня</span><b>'+Math.round(p.hp/p.mhp*100)+'%</b>'+(first?'<span>Первое прохождение</span><b>+'+bn+' 🪙</b>':'')+(rk<1?'<span>Награда за слабую волну</span><b>×'+rk.toFixed(2)+'</b>':''),
   card:()=>'<div class="cd"><button data-k="rp"'+(fixed||sv.co<cost()||p.hp>=p.mhp?' disabled':'')+'><b>🔧</b>Полный ремонт<small>'+cost()+' 🪙</small></button></div>',
   acts:{rp:{keep:1,fn:()=>{const c=cost();if(fixed||sv.co<c)return;sv.co-=c;rpN++;fixed=1;p.hp=p.mhp;svs();cloudFlush();$('#co').textContent=sv.co}},nx:{cl:'cl',l:'Следующая волна ▶',fn:()=>startWave()},ex:{l:'Выход',fn:()=>{report(wave,score,1);endScr('Волна '+wave+' пройдена')}}},
   bar:['nx','ex']}))}
