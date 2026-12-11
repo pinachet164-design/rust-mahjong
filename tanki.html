@@ -302,7 +302,7 @@ const TD=[
 /* ----- броня, пробитие, калибр: растут от I к X ступени (мм). Борт = ASIDE от лба, корма = AREAR ----- */
 const lerp=(a,b,t)=>a+(b-a)*(t-1)/9;
 const ARM={l:[20,70],m:[35,140],h:[50,260]},PEN={l:[30,110],m:[45,170],h:[65,250]},CAL={l:[20,45],m:[30,75],h:[40,105]};
-const ASIDE=.7,AREAR=.5,PENVAR=.25;           // толщина борта и кормы от лба; разброс пробития ±25%
+const ASIDE=.7,AREAR=.5,PENVAR=.15;           // толщина борта и кормы от лба; разброс пробития ±15%
 const AMMOT=385; // вместимость боекомплекта = 385 выстрелов непрерывной стрельбы (Шакал 2500)
 // типы снарядов: pn/dm — множители пробития и урона, v — скорость полёта, pr — цена за 100 шт. при калибре 20 мм (дальше × калибр/20)
 const SHELL={ap:{n:'Бронебойный (базовый)',s:'ББ',pn:1,dm:1,v:1,pr:5},pc:{n:'Бронебойный подкалиберный',s:'БП',pn:1.4,dm:.75,v:1.25,pr:12},he:{n:'Осколочно-фугасный',s:'ОФ',pn:.45,dm:1.6,v:1,pr:3}},SHK=['ap','pc','he'],SHKT=t=>t.t<2?['ap']:t.t<5?['ap','pc']:SHK; // доступные типы: I — только ББ, II–IV — ББ и БП, с V — ещё и ОФ
@@ -629,7 +629,7 @@ function spawnPos(r){const mg=S*1.5;
  const fx=p.x<GW/2?GW-r:r,fy=p.y<GH/2?GH-r:r;return[fx,fy]}
 // куда попал снаряд: 0 лоб, 1 борт, 2 корма; al — угол к нормали брони
 function hitZone(ang,vx,vy){const d=Math.abs(ad(Math.atan2(vy,vx),ang+PI));return d<PI/4?{z:0,al:d}:d>PI*.75?{z:2,al:PI-d}:{z:1,al:Math.abs(PI/2-d)}}
-const pens=(pn,ar,h)=>pn*(1+R(-PENVAR,PENVAR))>=ar[h.z]/Math.cos(h.al); // пробитие ±25% против брони зоны / cos угла
+const pens=(pn,ar,h)=>pn*(1+R(-PENVAR,PENVAR))>=ar[h.z]/Math.cos(h.al); // пробитие ±15% против брони зоны / cos угла
 const etier=w=>Math.max(1,Math.min(10,1+Math.floor((w-1)/ETIER_WAVES)+CLS_OFF[TK().c]));
 const refT=(c,t)=>BOTR[c+t]||BOTR.l1,bossRow=t=>BOSSR[t]||BOSSR[1]; // танк игрока того же класса и ступени — эталон для врага
 const ONE={hpk:1,dmk:1,spk:1,ark:1,pnk:1,wtk:1};
