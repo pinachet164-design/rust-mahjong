@@ -14,6 +14,14 @@
     return String(event.key || '').toUpperCase();
   }
 
+  // Поле ввода на странице (input, textarea, select): клавиши идут в него,
+  // а не в игру.
+  function isTypingTarget(target) {
+    if (!target || !target.tagName) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
   class Input {
     constructor(canvas, renderer) {
       this.canvas = canvas;
@@ -38,6 +46,7 @@
 
       // Привязки обработчиков (нужны для removeEventListener).
       this._onKeyDown = (e) => {
+        if (isTypingTarget(e.target)) return;
         const code = keyName(e);
         if (!this.keys[code]) this.pressed[code] = true;
         this.keys[code] = true;
@@ -45,6 +54,7 @@
         if (code.indexOf('Arrow') === 0 || code === 'Space') e.preventDefault();
       };
       this._onKeyUp = (e) => {
+        if (isTypingTarget(e.target)) return;
         this.keys[keyName(e)] = false;
       };
       this._onBlur = () => {

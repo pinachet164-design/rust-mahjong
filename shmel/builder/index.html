@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шмель — конструктор игр</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: #14161c;
+    color: #dbe3f4;
+    font: 14px/1.4 monospace;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    background: #181e2b;
+    border-bottom: 2px solid #2a3448;
+    flex-wrap: wrap;
+  }
+  .brand { font-size: 18px; font-weight: bold; color: #ffdd66; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status { color: #7f8ca3; font-size: 12px; }
+  .status.error { color: #ff9f7a; }
+  button {
+    font: 14px monospace;
+    color: #ffffff;
+    background: #2b4a6f;
+    border: 2px solid #6fa8dc;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  button:hover { background: #375e8a; }
+  button:disabled { background: #2a2f38; border-color: #4a515c; color: #8a93a0; cursor: default; }
+  button.primary { background: #2f6b3a; border-color: #7fd68d; }
+  button.primary:hover { background: #3b8048; }
+  button.danger { background: #5a2a2a; border-color: #d97a7a; }
+  button.danger:hover { background: #743535; }
+  button.active { background: #8a6a18; border-color: #ffe27a; }
+  input, select {
+    font: 14px monospace;
+    color: #e6edf8;
+    background: #0f1420;
+    border: 1px solid #3a4a63;
+    padding: 5px 6px;
+  }
+  input[type="checkbox"] { width: 16px; height: 16px; vertical-align: middle; }
+  input[type="color"] { padding: 0; width: 44px; height: 30px; }
+  input[type="file"] { font-size: 12px; padding: 3px; max-width: 100%; }
+  .layout {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+  }
+  .map-panel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: #181e2b;
+    border: 1px solid #2a3448;
+    padding: 8px;
+  }
+  .toolbar .label { color: #9fb0cc; font-size: 12px; }
+  .toolbar .spacer { flex: 1; }
+  .toolbar select { max-width: 170px; }
+  .size-value { min-width: 24px; text-align: center; font-weight: bold; }
+  .canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0f1420;
+    border: 1px solid #2a3448;
+    padding: 8px;
+    overflow: hidden;
+  }
+  #map-canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    image-rendering: pixelated;
+    touch-action: none;
+    cursor: crosshair;
+  }
+  .hint { color: #7f8ca3; font-size: 12px; }
+  .side-panel {
+    width: 400px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    background: #181e2b;
+    border: 1px solid #2a3448;
+    padding: 10px;
+  }
+  .section-title { color: #ffdd66; font-size: 15px; font-weight: bold; margin-top: 4px; }
+  .blueprint-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .bp-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    background: #223047;
+    border: 2px solid #3a4a63;
+    color: #dbe3f4;
+    cursor: pointer;
+    font: 13px monospace;
+  }
+  .bp-item:hover { background: #2b3d59; }
+  .bp-item.active { background: #8a6a18; border-color: #ffe27a; color: #ffffff; }
+  .thumb { width: 24px; height: 24px; image-rendering: pixelated; display: inline-block; flex: none; }
+  .color-thumb { border: 1px solid #3a4a63; }
+  .thumb-big { width: 40px; height: 40px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .row button { flex: 1; }
+  .bp-head { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .bp-name { font-size: 15px; font-weight: bold; color: #ffffff; }
+  .muted { color: #7f8ca3; font-size: 12px; }
+  .form { display: flex; flex-direction: column; gap: 8px; }
+  .form-row { display: flex; flex-direction: column; gap: 3px; }
+  .form-row.two { flex-direction: row; gap: 10px; }
+  .form-row.two > div { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .form-row label, .field span { color: #9fb0cc; font-size: 12px; }
+  .form-row label.check { display: flex; align-items: center; gap: 6px; color: #dbe3f4; font-size: 13px; }
+  .mechanic {
+    border: 1px solid #3a4a63;
+    background: #141b28;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .mechanic-head { display: flex; gap: 6px; }
+  .mechanic-head select { flex: 1; min-width: 0; }
+  .mechanic-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .field input, .field select { width: 100%; }
+  .wide { width: 100%; }
+  .overlay {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 16px;
+    background: rgba(10, 13, 20, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .overlay.hidden { display: none; }
+  .json-box {
+    width: 760px;
+    max-width: 100%;
+    background: #1a2232;
+    border: 2px solid #6fa8dc;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .json-box textarea {
+    width: 100%;
+    height: 300px;
+    background: #0f1420;
+    color: #e6edf8;
+    border: 1px solid #3a4a63;
+    font: 13px monospace;
+    padding: 6px;
+    resize: vertical;
+  }
+  @media (max-width: 900px) {
+    body { overflow: auto; }
+    .layout { flex-direction: column; }
+    .side-panel { width: auto; overflow: visible; }
+    .canvas-wrap { min-height: 240px; }
+    #map-canvas { max-height: 60vh; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Шмель — конструктор игр</div>
+  <div class="top-actions">
+    <span id="status" class="status"></span>
+    <button id="play-button" class="primary" type="button">Играть</button>
+    <button id="json-button" type="button">Код проекта</button>
+    <button id="reset-button" type="button">Сброс</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Кисть:</span>
+      <button id="tool-object" class="active" type="button">Объект</button>
+      <button id="tool-wall" type="button">Стена</button>
+      <button id="tool-floor" type="button">Пол</button>
+      <span class="label">Ставить:</span>
+      <select id="place-select"></select>
+      <span class="spacer"></span>
+      <span class="label">Ширина:</span>
+      <button id="width-minus" type="button">-</button>
+      <span id="width-value" class="size-value">24</span>
+      <button id="width-plus" type="button">+</button>
+      <span class="label">Высота:</span>
+      <button id="height-minus" type="button">-</button>
+      <span id="height-value" class="size-value">14</span>
+      <button id="height-plus" type="button">+</button>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="map-canvas"></canvas>
+    </div>
+    <div class="hint">
+      «Объект» ставит выбранный блюпринт по клику на клетку. «Стена» и «Пол» рисуются с зажатой кнопкой.
+      «Пол» убирает и стену, и объект. Карта сохраняется сама.
+    </div>
+  </section>
+
+  <aside class="side-panel">
+    <div class="section-title">Блюпринты</div>
+    <div id="blueprint-list" class="blueprint-list"></div>
+    <div class="row">
+      <button id="new-blueprint" type="button">+ Новый</button>
+      <button id="copy-blueprint" type="button">Копировать</button>
+      <button id="delete-blueprint" class="danger" type="button">Удалить</button>
+    </div>
+    <div id="blueprint-form" class="form"></div>
+  </aside>
+</main>
+
+<div id="json-panel" class="overlay hidden">
+  <div class="json-box">
+    <div class="section-title">Код проекта (JSON)</div>
+    <textarea id="json-text" readonly spellcheck="false"></textarea>
+    <div class="row">
+      <button id="json-copy" class="primary" type="button">Скопировать</button>
+      <button id="json-close" type="button">Закрыть</button>
+    </div>
+    <div id="json-hint" class="muted"></div>
+  </div>
+</div>
+
+<!--
+  КОНСТРУКТОР ИГР «Шмель».
+
+  Слева — карта: расстановка объектов, стены и размер карты.
+  Справа — блюпринты: картинка, размер, команда, слой и механики с числами.
+  Кнопка «Играть» открывает универсальную страницу игры (../play/index.html)
+  с этим проектом. Проект хранится в браузере (localStorage, слот project).
+-->
+<script src="../input.js"></script>
+<script src="../render.js"></script>
+<script src="../map.js"></script>
+<script src="../sprites.js"></script>
+<script src="../objects.js"></script>
+<script src="../save.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const Shmel = window.Shmel;
+
+  const TILE = 32;             // размер клетки на карте и в игре
+  const MIN_COLS = 5;
+  const MAX_COLS = 40;
+  const MIN_ROWS = 5;
+  const MAX_ROWS = 30;
+
+  // Названия картинок для списка в форме (пути лежат в project.images).
+  const IMAGE_LABELS = {
+    tankPlayer: 'Танк игрока',
+    tankEnemy: 'Враг-танк',
+    shell: 'Снаряд',
+    star: 'Звезда'
+  };
+
+  // Описание механик для формы: какие поля показывать и что писать в подсказках.
+  const MECHANICS = [
+    {
+      type: 'player', title: 'Игрок (управление)', fields: [
+        { key: 'speed', label: 'Скорость', def: 120, min: 10, max: 600, step: 5 }
+      ]
+    },
+    {
+      type: 'patrol', title: 'Патруль', fields: [
+        { key: 'speed', label: 'Скорость', def: 50, min: 5, max: 400, step: 5 },
+        { key: 'distance', label: 'Дальность, пикс.', def: 96, min: 8, max: 640, step: 8 },
+        { key: 'pause', label: 'Пауза, сек', def: 0.6, min: 0, max: 10, step: 0.1 },
+        {
+          key: 'axis', label: 'Ось', type: 'select', def: 'x',
+          options: [['x', 'по горизонтали'], ['y', 'по вертикали']]
+        }
+      ]
+    },
+    {
+      type: 'shoot', title: 'Стрельба', fields: [
+        { key: 'bullet', label: 'Пуля (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'cooldown', label: 'Перезарядка, сек', def: 0.6, min: 0.05, max: 10, step: 0.05 },
+        { key: 'range', label: 'Дальность, пикс.', def: 240, min: 16, max: 1000, step: 10 },
+        { key: 'damage', label: 'Урон', def: 10, min: 0, max: 1000, step: 1 },
+        { key: 'auto', label: 'Стрелять самой', type: 'checkbox', def: false },
+        { key: 'aim', label: 'Целиться в цель', type: 'checkbox', def: true }
+      ]
+    },
+    {
+      type: 'bullet', title: 'Пуля', fields: [
+        { key: 'speed', label: 'Скорость', def: 240, min: 10, max: 1200, step: 10 },
+        { key: 'damage', label: 'Урон', def: 10, min: 0, max: 1000, step: 1 },
+        { key: 'lifetime', label: 'Время жизни, сек', def: 2, min: 0.1, max: 20, step: 0.1 }
+      ]
+    },
+    {
+      type: 'health', title: 'Здоровье', fields: [
+        { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 }
+      ]
+    },
+    {
+      type: 'pickup', title: 'Подбор предмета', fields: [
+        { key: 'score', label: 'Очки', def: 10, min: 0, max: 10000, step: 1 },
+        { key: 'heal', label: 'Лечение', def: 0, min: 0, max: 10000, step: 1 }
+      ]
+    }
+  ];
+
+  // Порядок, в котором «+ Добавить механику» подбирает тип.
+  const ADD_ORDER = ['health', 'patrol', 'shoot', 'pickup', 'bullet', 'player'];
+
+  function mechanicDef(type) {
+    for (let i = 0; i < MECHANICS.length; i++) {
+      if (MECHANICS[i].type === type) return MECHANICS[i];
+    }
+    return null;
+  }
+
+  function hasMechanic(bp, type) {
+    if (!bp || !Array.isArray(bp.mechanics)) return false;
+    for (let i = 0; i < bp.mechanics.length; i++) {
+      if (bp.mechanics[i].type === type) return true;
+    }
+    return false;
+  }
+
+  function imageLabel(key) {
+    if (IMAGE_LABELS[key]) return IMAGE_LABELS[key];
+    if (key.indexOf('custom') === 0) return 'Своя картинка ' + key.slice(6);
+    return key;
+  }
+
+  function esc(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ===== Проект по умолчанию (танковое демо) =====
+  function defaultProject() {
+    return {
+      version: 1,
+      title: 'Танки',
+      images: {
+        tankPlayer: '../tanks/tank-player.png',
+        tankEnemy: '../tanks/tank-enemy.png',
+        shell: '../tanks/shell.png',
+        star: '../tanks/star.png'
+      },
+      map: {
+        rows: [
+          '########################',
+          '#......................#',
+          '#......................#',
+          '#......####....####....#',
+          '#......#..........#....#',
+          '#......#..........#....#',
+          '#......................#',
+          '#..........##..........#',
+          '#..........##..........#',
+          '#......................#',
+          '#....####......####....#',
+          '#......................#',
+          '#......................#',
+          '########################'
+        ]
+      },
+      blueprints: {
+        playerTank: {
+          title: 'Танк игрока',
+          image: 'tankPlayer',
+          size: 24,
+          team: 'player',
+          rotate: true,
+          mechanics: [
+            { type: 'player', speed: 130 },
+            { type: 'shoot', bullet: 'shell', cooldown: 0.45, range: 320, damage: 25, auto: false },
+            { type: 'health', max: 100 }
+          ]
+        },
+        enemyTank: {
+          title: 'Враг-танк',
+          image: 'tankEnemy',
+          size: 24,
+          team: 'enemy',
+          rotate: true,
+          mechanics: [
+            { type: 'patrol', speed: 55, distance: 128, pause: 0.7 },
+            { type: 'shoot', bullet: 'shell', cooldown: 1.4, range: 250, damage: 10, auto: true },
+            { type: 'health', max: 50 }
+          ]
+        },
+        shell: {
+          title: 'Снаряд',
+          image: 'shell',
+          size: 8,
+          rotate: true,
+          layer: 2,
+          mechanics: [
+            { type: 'bullet', speed: 280, damage: 10, lifetime: 2 }
+          ]
+        },
+        star: {
+          title: 'Звезда',
+          image: 'star',
+          size: 16,
+          mechanics: [
+            { type: 'pickup', score: 10, heal: 15 }
+          ]
+        }
+      },
+      level: {
+        objects: [
+          { type: 'playerTank', col: 3, row: 2 },
+          { type: 'enemyTank', col: 14, row: 6 },
+          { type: 'enemyTank', col: 4, row: 11 },
+          { type: 'star', col: 10, row: 1 },
+          { type: 'star', col: 20, row: 5 },
+          { type: 'star', col: 11, row: 12 }
+        ]
+      }
+    };
+  }
+
+  function isValidProject(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (!p.map || !Array.isArray(p.map.rows)) return false;
+    const rows = p.map.rows;
+    if (rows.length < MIN_ROWS || rows.length > MAX_ROWS) return false;
+    const cols = String(rows[0]).length;
+    if (cols < MIN_COLS || cols > MAX_COLS) return false;
+    for (let r = 0; r < rows.length; r++) {
+      const line = String(rows[r]);
+      if (line.length !== cols) return false;
+      if (!/^[#.]+$/.test(line)) return false;
+    }
+    if (!p.blueprints || typeof p.blueprints !== 'object') return false;
+    if (!p.level || !Array.isArray(p.level.objects)) return false;
+    if (!p.images || typeof p.images !== 'object') p.images = {};
+    return true;
+  }
+
+  function loadProject() {
+    const record = Shmel.Save.read('project');
+    if (record && record.data && isValidProject(record.data)) return record.data;
+    const p = defaultProject();
+    Shmel.Save.write('project', p);
+    return p;
+  }
+
+  // ===== Состояние конструктора =====
+  let project = loadProject();
+  let selectedName = Object.keys(project.blueprints)[0] || '';
+  let tool = 'object';                 // 'object' | 'wall' | 'floor'
+  let map = null;
+  let previewWorld = null;
+  let renderer = null;
+  let input = null;
+  let canvas = null;
+  const paintPointers = Object.create(null);
+
+  // ===== Элементы страницы =====
+  const statusEl = document.getElementById('status');
+  const playButton = document.getElementById('play-button');
+  const jsonButton = document.getElementById('json-button');
+  const resetButton = document.getElementById('reset-button');
+  const toolObjectBtn = document.getElementById('tool-object');
+  const toolWallBtn = document.getElementById('tool-wall');
+  const toolFloorBtn = document.getElementById('tool-floor');
+  const placeSelect = document.getElementById('place-select');
+  const widthMinus = document.getElementById('width-minus');
+  const widthPlus = document.getElementById('width-plus');
+  const heightMinus = document.getElementById('height-minus');
+  const heightPlus = document.getElementById('height-plus');
+  const widthValue = document.getElementById('width-value');
+  const heightValue = document.getElementById('height-value');
+  const blueprintListEl = document.getElementById('blueprint-list');
+  const newBlueprintBtn = document.getElementById('new-blueprint');
+  const copyBlueprintBtn = document.getElementById('copy-blueprint');
+  const deleteBlueprintBtn = document.getElementById('delete-blueprint');
+  const formEl = document.getElementById('blueprint-form');
+  const jsonPanel = document.getElementById('json-panel');
+  const jsonText = document.getElementById('json-text');
+  const jsonCopy = document.getElementById('json-copy');
+  const jsonClose = document.getElementById('json-close');
+  const jsonHint = document.getElementById('json-hint');
+
+  function setStatus(text, isError) {
+    statusEl.textContent = text || '';
+    statusEl.className = isError ? 'status error' : 'status';
+  }
+
+  function saveProject() {
+    const ok = Shmel.Save.write('project', project);
+    if (ok) setStatus('Сохранено');
+    else setStatus('Не удалось сохранить: хранилище заполнено?', true);
+  }
+
+  // ===== Карта и предпросмотр =====
+  function initMap() {
+    map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    canvas = document.getElementById('map-canvas');
+    renderer = new Shmel.Renderer(canvas, map.width, map.height, { fit: false });
+    input = new Shmel.Input(canvas, renderer);
+    resizeCanvas();
+  }
+
+  function resizeCanvas() {
+    renderer.width = map.width;
+    renderer.height = map.height;
+    canvas.width = map.width;
+    canvas.height = map.height;
+  }
+
+  function reloadMap() {
+    map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    resizeCanvas();
+  }
+
+  // Завести блюпринты проекта в движок и собрать мир для предпросмотра.
+  function rebuildPreview() {
+    Shmel.Blueprints.list = Object.create(null);
+    for (const name in project.blueprints) {
+      Shmel.Blueprints.define(name, project.blueprints[name]);
+    }
+    previewWorld = new Shmel.World({ map: map });
+    for (let i = 0; i < project.level.objects.length; i++) {
+      const p = project.level.objects[i];
+      if (!project.blueprints[p.type]) continue;
+      try {
+        previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+      } catch (err) {
+        // Блюпринт с неизвестной механикой просто не показываем.
+      }
+    }
+  }
+
+  function renderMap() {
+    renderer.clear('#141a26');
+    map.render(renderer, null);
+
+    // Сетка по клеткам.
+    for (let c = 0; c <= map.cols; c++) {
+      renderer.rect(c * TILE, 0, 1, map.height, 'rgba(255, 255, 255, 0.06)');
+    }
+    for (let r = 0; r <= map.rows; r++) {
+      renderer.rect(0, r * TILE, map.width, 1, 'rgba(255, 255, 255, 0.06)');
+    }
+
+    if (previewWorld) previewWorld.render(renderer, null);
+
+    // Подсветка клетки под мышью.
+    if (input.mouse.inside) {
+      const col = Math.floor(input.mouse.x / TILE);
+      const row = Math.floor(input.mouse.y / TILE);
+      if (col >= 0 && row >= 0 && col < map.cols && row < map.rows) {
+        const x = col * TILE;
+        const y = row * TILE;
+        renderer.rect(x, y, TILE, 1, '#ffffff');
+        renderer.rect(x, y + TILE - 1, TILE, 1, '#ffffff');
+        renderer.rect(x, y, 1, TILE, '#ffffff');
+        renderer.rect(x + TILE - 1, y, 1, TILE, '#ffffff');
+      }
+    }
+  }
+
+  function loop() {
+    handleMapInput();
+    renderMap();
+    input.endFrame();
+    requestAnimationFrame(loop);
+  }
+
+  // ===== Работа с картой =====
+  function setCell(row, col, ch) {
+    const line = project.map.rows[row];
+    project.map.rows[row] = line.substring(0, col) + ch + line.substring(col + 1);
+  }
+
+  function removeObjectAt(col, row) {
+    const before = project.level.objects.length;
+    project.level.objects = project.level.objects.filter(function (o) {
+      return !(o.col === col && o.row === row);
+    });
+    return project.level.objects.length !== before;
+  }
+
+  function applyTool(col, row, defer) {
+    let changed = false;
+
+    if (tool === 'wall') {
+      if (project.map.rows[row][col] !== '#') {
+        setCell(row, col, '#');
+        changed = true;
+      }
+      if (removeObjectAt(col, row)) changed = true;
+    } else if (tool === 'floor') {
+      if (project.map.rows[row][col] !== '.') {
+        setCell(row, col, '.');
+        changed = true;
+      }
+      if (removeObjectAt(col, row)) changed = true;
+    } else {
+      const bp = project.blueprints[selectedName];
+      if (!bp) return;
+      if (project.map.rows[row][col] === '#') {
+        setCell(row, col, '.');
+        changed = true;
+      }
+      const isPlayer = hasMechanic(bp, 'player');
+      const before = project.level.objects.length;
+      project.level.objects = project.level.objects.filter(function (o) {
+        if (o.col === col && o.row === row) return false;
+        if (isPlayer) {
+          const other = project.blueprints[o.type];
+          if (other && hasMechanic(other, 'player')) return false;
+        }
+        return true;
+      });
+      if (project.level.objects.length !== before) changed = true;
+      project.level.objects.push({ type: selectedName, col: col, row: row });
+      changed = true;
+    }
+
+    if (changed && !defer) {
+      saveProject();
+      rebuildPreview();
+    }
+    return changed;
+  }
+
+  // Провести кистью все клетки от (c0, r0) до (c1, r1): быстрый жест
+  // мыши может перескочить несколько клеток за один кадр.
+  function paintLine(c0, r0, c1, r1) {
+    const dc = c1 - c0;
+    const dr = r1 - r0;
+    const steps = Math.max(Math.abs(dc), Math.abs(dr));
+    if (steps === 0) return;
+    let changed = false;
+    for (let i = 1; i <= steps; i++) {
+      const col = Math.round(c0 + dc * i / steps);
+      const row = Math.round(r0 + dr * i / steps);
+      if (applyTool(col, row, true)) changed = true;
+    }
+    if (changed) {
+      saveProject();
+      rebuildPreview();
+    }
+  }
+
+  function handleMapInput() {
+    for (const id in input.pointers) {
+      const p = input.pointers[id];
+      if (!p.down && !p.justDown) {
+        delete paintPointers[id];
+        continue;
+      }
+      const col = Math.floor(p.x / TILE);
+      const row = Math.floor(p.y / TILE);
+      const inside = col >= 0 && row >= 0 && col < map.cols && row < map.rows;
+      if (!inside) {
+        if (!p.down) delete paintPointers[id];
+        continue;
+      }
+
+      const st = paintPointers[id];
+      if (!st) {
+        if (!p.justDown) continue; // нажали вне карты и привели внутрь
+        paintPointers[id] = { col: col, row: row };
+        applyTool(col, row);
+      } else if (p.down && (st.col !== col || st.row !== row)) {
+        if (tool !== 'object') paintLine(st.col, st.row, col, row);
+        st.col = col;
+        st.row = row;
+      }
+      if (!p.down) delete paintPointers[id];
+    }
+  }
+
+  function resizeMap(dc, dr) {
+    const oldCols = map.cols;
+    const oldRows = map.rows;
+    const newCols = Math.max(MIN_COLS, Math.min(MAX_COLS, oldCols + dc));
+    const newRows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, oldRows + dr));
+    if (newCols === oldCols && newRows === oldRows) return;
+
+    const next = [];
+    for (let r = 0; r < newRows; r++) {
+      let line = '';
+      for (let c = 0; c < newCols; c++) {
+        line += (r < oldRows && c < oldCols) ? project.map.rows[r][c] : '.';
+      }
+      next.push(line);
+    }
+    project.map.rows = next;
+    project.level.objects = project.level.objects.filter(function (o) {
+      return o.col < newCols && o.row < newRows;
+    });
+
+    reloadMap();
+    updateSizeButtons();
+    saveProject();
+    rebuildPreview();
+  }
+
+  function updateSizeButtons() {
+    widthValue.textContent = String(map.cols);
+    heightValue.textContent = String(map.rows);
+    widthMinus.disabled = map.cols <= MIN_COLS;
+    widthPlus.disabled = map.cols >= MAX_COLS;
+    heightMinus.disabled = map.rows <= MIN_ROWS;
+    heightPlus.disabled = map.rows >= MAX_ROWS;
+  }
+
+  // ===== Выбор кисти и блюпринта =====
+  function setTool(next) {
+    tool = next;
+    toolObjectBtn.className = next === 'object' ? 'active' : '';
+    toolWallBtn.className = next === 'wall' ? 'active' : '';
+    toolFloorBtn.className = next === 'floor' ? 'active' : '';
+  }
+
+  function rebuildPlaceSelect() {
+    let html = '';
+    for (const name in project.blueprints) {
+      const bp = project.blueprints[name];
+      html += '<option value="' + esc(name) + '"' + (name === selectedName ? ' selected' : '') +
+        '>' + esc(bp.title || name) + '</option>';
+    }
+    placeSelect.innerHTML = html;
+    placeSelect.disabled = Object.keys(project.blueprints).length === 0;
+  }
+
+  function selectBlueprint(name) {
+    if (!project.blueprints[name]) return;
+    selectedName = name;
+    rebuildPlaceSelect();
+    rebuildBlueprintList();
+    rebuildForm();
+  }
+
+  // ===== Список блюпринтов =====
+  function thumbHtml(bp, cls) {
+    const img = bp.image && Shmel.Assets.get(bp.image);
+    if (img) {
+      return '<img class="thumb ' + cls + '" src="' + esc(project.images[bp.image] || '') + '" alt="">';
+    }
+    return '<span class="thumb ' + cls + ' color-thumb" style="background:' +
+      esc(bp.color || '#cccccc') + '"></span>';
+  }
+
+  function rebuildBlueprintList() {
+    let html = '';
+    for (const name in project.blueprints) {
+      const bp = project.blueprints[name];
+      const active = name === selectedName ? ' active' : '';
+      html += '<button type="button" class="bp-item' + active + '" data-select="' + esc(name) + '">' +
+        thumbHtml(bp, '') + '<span>' + esc(bp.title || name) + '</span></button>';
+    }
+    blueprintListEl.innerHTML = html;
+    deleteBlueprintBtn.disabled = !project.blueprints[selectedName];
+    copyBlueprintBtn.disabled = !project.blueprints[selectedName];
+  }
+
+  blueprintListEl.addEventListener('click', function (e) {
+    const btn = e.target.closest ? e.target.closest('[data-select]') : null;
+    if (btn) selectBlueprint(btn.getAttribute('data-select'));
+  });
+
+  // ===== Форма блюпринта =====
+  function mechanicHtml(m, i) {
+    const def = mechanicDef(m.type);
+    let html = '<div class="mechanic">';
+    html += '<div class="mechanic-head"><select data-mech-type="' + i + '">';
+    for (let k = 0; k < MECHANICS.length; k++) {
+      const md = MECHANICS[k];
+      html += '<option value="' + esc(md.type) + '"' + (md.type === m.type ? ' selected' : '') + '>' +
+        esc(md.title) + '</option>';
+    }
+    html += '</select><button type="button" class="danger" data-remove-mech="' + i + '">Удалить</button></div>';
+
+    if (def) {
+      html += '<div class="mechanic-fields">';
+      for (let f = 0; f < def.fields.length; f++) {
+        const field = def.fields[f];
+        const value = m[field.key] !== undefined ? m[field.key] : field.def;
+        html += '<label class="field"><span>' + esc(field.label) + '</span>';
+        if (field.type === 'checkbox') {
+          html += '<input type="checkbox" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
+            (value ? ' checked' : '') + '>';
+        } else if (field.type === 'select') {
+          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
+          for (let o = 0; o < field.options.length; o++) {
+            const opt = field.options[o];
+            html += '<option value="' + esc(opt[0]) + '"' +
+              (String(value) === String(opt[0]) ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
+          }
+          html += '</select>';
+        } else if (field.type === 'blueprint') {
+          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
+          html += '<option value="">— выберите блюпринт —</option>';
+          for (const name in project.blueprints) {
+            const b = project.blueprints[name];
+            html += '<option value="' + esc(name) + '"' +
+              (String(value) === name ? ' selected' : '') + '>' +
+              esc((b.title || name) + ' (' + name + ')') + '</option>';
+          }
+          html += '</select>';
+        } else {
+          html += '<input type="number" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
+            ' min="' + field.min + '" max="' + field.max + '" step="' + field.step + '"' +
+            ' value="' + esc(value) + '">';
+        }
+        html += '</label>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function rebuildForm() {
+    const bp = project.blueprints[selectedName];
+    if (!bp) {
+      formEl.innerHTML = '<p class="muted">Блюпринтов нет. Нажмите «+ Новый».</p>';
+      return;
+    }
+
+    const imageOptions = ['<option value="">Без картинки (цвет)</option>'];
+    for (const key in project.images) {
+      imageOptions.push('<option value="' + esc(key) + '"' + (bp.image === key ? ' selected' : '') +
+        '>' + esc(imageLabel(key)) + '</option>');
+    }
+    if (bp.image && !project.images[bp.image]) {
+      imageOptions.push('<option value="' + esc(bp.image) + '" selected>' +
+        esc(bp.image) + ' (нет файла)</option>');
+    }
+
+    const teams = { player: true, enemy: true };
+    for (const n in project.blueprints) {
+      const t = project.blueprints[n].team;
+      if (t) teams[t] = true;
+    }
+    const teamOptions = Object.keys(teams).map(function (t) {
+      return '<option value="' + esc(t) + '">';
+    }).join('');
+
+    let html = '';
+    html += '<div class="bp-head">' + thumbHtml(bp, 'thumb-big') +
+      '<div><div class="bp-name">' + esc(selectedName) + '</div>' +
+      '<div class="muted">Имя не меняется: на него ссылаются карта и механики.</div></div></div>';
+
+    html += '<div class="form-row"><label>Название</label>' +
+      '<input data-bp="title" type="text" value="' + esc(bp.title || '') + '"></div>';
+
+    html += '<div class="form-row"><label>Картинка</label>' +
+      '<select data-bp="image">' + imageOptions.join('') + '</select></div>';
+
+    html += '<div class="form-row"><label>Своя картинка (PNG, JPG…)</label>' +
+      '<input id="image-upload" type="file" accept="image/*"></div>';
+
+    html += '<div class="form-row two">' +
+      '<div><label>Цвет (без картинки)</label>' +
+      '<input data-bp="color" type="color" value="' + esc(bp.color || '#cccccc') + '"></div>' +
+      '<div><label>Размер, пикс.</label>' +
+      '<input data-bp="size" type="number" min="4" max="128" step="1" value="' +
+      esc(bp.size === undefined ? 24 : bp.size) + '"></div></div>';
+
+    html += '<div class="form-row two">' +
+      '<div><label>Команда</label>' +
+      '<input data-bp="team" type="text" list="team-list" placeholder="player / enemy" value="' +
+      esc(bp.team || '') + '"><datalist id="team-list">' + teamOptions + '</datalist></div>' +
+      '<div><label>Слой</label>' +
+      '<input data-bp="layer" type="number" min="0" max="10" step="1" value="' +
+      esc(bp.layer === undefined ? 0 : bp.layer) + '"></div></div>';
+
+    html += '<div class="form-row"><label class="check">' +
+      '<input data-bp="rotate" type="checkbox"' + (bp.rotate ? ' checked' : '') +
+      '> Поворачивать картинку по направлению</label></div>';
+
+    html += '<div class="section-title">Механики</div>';
+    const list = bp.mechanics || [];
+    if (list.length === 0) {
+      html += '<p class="muted">Механик нет — объект просто стоит на месте.</p>';
+    }
+    for (let i = 0; i < list.length; i++) {
+      html += mechanicHtml(list[i], i);
+    }
+    html += '<button type="button" id="add-mechanic" class="wide">+ Добавить механику</button>';
+    formEl.innerHTML = html;
+  }
+
+  // Загрузить свою картинку и привязать её к выбранному блюпринту.
+  function uploadImage(fileInput) {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const bp = project.blueprints[selectedName];
+    if (!bp) return;
+    if (file.size > 1024 * 1024) {
+      setStatus('Картинка больше 1 МБ — может не сохраниться в браузере', true);
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      const dataUrl = String(reader.result);
+      let n = 1;
+      while (project.images['custom' + n]) n++;
+      const key = 'custom' + n;
+      Shmel.Assets.loadImage(dataUrl).then(function (img) {
+        project.images[key] = dataUrl;
+        Shmel.Assets.images[key] = img;
+        bp.image = key;
+        saveProject();
+        rebuildBlueprintList();
+        rebuildForm();
+        rebuildPreview();
+      }).catch(function () {
+        setStatus('Не удалось прочитать картинку', true);
+      });
+    };
+    reader.onerror = function () {
+      setStatus('Не удалось прочитать файл', true);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function onFormEvent(e) {
+    const t = e.target;
+    if (!t) return;
+
+    if (t.id === 'image-upload') {
+      if (e.type === 'change') uploadImage(t);
+      return;
+    }
+
+    const bp = project.blueprints[selectedName];
+    if (!bp) return;
+
+    if (t.dataset && t.dataset.bp) {
+      const field = t.dataset.bp;
+      if (field === 'title') {
+        bp.title = t.value;
+        rebuildBlueprintList();
+        rebuildPlaceSelect();
+      } else if (field === 'image') {
+        bp.image = t.value;
+        saveProject();
+        rebuildBlueprintList();
+        rebuildForm();
+        rebuildPreview();
+        return;
+      } else if (field === 'color') {
+        bp.color = t.value;
+        rebuildBlueprintList();
+      } else if (field === 'size') {
+        const v = parseFloat(t.value);
+        if (isFinite(v)) bp.size = Math.max(4, Math.min(128, v));
+      } else if (field === 'team') {
+        bp.team = t.value.trim();
+      } else if (field === 'layer') {
+        const v = parseFloat(t.value);
+        if (isFinite(v)) bp.layer = Math.max(0, Math.min(10, v));
+      } else if (field === 'rotate') {
+        bp.rotate = t.checked;
+      }
+      saveProject();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.dataset && t.dataset.mechType !== undefined) {
+      const i = parseInt(t.dataset.mechType, 10);
+      const list = bp.mechanics || (bp.mechanics = []);
+      if (!list[i]) return;
+      list[i] = { type: t.value };
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.dataset && t.dataset.mech !== undefined) {
+      const i = parseInt(t.dataset.mech, 10);
+      const key = t.dataset.key;
+      const list = bp.mechanics || [];
+      const m = list[i];
+      if (!m) return;
+      const def = mechanicDef(m.type);
+      let field = null;
+      if (def) {
+        for (let f = 0; f < def.fields.length; f++) {
+          if (def.fields[f].key === key) field = def.fields[f];
+        }
+      }
+      if (t.type === 'checkbox') {
+        m[key] = t.checked;
+      } else if (field && (field.type === 'select' || field.type === 'blueprint')) {
+        m[key] = t.value;
+      } else {
+        const v = parseFloat(t.value);
+        if (isFinite(v)) m[key] = v;
+      }
+      saveProject();
+      rebuildPreview();
+    }
+  }
+
+  formEl.addEventListener('input', onFormEvent);
+  formEl.addEventListener('change', onFormEvent);
+
+  formEl.addEventListener('click', function (e) {
+    const t = e.target;
+    if (!t) return;
+    const bp = project.blueprints[selectedName];
+    if (!bp) return;
+
+    if (t.id === 'add-mechanic') {
+      const list = bp.mechanics || (bp.mechanics = []);
+      const used = {};
+      for (let i = 0; i < list.length; i++) used[list[i].type] = true;
+      let type = '';
+      for (let i = 0; i < ADD_ORDER.length; i++) {
+        if (!used[ADD_ORDER[i]]) { type = ADD_ORDER[i]; break; }
+      }
+      if (!type) type = 'health';
+      list.push({ type: type });
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.dataset && t.dataset.removeMech !== undefined) {
+      const i = parseInt(t.dataset.removeMech, 10);
+      if (!bp.mechanics || !bp.mechanics[i]) return;
+      bp.mechanics.splice(i, 1);
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+    }
+  });
+
+  // ===== Кнопки блюпринтов =====
+  function nextBlueprintName() {
+    let n = 1;
+    while (project.blueprints['bp' + n]) n++;
+    return 'bp' + n;
+  }
+
+  newBlueprintBtn.addEventListener('click', function () {
+    const name = nextBlueprintName();
+    project.blueprints[name] = {
+      title: 'Новый объект',
+      image: '',
+      color: '#cccccc',
+      size: 24,
+      team: '',
+      mechanics: [{ type: 'health', max: 50 }]
+    };
+    selectedName = name;
+    saveProject();
+    rebuildPlaceSelect();
+    rebuildBlueprintList();
+    rebuildForm();
+    rebuildPreview();
+  });
+
+  copyBlueprintBtn.addEventListener('click', function () {
+    const src = project.blueprints[selectedName];
+    if (!src) return;
+    const name = nextBlueprintName();
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.title = (src.title || selectedName) + ' (копия)';
+    project.blueprints[name] = copy;
+    selectedName = name;
+    saveProject();
+    rebuildPlaceSelect();
+    rebuildBlueprintList();
+    rebuildForm();
+    rebuildPreview();
+  });
+
+  deleteBlueprintBtn.addEventListener('click', function () {
+    if (!project.blueprints[selectedName]) return;
+    const title = project.blueprints[selectedName].title || selectedName;
+    if (!window.confirm('Удалить блюпринт «' + title + '»? Объекты на карте тоже исчезнут.')) return;
+    delete project.blueprints[selectedName];
+    project.level.objects = project.level.objects.filter(function (o) {
+      return o.type !== selectedName;
+    });
+    selectedName = Object.keys(project.blueprints)[0] || '';
+    saveProject();
+    rebuildPlaceSelect();
+    rebuildBlueprintList();
+    rebuildForm();
+    rebuildPreview();
+  });
+
+  // ===== Панель инструментов карты =====
+  toolObjectBtn.addEventListener('click', function () { setTool('object'); });
+  toolWallBtn.addEventListener('click', function () { setTool('wall'); });
+  toolFloorBtn.addEventListener('click', function () { setTool('floor'); });
+
+  placeSelect.addEventListener('change', function () {
+    selectedName = placeSelect.value;
+    setTool('object');
+    rebuildBlueprintList();
+    rebuildForm();
+  });
+
+  widthMinus.addEventListener('click', function () { resizeMap(-1, 0); });
+  widthPlus.addEventListener('click', function () { resizeMap(1, 0); });
+  heightMinus.addEventListener('click', function () { resizeMap(0, -1); });
+  heightPlus.addEventListener('click', function () { resizeMap(0, 1); });
+
+  // ===== Картинки проекта =====
+  function loadProjectImages() {
+    const names = Object.keys(project.images || {});
+    return Promise.all(names.map(function (name) {
+      return Shmel.Assets.loadImage(project.images[name]).then(function (img) {
+        Shmel.Assets.images[name] = img;
+      }).catch(function () {
+        // Нет картинки — объект рисуется цветом.
+      });
+    }));
+  }
+
+  // ===== Верхние кнопки =====
+  playButton.addEventListener('click', function () {
+    saveProject();
+    const win = window.open('../play/index.html', '_blank');
+    if (!win) window.location.href = '../play/index.html';
+  });
+
+  resetButton.addEventListener('click', function () {
+    if (!window.confirm('Вернуть демо-проект? Все изменения будут потеряны.')) return;
+    project = defaultProject();
+    selectedName = Object.keys(project.blueprints)[0] || '';
+    Shmel.Assets.images = Object.create(null);
+    reloadMap();
+    updateSizeButtons();
+    loadProjectImages().then(function () {
+      saveProject();
+      rebuildPlaceSelect();
+      rebuildBlueprintList();
+      rebuildForm();
+      rebuildPreview();
+    });
+  });
+
+  // ===== Код проекта (JSON) =====
+  function openJson() {
+    jsonText.value = JSON.stringify(project, null, 2);
+    jsonHint.textContent = 'Это весь проект: карта, блюпринты и расстановка. Можно сохранить или перенести.';
+    jsonPanel.classList.remove('hidden');
+    jsonClose.focus();
+  }
+
+  function closeJson() {
+    jsonPanel.classList.add('hidden');
+  }
+
+  function copyJson() {
+    jsonText.focus();
+    jsonText.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (err) {
+      copied = false;
+    }
+    if (copied) {
+      jsonHint.textContent = 'Код скопирован.';
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(jsonText.value).then(function () {
+        jsonHint.textContent = 'Код скопирован.';
+      }).catch(function () {
+        jsonHint.textContent = 'Не удалось скопировать. Выделите текст и нажмите Ctrl+C.';
+      });
+    } else {
+      jsonHint.textContent = 'Не удалось скопировать. Выделите текст и нажмите Ctrl+C.';
+    }
+  }
+
+  jsonButton.addEventListener('click', openJson);
+  jsonClose.addEventListener('click', closeJson);
+  jsonCopy.addEventListener('click', copyJson);
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !jsonPanel.classList.contains('hidden')) closeJson();
+  });
+
+  // ===== Запуск =====
+  initMap();
+  setTool('object');
+  updateSizeButtons();
+  loadProjectImages().then(function () {
+    rebuildPlaceSelect();
+    rebuildBlueprintList();
+    rebuildForm();
+    rebuildPreview();
+    requestAnimationFrame(loop);
+  });
+
+  // Объекты конструктора доступны из консоли браузера для отладки.
+  window.ShmelBuilder = {
+    getProject: function () { return project; },
+    getSelected: function () { return selectedName; },
+    getTool: function () { return tool; },
+    selectBlueprint: selectBlueprint,
+    setTool: setTool,
+    saveProject: saveProject
+  };
+})();
+</script>
+</body>
+</html>

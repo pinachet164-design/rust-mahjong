@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Шмель — игра</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #14161c;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    background: #000;
+    image-rendering: pixelated;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .message {
+    max-width: 560px;
+    margin: 16px;
+    padding: 20px;
+    background: #181e2b;
+    border: 2px solid #6fa8dc;
+    color: #dbe3f4;
+    font: 16px/1.5 monospace;
+    text-align: center;
+  }
+  .message a { color: #ffdd66; }
+  .message.hidden { display: none; }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="message" class="message hidden"></div>
+
+<!--
+  УНИВЕРСАЛЬНАЯ СТРАНИЦА ИГРЫ «Шмель».
+
+  Берёт проект из конструктора (localStorage, слот project): карту, блюпринты
+  и расставленные объекты. Запускает мир объектов и механик без своего кода.
+  Играть можно стрелками/WASD или джойстиком слева, огонь — пробел, мышь
+  или кнопка «Огонь», пауза — P или кнопка «Пауза».
+-->
+<script src="../core.js"></script>
+<script src="../input.js"></script>
+<script src="../render.js"></script>
+<script src="../camera.js"></script>
+<script src="../map.js"></script>
+<script src="../sprites.js"></script>
+<script src="../joystick.js"></script>
+<script src="../ui.js"></script>
+<script src="../objects.js"></script>
+<script src="../save.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const Shmel = window.Shmel;
+  const WIDTH = 640;
+  const HEIGHT = 360;
+  const TILE = 32;
+
+  const messageEl = document.getElementById('message');
+
+  function showMessage(html) {
+    messageEl.innerHTML = html;
+    messageEl.classList.remove('hidden');
+  }
+
+  // Проект собирает конструктор (shmel/builder/index.html).
+  const record = Shmel.Save.read('project');
+  const project = record && record.data;
+  if (!project || !project.map || !Array.isArray(project.map.rows) ||
+      !project.blueprints || !project.level || !Array.isArray(project.level.objects)) {
+    showMessage('Игра ещё не собрана.<br><a href="../builder/index.html">Открыть конструктор</a>');
+    return;
+  }
+
+  function cellCenter(col, row) {
+    return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
+  }
+
+  // Загрузить картинки проекта. Если картинка не нашлась — объект рисуется цветом.
+  function loadImages() {
+    const names = Object.keys(project.images || {});
+    return Promise.all(names.map(function (name) {
+      return Shmel.Assets.loadImage(project.images[name]).then(function (img) {
+        Shmel.Assets.images[name] = img;
+      }).catch(function () {});
+    }));
+  }
+
+  function start() {
+    // Блюпринты проекта — в движок.
+    Shmel.Blueprints.list = Object.create(null);
+    for (const name in project.blueprints) {
+      Shmel.Blueprints.define(name, project.blueprints[name]);
+    }
+
+    const map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    const canvas = document.getElementById('screen');
+    const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
+    const input = new Shmel.Input(canvas, renderer);
+    const game = new Shmel.Game(renderer, input);
+    const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
+    const camera = new Shmel.Camera(WIDTH, HEIGHT);
+
+    const fireButton = new Shmel.Button({
+      x: WIDTH - 116,
+      y: HEIGHT - 190,
+      w: 100,
+      h: 64,
+      text: 'Огонь',
+      font: '22px monospace',
+      color: '#8a3b2a',
+      hoverColor: '#a84a35',
+      pressedColor: '#6b2c1f',
+      borderColor: '#ff9a7a'
+    });
+
+    const pauseButton = new Shmel.Button({
+      x: WIDTH - 116,
+      y: HEIGHT - 66,
+      w: 100,
+      h: 44,
+      text: 'Пауза',
+      onClick: function () {
+        game.pause();
+      }
+    });
+
+    const pauseMenu = new Shmel.Menu({
+      x: 190,
+      y: 160,
+      w: 260,
+      h: 46,
+      gap: 14,
+      backdrop: 'rgba(13, 16, 22, 0.72)',
+      items: [
+        {
+          text: 'Продолжить',
+          onClick: function () {
+            game.resume();
+          }
+        },
+        {
+          text: 'Заново',
+          onClick: function () {
+            game.resume();
+            game.switchScene('play');
+          }
+        }
+      ]
+    });
+
+    const overMenu = new Shmel.Menu({
+      x: 190,
+      y: 200,
+      w: 260,
+      h: 46,
+      gap: 14,
+      items: [
+        {
+          text: 'Заново',
+          onClick: function () {
+            game.switchScene('play');
+          }
+        }
+      ]
+    });
+
+    const playScene = {
+      enter: function () {
+        const self = this;
+        this.world = new Shmel.World({
+          map: map,
+          input: input,
+          joystick: joystick,
+          onEvent: function (name, data) {
+            self.onEvent(name, data);
+          }
+        });
+
+        // Все объекты из расстановки конструктора.
+        for (let i = 0; i < project.level.objects.length; i++) {
+          const p = project.level.objects[i];
+          if (!Shmel.Blueprints.has(p.type)) continue;
+          try {
+            this.world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+          } catch (err) {
+            // Неизвестная механика — объект пропускаем.
+          }
+        }
+
+        this.over = false;
+        this.result = '';
+        this.toast = null;
+        this.enemyTotal = 0;
+
+        const player = this.world.player;
+        if (player) {
+          // Цели для победы: объекты чужой команды с механикой health.
+          for (let i = 0; i < this.world.objects.length; i++) {
+            const o = this.world.objects[i];
+            if (o !== player && o.hp !== undefined && o.team && player.team && o.team !== player.team) {
+              this.enemyTotal++;
+            }
+          }
+          camera.follow(player.x + player.w / 2, player.y + player.h / 2, map.width, map.height);
+        } else {
+          camera.set(0, 0, map.width, map.height);
+        }
+
+        fireButton.visible = !!player;
+        joystick.reset();
+        fireButton.reset();
+        pauseButton.reset();
+        overMenu.hide();
+      },
+
+      exit: function () {
+        joystick.reset();
+        fireButton.reset();
+        pauseButton.reset();
+      },
+
+      onEvent: function (name, data) {
+        if (name === 'pickup') {
+          let text = '';
+          if (data.score) text += '+' + data.score + ' очков';
+          if (data.heal) text += (text ? ', ' : '') + '+' + data.heal + ' жизней';
+          if (text) this.toast = { text: text, time: 1.4 };
+        }
+      },
+
+      finish: function (result) {
+        if (this.over) return;
+        this.over = true;
+        this.result = result;
+        overMenu.show();
+      },
+
+      onFrame: function () {
+        if (this.over) return;
+        if (input.wasPressed('KeyP')) game.togglePause();
+        if (game.paused) pauseMenu.update(input);
+      },
+
+      update: function (dt) {
+        if (this.over) {
+          overMenu.update(input);
+          return;
+        }
+
+        joystick.update();
+        pauseButton.update(input);
+        fireButton.update(input);
+
+        const mouseFire = input.mouseDown &&
+          !pauseButton.contains(input.mouse.x, input.mouse.y) &&
+          !fireButton.contains(input.mouse.x, input.mouse.y);
+        this.world.fireDown = input.isDown('Space') || mouseFire || fireButton.isPressed();
+
+        this.world.update(dt);
+
+        const p = this.world.player;
+        if (p) {
+          camera.follow(p.x + p.w / 2, p.y + p.h / 2, map.width, map.height);
+        }
+
+        if (this.toast) {
+          this.toast.time -= dt;
+          if (this.toast.time <= 0) this.toast = null;
+        }
+
+        if (p && !p.alive) {
+          this.finish('lose');
+          return;
+        }
+
+        // Победа: все объекты чужой команды с здоровьем уничтожены.
+        if (p && this.enemyTotal > 0) {
+          let alive = 0;
+          for (let i = 0; i < this.world.objects.length; i++) {
+            const o = this.world.objects[i];
+            if (o.alive && o !== p && o.hp !== undefined && o.team && p.team && o.team !== p.team) {
+              alive++;
+            }
+          }
+          if (alive === 0) this.finish('win');
+        }
+      },
+
+      render: function (r) {
+        r.clear('#141a26');
+        map.render(r, camera);
+        this.world.render(r, camera);
+
+        const w = this.world;
+        const p = w.player;
+
+        let hud = 'Очки: ' + w.score;
+        if (p && p.hp !== undefined) {
+          hud += '   Жизни: ' + Math.ceil(p.hp) + '/' + p.maxHp;
+        }
+        r.text(hud, 8, 8, { font: '14px monospace', color: '#ffffff' });
+        r.text('Стрелки/WASD — ход. Пробел, мышь или «Огонь» — выстрел. P — пауза.', 8, 28, {
+          font: '12px monospace',
+          color: '#8fa0c0'
+        });
+
+        if (!p) {
+          r.text('Нет объекта с механикой player — добавьте его в конструкторе.', 8, 46, {
+            font: '12px monospace',
+            color: '#ffb0a0'
+          });
+        }
+
+        if (this.toast) {
+          r.text(this.toast.text, WIDTH / 2, 64, {
+            font: '16px monospace',
+            color: '#ffdd66',
+            align: 'center'
+          });
+        }
+
+        joystick.render(r);
+        fireButton.render(r);
+        pauseButton.render(r);
+
+        if (game.paused && !this.over) {
+          r.text('ПАУЗА', WIDTH / 2, 92, {
+            font: '32px monospace',
+            color: '#ffdd66',
+            align: 'center'
+          });
+          pauseMenu.render(r);
+        }
+
+        if (this.over) {
+          r.rect(0, 0, WIDTH, HEIGHT, 'rgba(13, 16, 22, 0.72)');
+          r.text(this.result === 'win' ? 'ПОБЕДА!' : 'ИГРА ОКОНЧЕНА', WIDTH / 2, 92, {
+            font: '32px monospace',
+            color: this.result === 'win' ? '#7fd68d' : '#ff7a6a',
+            align: 'center'
+          });
+          r.text('Очки: ' + w.score, WIDTH / 2, 146, {
+            font: '20px monospace',
+            color: '#ffffff',
+            align: 'center'
+          });
+          overMenu.render(r);
+        }
+      }
+    };
+
+    game.addScene('play', playScene);
+    // Объекты игры доступны из консоли браузера для отладки.
+    window.ShmelPlay = {
+      game: game,
+      scene: playScene,
+      map: map,
+      camera: camera,
+      joystick: joystick,
+      fireButton: fireButton,
+      pauseButton: pauseButton,
+      project: project
+    };
+    game.switchScene('play');
+    game.start();
+  }
+
+  loadImages().then(start);
+})();
+</script>
+</body>
+</html>

@@ -8,7 +8,11 @@
   const Shmel = window.Shmel || (window.Shmel = {});
 
   class Renderer {
-    constructor(canvas, width, height) {
+    // options: fit — подгонять ли холст под всё окно (true).
+    // fit: false — размером холста на экране управляет CSS страницы
+    // (удобно, когда рядом с холстом есть панели).
+    constructor(canvas, width, height, options) {
+      const o = options || {};
       this.canvas = canvas;
       this.width = width || 320;
       this.height = height || 180;
@@ -18,8 +22,10 @@
       canvas.height = this.height;
 
       this._onResize = () => this.resize();
-      window.addEventListener('resize', this._onResize);
-      this.resize();
+      if (o.fit !== false) {
+        window.addEventListener('resize', this._onResize);
+        this.resize();
+      }
     }
 
     // Подогнать размер холста на экране под окно браузера.
