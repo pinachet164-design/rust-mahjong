@@ -75,6 +75,20 @@
       ctx.drawImage(img, x, y, dw, dh);
     }
 
+    // Картинка, повёрнутая вокруг своего центра на угол angle (в радианах,
+    // 0 — как есть, положительный угол — по часовой стрелке).
+    imageRotated(img, cx, cy, angle, w, h) {
+      const ctx = this.ctx;
+      const dw = w === undefined ? img.width : w;
+      const dh = h === undefined ? img.height : h;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      ctx.restore();
+    }
+
     // Кадр из таблицы-картинки (спрайт-листа).
     // sx, sy, sw, sh — прямоугольник кадра внутри картинки;
     // dx, dy, dw, dh — куда и какого размера рисовать в игре;

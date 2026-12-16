@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Шмель — танки на блюпринтах</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #14161c;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    background: #000;
+    image-rendering: pixelated;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #error {
+    position: fixed;
+    left: 8px;
+    top: 8px;
+    color: #ffb0a0;
+    font: 14px monospace;
+  }
+</style>
+</head>
+<body>
+<canvas id="screen"></canvas>
+<div id="error"></div>
+
+<!--
+  ДЕМО БЛЮПРИНТОВ «Шмель»: танк игрока, враги, снаряды и звёзды.
+
+  Блюпринты (карточки объектов) лежат в blueprints.js — меняйте картинки,
+  скорость, здоровье и оружие там, без кода сцены.
+  Здесь: карта, расстановка объектов (LEVEL), сцена, HUD, кнопки и пауза.
+
+  Управление: стрелки/WASD или джойстик слева — движение;
+  пробел, левая кнопка мыши или кнопка «Огонь» — выстрел; P — пауза.
+-->
+
+<!-- Движок. -->
+<script src="../core.js"></script>
+<script src="../input.js"></script>
+<script src="../render.js"></script>
+<script src="../camera.js"></script>
+<script src="../map.js"></script>
+<script src="../sprites.js"></script>
+<script src="../joystick.js"></script>
+<script src="../ui.js"></script>
+<script src="../objects.js"></script>
+<!-- Карточки объектов этого демо. -->
+<script src="blueprints.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  const Shmel = window.Shmel;
+
+  const WIDTH = 640;
+  const HEIGHT = 360;
+  const TILE = 32;
+
+  // ===== МЕНЯЙТЕ: карта уровня =====
+  // '#' — стена, '.' — пол, 'S' — место старта игрока.
+  // Мир 24x14 клеток по 32 = 768x448, он больше экрана, камера едет за игроком.
+  const MAP_ROWS = [
+    '########################',
+    '#......................#',
+    '#..S...................#',
+    '#......####....####....#',
+    '#......#..........#....#',
+    '#......#..........#....#',
+    '#......................#',
+    '#..........##..........#',
+    '#..........##..........#',
+    '#......................#',
+    '#....####......####....#',
+    '#......................#',
+    '#......................#',
+    '########################'
+  ];
+
+  // ===== МЕНЯЙТЕ: кто стоит на карте =====
+  // col, row — клетка карты; центр клетки становится местом объекта.
+  // type — имя блюпринта из blueprints.js.
+  const LEVEL = {
+    enemies: [
+      { type: 'enemyTank', col: 14, row: 6 },
+      { type: 'enemyTank', col: 4, row: 11 }
+    ],
+    items: [
+      { type: 'star', col: 10, row: 1 },
+      { type: 'star', col: 20, row: 5 },
+      { type: 'star', col: 11, row: 12 }
+    ]
+  };
+
+  // ===== Подключение движка =====
+  const canvas = document.getElementById('screen');
+  const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
+  const input = new Shmel.Input(canvas, renderer);
+  const game = new Shmel.Game(renderer, input);
+  const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
+  const map = new Shmel.TileMap({ rows: MAP_ROWS, tileSize: TILE });
+  const camera = new Shmel.Camera(WIDTH, HEIGHT);
+
+  // ===== Кнопки =====
+  // «Огонь» и «Пауза» — в правой половине экрана (слева джойстик).
+  const fireButton = new Shmel.Button({
+    x: WIDTH - 116,
+    y: HEIGHT - 190,
+    w: 100,
+    h: 64,
+    text: 'Огонь',
+    font: '22px monospace',
+    color: '#8a3b2a',
+    hoverColor: '#a84a35',
+    pressedColor: '#6b2c1f',
+    borderColor: '#ff9a7a'
+  });
+
+  const pauseButton = new Shmel.Button({
+    x: WIDTH - 116,
+    y: HEIGHT - 66,
+    w: 100,
+    h: 44,
+    text: 'Пауза',
+    onClick: function () {
+      game.pause();
+    }
+  });
+
+  const pauseMenu = new Shmel.Menu({
+    x: 190,
+    y: 160,
+    w: 260,
+    h: 46,
+    gap: 14,
+    backdrop: 'rgba(13, 16, 22, 0.72)',
+    items: [
+      {
+        text: 'Продолжить',
+        onClick: function () {
+          game.resume();
+        }
+      },
+      {
+        text: 'Заново',
+        onClick: function () {
+          game.resume();
+          game.switchScene('play');
+        }
+      }
+    ]
+  });
+
+  const overMenu = new Shmel.Menu({
+    x: 190,
+    y: 200,
+    w: 260,
+    h: 46,
+    gap: 14,
+    items: [
+      {
+        text: 'Заново',
+        onClick: function () {
+          game.switchScene('play');
+        }
+      }
+    ]
+  });
+
+  function cellCenter(col, row) {
+    return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
+  }
+
+  // ===== Сцена игры =====
+  const playScene = {
+    // Вызывается при входе в сцену: создаём новый мир и расставляем объекты.
+    enter: function () {
+      const self = this;
+      this.world = new Shmel.World({
+        map: map,
+        input: input,
+        joystick: joystick,
+        onEvent: function (name, data) {
+          self.onEvent(name, data);
+        }
+      });
+
+      // Игрок — на клетке 'S'.
+      const spawn = map.findSpawn();
+      this.world.spawn('playerTank', spawn.x, spawn.y);
+
+      // Враги и предметы — из LEVEL.
+      for (let i = 0; i < LEVEL.enemies.length; i++) {
+        const e = LEVEL.enemies[i];
+        const c = cellCenter(e.col, e.row);
+        this.world.spawn(e.type, c.x, c.y);
+      }
+      for (let i = 0; i < LEVEL.items.length; i++) {
+        const it = LEVEL.items[i];
+        const c = cellCenter(it.col, it.row);
+        this.world.spawn(it.type, c.x, c.y);
+      }
+
+      this.over = false;
+      this.result = '';
+      this.toast = null;
+      camera.follow(spawn.x, spawn.y, map.width, map.height);
+      joystick.reset();
+      fireButton.reset();
+      pauseButton.reset();
+      overMenu.hide();
+    },
+
+    exit: function () {
+      joystick.reset();
+      fireButton.reset();
+      pauseButton.reset();
+    },
+
+    // События мира: сейчас показываем надпись о подобранном предмете.
+    onEvent: function (name, data) {
+      if (name === 'pickup') {
+        let text = '';
+        if (data.score) text += '+' + data.score + ' очков';
+        if (data.heal) text += (text ? ', ' : '') + '+' + data.heal + ' жизней';
+        if (text) this.toast = { text: text, time: 1.4 };
+      }
+    },
+
+    finish: function (result) {
+      if (this.over) return;
+      this.over = true;
+      this.result = result;
+      overMenu.show();
+    },
+
+    // Победа, когда не осталось живых врагов и звёзд.
+    checkWin: function () {
+      let enemies = 0;
+      let stars = 0;
+      const list = this.world.objects;
+      for (let i = 0; i < list.length; i++) {
+        const o = list[i];
+        if (!o.alive) continue;
+        if (o.team === 'enemy') enemies++;
+        else if (o.type === 'star') stars++;
+      }
+      if (enemies === 0 && stars === 0) this.finish('win');
+    },
+
+    // Вызывается каждый кадр, даже на паузе: здесь клавиша P и меню паузы.
+    onFrame: function () {
+      if (this.over) return;
+      if (input.wasPressed('KeyP')) game.togglePause();
+      if (game.paused) {
+        pauseMenu.update(input);
+      }
+    },
+
+    update: function (dt) {
+      if (this.over) {
+        overMenu.update(input);
+        return;
+      }
+
+      joystick.update();
+      pauseButton.update(input);
+      fireButton.update(input);
+
+      // Огонь: пробел, левая кнопка мыши (не по кнопкам) или кнопка «Огонь».
+      const mouseFire = input.mouseDown &&
+        !pauseButton.contains(input.mouse.x, input.mouse.y) &&
+        !fireButton.contains(input.mouse.x, input.mouse.y);
+      this.world.fireDown = input.isDown('Space') || mouseFire || fireButton.isPressed();
+
+      this.world.update(dt);
+
+      const p = this.world.player;
+      if (p) {
+        camera.follow(p.x + p.w / 2, p.y + p.h / 2, map.width, map.height);
+      }
+
+      if (this.toast) {
+        this.toast.time -= dt;
+        if (this.toast.time <= 0) this.toast = null;
+      }
+
+      if (!p || !p.alive) {
+        this.finish('lose');
+        return;
+      }
+      this.checkWin();
+    },
+
+    render: function (r) {
+      r.clear('#141a26');
+      map.render(r, camera);
+      this.world.render(r, camera);
+
+      // Счётчики для HUD.
+      const w = this.world;
+      const p = w.player;
+      const hp = p && p.hp !== undefined ? Math.ceil(p.hp) : 0;
+      let enemies = 0;
+      let stars = 0;
+      for (let i = 0; i < w.objects.length; i++) {
+        const o = w.objects[i];
+        if (!o.alive) continue;
+        if (o.team === 'enemy') enemies++;
+        else if (o.type === 'star') stars++;
+      }
+
+      r.text('Очки: ' + w.score + '   Жизни: ' + hp + '   Враги: ' + enemies + '   Звёзды: ' + stars, 8, 8, {
+        font: '14px monospace',
+        color: '#ffffff'
+      });
+      r.text('Стрелки/WASD — ход. Пробел, мышь или «Огонь» — выстрел. P — пауза.', 8, 28, {
+        font: '12px monospace',
+        color: '#8fa0c0'
+      });
+
+      if (this.toast) {
+        r.text(this.toast.text, WIDTH / 2, 64, {
+          font: '16px monospace',
+          color: '#ffdd66',
+          align: 'center'
+        });
+      }
+
+      joystick.render(r);
+      fireButton.render(r);
+      pauseButton.render(r);
+
+      if (game.paused && !this.over) {
+        r.text('ПАУЗА', WIDTH / 2, 92, {
+          font: '32px monospace',
+          color: '#ffdd66',
+          align: 'center'
+        });
+        pauseMenu.render(r);
+      }
+
+      if (this.over) {
+        r.rect(0, 0, WIDTH, HEIGHT, 'rgba(13, 16, 22, 0.72)');
+        r.text(this.result === 'win' ? 'ПОБЕДА!' : 'ТАНК ПОДБИТ', WIDTH / 2, 92, {
+          font: '32px monospace',
+          color: this.result === 'win' ? '#7fd68d' : '#ff7a6a',
+          align: 'center'
+        });
+        r.text('Очки: ' + w.score, WIDTH / 2, 146, {
+          font: '20px monospace',
+          color: '#ffffff',
+          align: 'center'
+        });
+        overMenu.render(r);
+      }
+    }
+  };
+
+  // ===== Загрузка картинок и запуск =====
+  Shmel.Assets.load({
+    tankPlayer: 'tank-player.png',
+    tankEnemy: 'tank-enemy.png',
+    shell: 'shell.png',
+    star: 'star.png'
+  }).then(function () {
+    game.addScene('play', playScene);
+    // Объекты демо доступны из консоли браузера для отладки.
+    window.ShmelTanks = {
+      game: game,
+      scene: playScene,
+      map: map,
+      camera: camera,
+      joystick: joystick,
+      fireButton: fireButton,
+      pauseButton: pauseButton,
+      pauseMenu: pauseMenu,
+      overMenu: overMenu,
+      Blueprints: Shmel.Blueprints,
+      Mechanics: Shmel.Mechanics
+    };
+    game.switchScene('play');
+    game.start();
+  }).catch(function (err) {
+    document.getElementById('error').textContent = 'Ошибка загрузки: ' + err.message;
+  });
+})();
+</script>
+</body>
+</html>
