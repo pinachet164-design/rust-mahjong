@@ -99,6 +99,7 @@
     enter() {
       this.player = { x: (WIDTH - SIZE) / 2, y: (HEIGHT - SIZE) / 2 };
       this.facing = 1; // 1 — смотрит вправо, -1 — влево
+      this._joyWasActive = false;
     },
 
     // Вызывается каждый кадр, даже на паузе: здесь ловим клавишу паузы.
@@ -145,10 +146,15 @@
       bee.play(moving ? 'fly' : 'idle');
       bee.update(dt);
 
-      // По клику мыши рисуем круг в месте клика.
+      // По клику мыши рисуем круг в месте клика и подаём звук.
+      // Звук зазвучит только после первого действия игрока (см. audio.js).
       if (input.clicked && input.clickSource === 'mouse') {
         this.click = { x: input.mouse.x, y: input.mouse.y };
+        audio.play('beep');
       }
+      // Короткий звук при первом касании джойстика пальцем.
+      if (joystick.active && !this._joyWasActive) audio.play('beep');
+      this._joyWasActive = joystick.active;
     },
 
     render(r) {
@@ -207,11 +213,21 @@
       (rec.data.number === counter ? ' — совпадает.' : ' — НЕ совпадает!');
   });
 
-  // --- Загрузка картинок до старта сцены ---
+  // --- Загрузка картинок и звука до старта сцены ---
 
-  // Таблица кадров пчелы: demo-bee.png, 5 кадров 16x16 в ряд.
+  // Готовим звук заранее. Браузер включит его после первого клика, касания
+  // или нажатия клавиши (см. audio.js). Без звука игра всё равно запустится.
+  audio.init();
+
+  // Картинки: таблица кадров пчелы demo-bee.png, 5 кадров 16x16 в ряд.
   // Кадры 0-3 — взмахи крыльев, кадр 4 — покой (крылья сложены).
-  Shmel.Assets.load({ bee: 'demo-bee.png' }).then(function (images) {
+  const imagesReady = Shmel.Assets.load({ bee: 'demo-bee.png' });
+  const soundReady = audio.load({ beep: 'demo-beep.wav' }).catch(function () {
+    return null;
+  });
+
+  Promise.all([imagesReady, soundReady]).then(function (results) {
+    const images = results[0];
     const sheet = new Shmel.SpriteSheet(images.bee, { frameW: BEE_FRAME, frameH: BEE_FRAME });
     bee = new Shmel.Sprite(sheet, {
       scale: BEE_SCALE,
@@ -225,7 +241,7 @@
     game.switchScene('demo');
     game.start();
   }).catch(function (err) {
-    resultEl.textContent = 'Ошибка загрузки картинки: ' + err.message;
+    resultEl.textContent = 'Ошибка загрузки: ' + err.message;
   });
 })();
 </script>

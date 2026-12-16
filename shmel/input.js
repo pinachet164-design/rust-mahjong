@@ -81,7 +81,8 @@
         }
       };
       this._onTouchEnd = (e) => {
-        e.preventDefault();
+        // touchend не отменяем: браузер считает его действием игрока
+        // и после первого касания разрешает звук (см. audio.js).
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           this._up('touch' + t.identifier, t.clientX, t.clientY);
