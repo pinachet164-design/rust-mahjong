@@ -60,6 +60,7 @@
 <script src="../joystick.js"></script>
 <script src="../ui.js"></script>
 <script src="../menus.js"></script>
+<script src="../audio.js"></script>
 <script src="../objects.js"></script>
 <script src="../save.js"></script>
 <script>
@@ -112,7 +113,15 @@
     const canvas = document.getElementById('screen');
     const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
     const input = new Shmel.Input(canvas, renderer);
-    const game = new Shmel.Game(renderer, input);
+    const audio = new Shmel.Audio();
+    audio.init();
+    // Звуки игры: выстрел, подбор, пауза. Если файл не загрузился — просто тишина.
+    audio.load({
+      shoot: '../sounds/shoot.wav',
+      pickup: '../sounds/pickup.wav',
+      pause: '../sounds/pause.wav'
+    }).catch(function () {});
+    const game = new Shmel.Game(renderer, input, audio);
     const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
     const camera = new Shmel.Camera(WIDTH, HEIGHT);
 
@@ -185,6 +194,10 @@
       ? new Shmel.Menus(project.menus, {
         onAction: function (action, button, menuId) {
           handleMenuAction(action, button, menuId);
+        },
+        getText: function (action) {
+          if (action === 'sound') return audio.muted ? 'Звук: выкл' : 'Звук: вкл';
+          return null;
         }
       })
       : null;
@@ -194,11 +207,13 @@
     function pauseGame() {
       game.pause();
       if (menus && menus.has('pause')) menus.show('pause');
+      audio.play('pause');
     }
 
     function resumeGame() {
       game.resume();
       if (menus) menus.close();
+      audio.play('pause', { volume: 0.7, rate: 1.15 });
     }
 
     function handleMenuAction(action, button, menuId) {
@@ -217,13 +232,16 @@
         skipMain = true;
         game.resume();
         game.switchScene('play');
+      } else if (action === 'sound') {
+        audio.setMuted(!audio.muted);
+        if (menus) menus.refresh();
       } else if (action === 'close') {
         if (!playScene.started) {
           if (menus && menus.has('main')) menus.show('main');
         } else if (playScene.over) {
           if (menus && menus.has(playScene.result)) menus.show(playScene.result);
         } else if (game.paused) {
-          game.resume();
+          resumeGame();
         }
       }
     }
@@ -288,7 +306,11 @@
       },
 
       onEvent: function (name, data) {
-        if (name === 'pickup') {
+        if (name === 'shoot') {
+          const own = data.obj && data.obj === this.world.player;
+          audio.play('shoot', own ? { volume: 0.8 } : { volume: 0.35, rate: 1.2 });
+        } else if (name === 'pickup') {
+          audio.play('pickup', { volume: 0.9 });
           let text = '';
           if (data.score) text += '+' + data.score + ' очков';
           if (data.heal) text += (text ? ', ' : '') + '+' + data.heal + ' жизней';
@@ -473,6 +495,7 @@
       fireButton: fireButton,
       pauseButton: pauseButton,
       menus: menus,
+      audio: audio,
       project: project
     };
     game.switchScene('play');

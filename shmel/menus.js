@@ -2,8 +2,10 @@
 // Описание — объект меню по имени: { main: {...}, pause: {...}, ... }.
 // У меню: title, heading, background, image, headingColor, headingSize, buttons.
 // У кнопки: text, action, target, x, y, w, h, color, textColor, fontSize.
-// Действия: start, resume, restart, open, back.
+// Действия: start, resume, restart, open, back, sound.
 // open и back Menus выполняет сам; остальные передаются в onAction(action, button, menuId).
+// options.getText(action, text) может вернуть новую надпись кнопки (например,
+// «Звук: вкл» / «Звук: выкл»); null — оставить текст из описания.
 (function () {
   'use strict';
 
@@ -53,11 +55,13 @@
   }
 
   class Menus {
-    // description — project.menus; options.onAction(action, button, menuId).
+    // description — project.menus; options.onAction(action, button, menuId);
+    // options.getText(action, text) — своя надпись кнопки или null.
     constructor(description, options) {
       const o = options || {};
       this.description = description && typeof description === 'object' ? description : {};
       this.onAction = typeof o.onAction === 'function' ? o.onAction : null;
+      this.getText = typeof o.getText === 'function' ? o.getText : null;
       this.current = null;   // имя открытого меню или null
       this.stack = [];       // предыдущие меню (для действия «Назад»)
       this.buttons = [];     // кнопки открытого меню
@@ -123,7 +127,21 @@
         const btn = new Shmel.Button(buttonOptions(b));
         btn._action = b.action || '';
         btn._target = b.target || '';
+        this._applyText(btn);
         this.buttons.push(btn);
+      }
+    }
+
+    _applyText(btn) {
+      if (!this.getText) return;
+      const text = this.getText(btn._action, btn.text);
+      if (typeof text === 'string') btn.setText(text);
+    }
+
+    // Обновить надписи кнопок открытого меню (после переключения звука и т. п.).
+    refresh() {
+      for (let i = 0; i < this.buttons.length; i++) {
+        this._applyText(this.buttons[i]);
       }
     }
 
@@ -145,6 +163,7 @@
         } else if (this.onAction) {
           this.onAction(action, btn, menuId);
         }
+        this.refresh();
         break;
       }
       return clicked;

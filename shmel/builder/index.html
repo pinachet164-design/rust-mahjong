@@ -471,7 +471,8 @@
         headingColor: '#ffffff',
         headingSize: 32,
         buttons: [
-          { text: 'Играть', action: 'start', x: 190, y: 180, w: 260, h: 48, color: '#2f6b3a', textColor: '#ffffff', fontSize: 22 }
+          { text: 'Играть', action: 'start', x: 190, y: 174, w: 260, h: 48, color: '#2f6b3a', textColor: '#ffffff', fontSize: 22 },
+          { text: 'Звук: вкл', action: 'sound', x: 190, y: 232, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
         ]
       },
       pause: {
@@ -484,7 +485,8 @@
         buttons: [
           { text: 'Продолжить', action: 'resume', x: 190, y: 150, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
           { text: 'Заново', action: 'restart', x: 190, y: 204, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
-          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 258, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 258, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Звук: вкл', action: 'sound', x: 190, y: 312, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
         ]
       },
       win: {
@@ -1697,7 +1699,8 @@
     ['resume', 'Продолжить'],
     ['restart', 'Заново'],
     ['open', 'Открыть меню…'],
-    ['back', 'Назад']
+    ['back', 'Назад'],
+    ['sound', 'Звук вкл/выкл']
   ];
 
   let viewMode = 'map';          // 'map' | 'menu'
@@ -1705,6 +1708,7 @@
   let menuButtonIndex = -1;      // выбранная кнопка или -1
   let menuPreview = false;       // режим «Проверка»
   let previewMenus = null;       // Menus для проверки нажатий
+  let previewMuted = false;      // звук в проверке меню (только надпись кнопки)
   let menuDrag = null;           // перетаскивание кнопки
   let menuRenderer = null;
   let menuInput = null;
@@ -2009,14 +2013,24 @@
     if (!currentMenu()) return;
     menuPreview = true;
     menuDrag = null;
+    previewMuted = false;
     previewMenus = new Shmel.Menus(project.menus, {
       onAction: function (action, button) {
         if (action === 'close') {
           if (previewMenus) previewMenus.show(menuId);
           return;
         }
+        if (action === 'sound') {
+          previewMuted = !previewMuted;
+          setStatus('Кнопка «' + (button ? button.text : '') + '»: звук ' + (previewMuted ? 'выключен' : 'включён'));
+          return;
+        }
         const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново' };
         setStatus('Кнопка «' + (button ? button.text : '') + '»: ' + (texts[action] || 'действие в игре'));
+      },
+      getText: function (action) {
+        if (action === 'sound') return previewMuted ? 'Звук: выкл' : 'Звук: вкл';
+        return null;
       }
     });
     previewMenus.show(menuId);
