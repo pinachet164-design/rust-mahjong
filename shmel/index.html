@@ -22,11 +22,16 @@
     background: #000;
     /* Чёткие пиксели при растяжении. */
     image-rendering: pixelated;
+    /* Палец ведёт игру, а не прокручивает страницу. */
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
   }
   #panel {
     position: fixed;
-    left: 8px;
-    bottom: 8px;
+    right: 8px;
+    top: 8px;
     color: #d8dce8;
     font: 14px/1.4 monospace;
     background: rgba(0, 0, 0, 0.6);
@@ -35,9 +40,9 @@
     max-width: calc(100vw - 32px);
   }
   #panel button {
-    font: 14px monospace;
-    margin-top: 4px;
-    padding: 4px 10px;
+    font: 16px monospace;
+    margin-top: 6px;
+    padding: 8px 14px;
     cursor: pointer;
   }
 </style>
@@ -56,6 +61,7 @@
 <script src="render.js"></script>
 <script src="save.js"></script>
 <script src="audio.js"></script>
+<script src="joystick.js"></script>
 <script>
 (function () {
   'use strict';
@@ -63,17 +69,19 @@
   const Shmel = window.Shmel;
 
   // Логическое разрешение демо-сцены.
-  const WIDTH = 320;
-  const HEIGHT = 180;
+  const WIDTH = 640;
+  const HEIGHT = 360;
   // Скорость движения прямоугольника, пикселей в секунду.
-  const SPEED = 90;
-  const SIZE = 24;
+  const SPEED = 180;
+  const SIZE = 48;
 
   const canvas = document.getElementById('screen');
   const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
   const input = new Shmel.Input(canvas, renderer);
   const audio = new Shmel.Audio();
   const game = new Shmel.Game(renderer, input, audio);
+  // Джойстик: первый палец в левой половине холста управляет движением.
+  const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
 
   // --- Демо-сцена: прямоугольник, которым можно управлять ---
 
@@ -88,6 +96,7 @@
     },
 
     update(dt, g) {
+      joystick.update();
       const p = this.player;
       let dx = 0;
       let dy = 0;
@@ -97,10 +106,15 @@
       if (input.isAnyDown(['ArrowUp', 'KeyW'])) dy -= 1;
       if (input.isAnyDown(['ArrowDown', 'KeyS'])) dy += 1;
 
-      // По диагонали не быстрее, чем прямо.
-      if (dx !== 0 && dy !== 0) {
-        dx *= 0.7071;
-        dy *= 0.7071;
+      // Наклон джойстика прибавляем к клавишам.
+      dx += joystick.x;
+      dy += joystick.y;
+
+      // Быстрее, чем на полной скорости, не двигаемся.
+      const len = Math.sqrt(dx * dx + dy * dy);
+      if (len > 1) {
+        dx /= len;
+        dy /= len;
       }
 
       p.x += dx * SPEED * dt;
@@ -111,7 +125,7 @@
       p.y = Math.max(0, Math.min(HEIGHT - SIZE, p.y));
 
       // По клику мыши рисуем круг в месте клика.
-      if (input.clicked) {
+      if (input.clicked && input.clickSource === 'mouse') {
         this.click = { x: input.mouse.x, y: input.mouse.y };
       }
     },
@@ -126,24 +140,26 @@
 
       // Круг в месте последнего клика.
       if (this.click) {
-        r.circle(this.click.x, this.click.y, 6, '#e0a030');
+        r.circle(this.click.x, this.click.y, 12, '#e0a030');
       }
 
       // Игрок.
       r.rect(p.x, p.y, SIZE, SIZE, '#4fc3f7');
-      r.rect(p.x + 4, p.y + 4, SIZE - 8, SIZE - 8, '#1b2230');
+      r.rect(p.x + 8, p.y + 8, SIZE - 16, SIZE - 16, '#1b2230');
 
       // Счётчик кадров и подсказки.
-      r.text('FPS: ' + game.fps, 6, 6, { font: '10px monospace', color: '#ffffff' });
-      // Подсказку ставим под счётчиком кадров, чтобы её не закрывала кнопка внизу.
-      r.text('Стрелки или WASD — движение. P — пауза.', 6, 20, {
-        font: '8px monospace',
+      r.text('FPS: ' + game.fps, 8, 8, { font: '20px monospace', color: '#ffffff' });
+      r.text('Стрелки/WASD — ход. Палец слева — джойстик. P — пауза.', 8, 34, {
+        font: '16px monospace',
         color: '#8fa0c0'
       });
 
+      // Джойстик поверх игры.
+      joystick.render(r);
+
       if (game.paused) {
-        r.text('ПАУЗА', WIDTH / 2, HEIGHT / 2 - 6, {
-          font: '14px monospace',
+        r.text('ПАУЗА', WIDTH / 2, HEIGHT / 2 - 16, {
+          font: '28px monospace',
           color: '#ffdd66',
           align: 'center'
         });

@@ -1,8 +1,7 @@
-// Ввод «Шмель»: клавиатура и мышь в координатах игры.
-// Координаты мыши переводятся из координат окна в логические координаты холста,
+// Ввод «Шмель»: клавиатура, мышь и касания пальцем в координатах игры.
+// Координаты окна переводятся в логические координаты холста,
 // поэтому ввод работает при любом масштабе картинки на экране.
-// Касания пальцем добавляются позже: обработчики touch*-событий
-// должны просто вызывать те же _down / _move / _up в координатах игры.
+// Мышь и каждый палец — это указатели в this.pointers (id -> {x, y, down}).
 (function () {
   'use strict';
 
@@ -27,11 +26,13 @@
       // Мышь в координатах игры.
       this.mouse = { x: 0, y: 0, inside: false };
       this.mouseDown = false;                  // кнопка сейчас зажата
-      this.clicked = false;                    // клик в этом кадре (только что)
+      this.clicked = false;                    // нажатие в этом кадре (только что)
+      this.clickSource = '';                   // чем нажали: 'mouse' или 'touch'
 
-      // Состояние указателей (мышь, а позже и пальцы): id -> {x, y, down}.
-      // Пока используется один указатель с id 'mouse'.
+      // Указатели: мышь ('mouse'), пальцы ('touch<номер>'), позже перо.
+      // id -> { x, y, down }.
       this.pointers = Object.create(null);
+      this._touchDown = false;                 // сейчас на экране есть палец
 
       // Привязки обработчиков (нужны для removeEventListener).
       this._onKeyDown = (e) => {
@@ -45,10 +46,9 @@
         this.keys[keyName(e)] = false;
       };
       this._onBlur = () => {
-        // Если окно потеряло фокус, отпускаем все клавиши.
+        // Если окно потеряло фокус, отпускаем все клавиши и указатели.
         this.keys = Object.create(null);
-        this.mouseDown = false;
-        for (const id in this.pointers) this.pointers[id].down = false;
+        this._releaseAll();
       };
       this._onMouseMove = (e) => this._move('mouse', e.clientX, e.clientY);
       this._onMouseDown = (e) => {
@@ -64,6 +64,30 @@
         this._up('mouse', null, null);
       };
 
+      // Касания пальцем. preventDefault не даёт странице прокручиваться
+      // и масштабироваться, пока палец ведёт по холсту.
+      this._onTouchStart = (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          this._down('touch' + t.identifier, t.clientX, t.clientY);
+        }
+      };
+      this._onTouchMove = (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          this._move('touch' + t.identifier, t.clientX, t.clientY);
+        }
+      };
+      this._onTouchEnd = (e) => {
+        e.preventDefault();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          this._up('touch' + t.identifier, t.clientX, t.clientY);
+        }
+      };
+
       window.addEventListener('keydown', this._onKeyDown);
       window.addEventListener('keyup', this._onKeyUp);
       window.addEventListener('blur', this._onBlur);
@@ -74,8 +98,11 @@
       canvas.addEventListener('mouseleave', this._onMouseLeave);
       // Чтобы на телефоне не появлялось контекстное меню по долгому нажатию.
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-      // Позже здесь подключаются touchstart / touchmove / touchend / touchcancel,
-      // а внутри они вызывают _down / _move / _up с координатами пальца.
+
+      canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+      canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+      canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+      canvas.addEventListener('touchcancel', this._onTouchEnd, { passive: false });
     }
 
     // Перевести координаты окна (clientX/clientY) в координаты игры.
@@ -88,7 +115,7 @@
       return { x: x, y: y };
     }
 
-    // --- Общие методы для указателей (мышь, в будущем палец) ---
+    // --- Общие методы для указателей (мышь, палец) ---
 
     _move(id, clientX, clientY) {
       const p = this.toGame(clientX, clientY);
@@ -105,10 +132,20 @@
     _down(id, clientX, clientY) {
       this._move(id, clientX, clientY);
       const pointer = this.pointers[id];
+      if (pointer.down) return; // повторное событие для уже нажатого указателя
       pointer.down = true;
       if (id === 'mouse') {
         this.mouseDown = true;
         this.clicked = true;
+        this.clickSource = 'mouse';
+      } else if (!this._touchDown) {
+        // Первый палец ведёт себя как нажатие мыши:
+        // старый код с input.clicked и input.mouse.x/y работает и на телефоне.
+        this._touchDown = true;
+        this.clicked = true;
+        this.clickSource = 'touch';
+        this.mouse.x = pointer.x;
+        this.mouse.y = pointer.y;
       }
     }
 
@@ -118,7 +155,22 @@
       }
       const pointer = this.pointers[id];
       if (pointer) pointer.down = false;
-      if (id === 'mouse') this.mouseDown = false;
+      if (id === 'mouse') {
+        this.mouseDown = false;
+        return;
+      }
+      // Если больше нет нажатых пальцев, снимаем признак касания.
+      let anyDown = false;
+      for (const pid in this.pointers) {
+        if (pid !== 'mouse' && this.pointers[pid].down) anyDown = true;
+      }
+      this._touchDown = anyDown;
+    }
+
+    _releaseAll() {
+      this.mouseDown = false;
+      this._touchDown = false;
+      for (const id in this.pointers) this.pointers[id].down = false;
     }
 
     // --- Вопросы к вводу ---
@@ -149,10 +201,17 @@
       return false;
     }
 
+    // Указатель с таким id сейчас нажат (мышь или палец).
+    isPointerDown(id) {
+      const p = this.pointers[id];
+      return !!(p && p.down);
+    }
+
     // Сбросить разовые состояния в конце кадра. Вызывает движок.
     endFrame() {
       this.pressed = Object.create(null);
       this.clicked = false;
+      this.clickSource = '';
     }
 
     // Отключить обработчики (например, при перезапуске страницы).
@@ -164,6 +223,10 @@
       this.canvas.removeEventListener('mousedown', this._onMouseDown);
       window.removeEventListener('mouseup', this._onMouseUp);
       this.canvas.removeEventListener('mouseleave', this._onMouseLeave);
+      this.canvas.removeEventListener('touchstart', this._onTouchStart);
+      this.canvas.removeEventListener('touchmove', this._onTouchMove);
+      this.canvas.removeEventListener('touchend', this._onTouchEnd);
+      this.canvas.removeEventListener('touchcancel', this._onTouchEnd);
     }
   }
 
