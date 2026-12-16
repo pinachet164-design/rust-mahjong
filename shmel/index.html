@@ -63,6 +63,7 @@
 <script src="save.js"></script>
 <script src="audio.js"></script>
 <script src="joystick.js"></script>
+<script src="ui.js"></script>
 <script>
 (function () {
   'use strict';
@@ -93,18 +94,130 @@
   // Пчела-игрок. Появится после загрузки картинки (ниже).
   let bee = null;
 
-  // --- Демо-сцена: пчела, которой можно управлять ---
+  // --- Главное меню ---
+
+  function onSoundToggle() {
+    audio.setMuted(!audio.muted);
+    menu.buttons[1].setText(audio.muted ? 'Звук: выкл' : 'Звук: вкл');
+    audio.play('beep');
+  }
+
+  function onPlay() {
+    audio.play('beep');
+    game.switchScene('demo');
+  }
+
+  const menu = new Shmel.Menu({
+    x: 180,
+    y: 190,
+    w: 280,
+    h: 46,
+    gap: 14,
+    items: [
+      { text: 'Играть', onClick: onPlay },
+      { text: 'Звук: вкл', onClick: onSoundToggle }
+    ]
+  });
+
+  const menuScene = {
+    update(dt, g) {
+      // Пчела машет крыльями над заголовком.
+      bee.play('fly');
+      bee.update(dt);
+      menu.update(input);
+    },
+
+    render(r) {
+      r.clear('#1b2230');
+
+      // Сетка для ориентира.
+      r.rect(0, HEIGHT / 2, WIDTH, 1, '#26304a');
+      r.rect(WIDTH / 2, 0, 1, HEIGHT, '#26304a');
+
+      bee.draw(r, WIDTH / 2 - SIZE / 2, 36);
+
+      r.text('ШМЕЛЬ', WIDTH / 2, 98, {
+        font: '44px monospace',
+        color: '#ffcc33',
+        align: 'center'
+      });
+      r.text('демо-сцена движка', WIDTH / 2, 150, {
+        font: '16px monospace',
+        color: '#8fa0c0',
+        align: 'center'
+      });
+
+      menu.render(r);
+
+      r.text('Мышь или палец. В игре: стрелки/WASD, джойстик слева.', WIDTH / 2, 336, {
+        font: '14px monospace',
+        color: '#8fa0c0',
+        align: 'center'
+      });
+    }
+  };
+
+  // --- Кнопки и меню паузы в игре ---
+
+  // Кнопка «Пауза» в правой половине экрана (слева — джойстик).
+  const pauseButton = new Shmel.Button({
+    x: WIDTH - 116,
+    y: HEIGHT - 66,
+    w: 100,
+    h: 44,
+    text: 'Пауза',
+    onClick: function () {
+      audio.play('beep');
+      game.pause();
+    }
+  });
+
+  const pauseMenu = new Shmel.Menu({
+    x: 190,
+    y: 160,
+    w: 260,
+    h: 46,
+    gap: 14,
+    backdrop: 'rgba(13, 16, 22, 0.72)',
+    items: [
+      {
+        text: 'Продолжить',
+        onClick: function () {
+          audio.play('beep');
+          game.resume();
+        }
+      },
+      {
+        text: 'В меню',
+        onClick: function () {
+          audio.play('beep');
+          game.resume();
+          game.switchScene('menu');
+        }
+      }
+    ]
+  });
+
+  // --- Игра: пчела, которой можно управлять ---
 
   const demoScene = {
     enter() {
       this.player = { x: (WIDTH - SIZE) / 2, y: (HEIGHT - SIZE) / 2 };
       this.facing = 1; // 1 — смотрит вправо, -1 — влево
       this._joyWasActive = false;
+      joystick.reset();
     },
 
-    // Вызывается каждый кадр, даже на паузе: здесь ловим клавишу паузы.
+    exit() {
+      joystick.reset();
+    },
+
+    // Вызывается каждый кадр, даже на паузе: здесь клавиша P и меню паузы.
     onFrame() {
       if (input.wasPressed('KeyP')) game.togglePause();
+      if (game.paused) {
+        pauseMenu.update(input);
+      }
     },
 
     update(dt, g) {
@@ -155,6 +268,9 @@
       // Короткий звук при первом касании джойстика пальцем.
       if (joystick.active && !this._joyWasActive) audio.play('beep');
       this._joyWasActive = joystick.active;
+
+      // Экранная кнопка «Пауза» (мышь и палец).
+      pauseButton.update(input);
     },
 
     render(r) {
@@ -180,15 +296,17 @@
         color: '#8fa0c0'
       });
 
-      // Джойстик поверх игры.
+      // Джойстик и кнопка «Пауза».
       joystick.render(r);
+      pauseButton.render(r);
 
       if (game.paused) {
-        r.text('ПАУЗА', WIDTH / 2, HEIGHT / 2 - 16, {
-          font: '28px monospace',
+        r.text('ПАУЗА', WIDTH / 2, 92, {
+          font: '32px monospace',
           color: '#ffdd66',
           align: 'center'
         });
+        pauseMenu.render(r);
       }
     }
   };
@@ -237,8 +355,9 @@
       },
       clip: 'idle'
     });
+    game.addScene('menu', menuScene);
     game.addScene('demo', demoScene);
-    game.switchScene('demo');
+    game.switchScene('menu');
     game.start();
   }).catch(function (err) {
     resultEl.textContent = 'Ошибка загрузки: ' + err.message;

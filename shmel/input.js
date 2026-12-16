@@ -30,7 +30,9 @@
       this.clickSource = '';                   // чем нажали: 'mouse' или 'touch'
 
       // Указатели: мышь ('mouse'), пальцы ('touch<номер>'), позже перо.
-      // id -> { x, y, down }.
+      // id -> { x, y, down, justDown, justUp }.
+      // justDown / justUp — указатель нажался / отпущен в этом кадре
+      // (для кнопок и меню; сбрасываются в endFrame).
       this.pointers = Object.create(null);
       this._touchDown = false;                 // сейчас на экране есть палец
 
@@ -120,7 +122,8 @@
 
     _move(id, clientX, clientY) {
       const p = this.toGame(clientX, clientY);
-      const pointer = this.pointers[id] || (this.pointers[id] = { x: 0, y: 0, down: false });
+      const pointer = this.pointers[id] ||
+        (this.pointers[id] = { x: 0, y: 0, down: false, justDown: false, justUp: false });
       pointer.x = p.x;
       pointer.y = p.y;
       if (id === 'mouse') {
@@ -135,6 +138,7 @@
       const pointer = this.pointers[id];
       if (pointer.down) return; // повторное событие для уже нажатого указателя
       pointer.down = true;
+      pointer.justDown = true;
       if (id === 'mouse') {
         this.mouseDown = true;
         this.clicked = true;
@@ -155,7 +159,10 @@
         this._move(id, clientX, clientY);
       }
       const pointer = this.pointers[id];
-      if (pointer) pointer.down = false;
+      if (pointer) {
+        if (pointer.down) pointer.justUp = true;
+        pointer.down = false;
+      }
       if (id === 'mouse') {
         this.mouseDown = false;
         return;
@@ -171,7 +178,13 @@
     _releaseAll() {
       this.mouseDown = false;
       this._touchDown = false;
-      for (const id in this.pointers) this.pointers[id].down = false;
+      for (const id in this.pointers) {
+        const p = this.pointers[id];
+        p.down = false;
+        // Отпускание без клика: кнопка под курсором не должна сработать.
+        p.justDown = false;
+        p.justUp = false;
+      }
     }
 
     // --- Вопросы к вводу ---
@@ -213,6 +226,11 @@
       this.pressed = Object.create(null);
       this.clicked = false;
       this.clickSource = '';
+      for (const id in this.pointers) {
+        const p = this.pointers[id];
+        p.justDown = false;
+        p.justUp = false;
+      }
     }
 
     // Отключить обработчики (например, при перезапуске страницы).
