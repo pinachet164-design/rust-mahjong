@@ -472,7 +472,8 @@
         headingSize: 32,
         buttons: [
           { text: 'Играть', action: 'start', x: 190, y: 174, w: 260, h: 48, color: '#2f6b3a', textColor: '#ffffff', fontSize: 22 },
-          { text: 'Звук: вкл', action: 'sound', x: 190, y: 232, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+          { text: 'Звук: вкл', action: 'sound', x: 190, y: 232, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Громкость', action: 'volume', x: 190, y: 286, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 14 }
         ]
       },
       pause: {
@@ -483,10 +484,11 @@
         headingColor: '#ffdd66',
         headingSize: 32,
         buttons: [
-          { text: 'Продолжить', action: 'resume', x: 190, y: 150, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
-          { text: 'Заново', action: 'restart', x: 190, y: 204, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
-          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 258, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
-          { text: 'Звук: вкл', action: 'sound', x: 190, y: 312, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+          { text: 'Продолжить', action: 'resume', x: 190, y: 124, w: 260, h: 40, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Заново', action: 'restart', x: 190, y: 170, w: 260, h: 40, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 216, w: 260, h: 40, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Звук: вкл', action: 'sound', x: 190, y: 262, w: 260, h: 40, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Громкость', action: 'volume', x: 190, y: 308, w: 260, h: 40, color: '#2b4a6f', textColor: '#ffffff', fontSize: 14 }
         ]
       },
       win: {
@@ -660,6 +662,8 @@
       }
       if (Object.keys(p.menus).length === 0) p.menus = defaultMenus();
     }
+    // Старым играм добавляем ползунок громкости в главное меню и в паузу.
+    Shmel.Menus.ensureVolume(p.menus);
     for (const name in p.blueprints) {
       const bp = p.blueprints[name];
       if (!bp || typeof bp !== 'object') return null;
@@ -1700,7 +1704,8 @@
     ['restart', 'Заново'],
     ['open', 'Открыть меню…'],
     ['back', 'Назад'],
-    ['sound', 'Звук вкл/выкл']
+    ['sound', 'Звук вкл/выкл'],
+    ['volume', 'Громкость (ползунок)']
   ];
 
   let viewMode = 'map';          // 'map' | 'menu'
@@ -1709,6 +1714,7 @@
   let menuPreview = false;       // режим «Проверка»
   let previewMenus = null;       // Menus для проверки нажатий
   let previewMuted = false;      // звук в проверке меню (только надпись кнопки)
+  let previewVolume = 1;         // громкость ползунка в проверке меню
   let menuDrag = null;           // перетаскивание кнопки
   let menuRenderer = null;
   let menuInput = null;
@@ -1872,7 +1878,7 @@
         (b.action === MENU_ACTIONS[i][0] ? ' selected' : '') + '>' + MENU_ACTIONS[i][1] + '</option>';
     }
     let html = '';
-    html += '<div class="form-row"><label>Текст кнопки</label>' +
+    html += '<div class="form-row"><label>' + (b.action === 'volume' ? 'Подпись ползунка' : 'Текст кнопки') + '</label>' +
       '<input data-button-field="text" type="text" value="' + esc(b.text || '') + '"></div>';
     html += '<div class="form-row"><label>Действие</label>' +
       '<select data-button-field="action">' + actionOptions + '</select></div>';
@@ -2014,6 +2020,7 @@
     menuPreview = true;
     menuDrag = null;
     previewMuted = false;
+    previewVolume = 1;
     previewMenus = new Shmel.Menus(project.menus, {
       onAction: function (action, button) {
         if (action === 'close') {
@@ -2031,6 +2038,13 @@
       getText: function (action) {
         if (action === 'sound') return previewMuted ? 'Звук: выкл' : 'Звук: вкл';
         return null;
+      },
+      getVolume: function () {
+        return previewVolume;
+      },
+      onVolume: function (value) {
+        previewVolume = value;
+        setStatus('Громкость: ' + Math.round(value * 100) + '%');
       }
     });
     previewMenus.show(menuId);
@@ -2133,8 +2147,10 @@
 
     for (let i = 0; i < menu.buttons.length; i++) {
       const b = menu.buttons[i];
-      const btn = new Shmel.Button(Shmel.Menus.buttonOptions(b));
-      btn.render(menuRenderer);
+      const ctrl = b.action === 'volume'
+        ? new Shmel.Slider(Shmel.Menus.sliderOptions(b, previewVolume))
+        : new Shmel.Button(Shmel.Menus.buttonOptions(b));
+      ctrl.render(menuRenderer);
       if (i === menuButtonIndex) {
         menuRenderer.rect(b.x - 4, b.y - 4, b.w + 8, 2, '#ffdd66');
         menuRenderer.rect(b.x - 4, b.y + b.h + 2, b.w + 8, 2, '#ffdd66');

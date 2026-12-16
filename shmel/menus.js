@@ -2,10 +2,12 @@
 // Описание — объект меню по имени: { main: {...}, pause: {...}, ... }.
 // У меню: title, heading, background, image, headingColor, headingSize, buttons.
 // У кнопки: text, action, target, x, y, w, h, color, textColor, fontSize.
-// Действия: start, resume, restart, open, back, sound.
+// Действия: start, resume, restart, open, back, sound, volume.
+// Кнопка с действием volume рисуется ползунком громкости (0..1).
 // open и back Menus выполняет сам; остальные передаются в onAction(action, button, menuId).
 // options.getText(action, text) может вернуть новую надпись кнопки (например,
 // «Звук: вкл» / «Звук: выкл»); null — оставить текст из описания.
+// options.getVolume() и options.onVolume(value) читают и меняют громкость ползунка.
 (function () {
   'use strict';
 
@@ -54,17 +56,104 @@
     };
   }
 
+  // Настройки ползунка громкости для Shmel.Slider по кнопке из проекта.
+  function sliderOptions(b, value) {
+    const color = b.color || '#2b4a6f';
+    const size = Number(b.fontSize) > 0 ? Math.max(11, Math.min(14, Number(b.fontSize))) : 13;
+    return {
+      x: Number(b.x) || 0,
+      y: Number(b.y) || 0,
+      w: Number(b.w) > 0 ? Number(b.w) : 260,
+      h: Number(b.h) > 0 ? Number(b.h) : 44,
+      text: b.text === undefined ? 'Громкость' : String(b.text),
+      value: value === undefined ? 1 : value,
+      font: size + 'px monospace',
+      color: color,
+      borderColor: shade(color, 0.4) || '#6fa8dc',
+      trackColor: shade(color, -0.35) || '#1d334f',
+      fillColor: shade(color, 0.45) || '#6fa8dc',
+      textColor: b.textColor || '#ffffff'
+    };
+  }
+
+  // Добавить ползунок громкости в главное меню и в паузу, если его там нет.
+  // Нужно старым играм, собранным до появления ползунка. Меняет описание меню;
+  // возвращает true, если что-то добавилось. Раскладка кнопок должна быть
+  // стандартной (x 190, ширина 260), иначе меню не трогаем.
+  function ensureVolume(description) {
+    if (!description || typeof description !== 'object') return false;
+    let changed = false;
+    const ids = ['main', 'pause'];
+    for (let k = 0; k < ids.length; k++) {
+      const menu = description[ids[k]];
+      if (!menu || !Array.isArray(menu.buttons)) continue;
+      let has = false;
+      for (let i = 0; i < menu.buttons.length; i++) {
+        if (menu.buttons[i] && menu.buttons[i].action === 'volume') has = true;
+      }
+      if (has) continue;
+
+      let standard = true;
+      let maxBottom = 0;
+      for (let i = 0; i < menu.buttons.length; i++) {
+        const b = menu.buttons[i];
+        if (!b || Number(b.x) !== 190 || Number(b.w) !== 260) {
+          standard = false;
+          break;
+        }
+        const bottom = Number(b.y) + Number(b.h);
+        if (bottom > 360) {
+          standard = false;
+          break;
+        }
+        if (bottom > maxBottom) maxBottom = bottom;
+      }
+      if (!standard) continue;
+
+      const slider = {
+        text: 'Громкость', action: 'volume', x: 190, y: 0, w: 260, h: 44,
+        color: '#2b4a6f', textColor: '#ffffff', fontSize: 14
+      };
+      if (maxBottom + 8 + 44 <= 354) {
+        slider.y = menu.buttons.length ? maxBottom + 8 : 200;
+      } else {
+        // Тесно: выравниваем все кнопки и ползунок одним столбцом.
+        const total = menu.buttons.length + 1;
+        const gap = 6;
+        const top = 118;
+        const bottom = 350;
+        const h = Math.max(28, Math.min(40, Math.floor((bottom - top - (total - 1) * gap) / total)));
+        const step = h + gap;
+        for (let i = 0; i < menu.buttons.length; i++) {
+          const b = menu.buttons[i];
+          b.x = 190;
+          b.y = top + i * step;
+          b.w = 260;
+          b.h = h;
+        }
+        slider.y = top + menu.buttons.length * step;
+        slider.h = h;
+      }
+      menu.buttons.push(slider);
+      changed = true;
+    }
+    return changed;
+  }
+
   class Menus {
     // description — project.menus; options.onAction(action, button, menuId);
-    // options.getText(action, text) — своя надпись кнопки или null.
+    // options.getText(action, text) — своя надпись кнопки или null;
+    // options.getVolume() и options.onVolume(value) — громкость ползунка.
     constructor(description, options) {
       const o = options || {};
       this.description = description && typeof description === 'object' ? description : {};
       this.onAction = typeof o.onAction === 'function' ? o.onAction : null;
       this.getText = typeof o.getText === 'function' ? o.getText : null;
+      this.getVolume = typeof o.getVolume === 'function' ? o.getVolume : null;
+      this.onVolume = typeof o.onVolume === 'function' ? o.onVolume : null;
       this.current = null;   // имя открытого меню или null
       this.stack = [];       // предыдущие меню (для действия «Назад»)
-      this.buttons = [];     // кнопки открытого меню
+      this.buttons = [];     // кнопки и ползунки открытого меню
     }
 
     has(id) {
@@ -124,6 +213,15 @@
       for (let i = 0; i < menu.buttons.length; i++) {
         const b = menu.buttons[i];
         if (!b || typeof b !== 'object') continue;
+        if (b.action === 'volume') {
+          const self = this;
+          const opts = sliderOptions(b, this.getVolume ? this.getVolume() : 1);
+          opts.onChange = function (value) {
+            if (self.onVolume) self.onVolume(value);
+          };
+          this.buttons.push(new Shmel.Slider(opts));
+          continue;
+        }
         const btn = new Shmel.Button(buttonOptions(b));
         btn._action = b.action || '';
         btn._target = b.target || '';
@@ -132,10 +230,14 @@
       }
     }
 
-    _applyText(btn) {
+    _applyText(ctrl) {
+      if (ctrl instanceof Shmel.Slider) {
+        if (this.getVolume) ctrl.setValue(this.getVolume());
+        return;
+      }
       if (!this.getText) return;
-      const text = this.getText(btn._action, btn.text);
-      if (typeof text === 'string') btn.setText(text);
+      const text = this.getText(ctrl._action, ctrl.text);
+      if (typeof text === 'string') ctrl.setText(text);
     }
 
     // Обновить надписи кнопок открытого меню (после переключения звука и т. п.).
@@ -151,9 +253,14 @@
       const list = this.buttons;
       let clicked = null;
       for (let i = 0; i < list.length; i++) {
-        const btn = list[i];
-        if (!btn.update(input)) continue;
-        clicked = btn;
+        const ctrl = list[i];
+        if (ctrl instanceof Shmel.Slider) {
+          ctrl.update(input);
+          continue;
+        }
+        if (!ctrl.update(input)) continue;
+        clicked = ctrl;
+        const btn = ctrl;
         const action = btn._action;
         const menuId = this.current;
         if (action === 'open') {
@@ -198,5 +305,7 @@
   Menus.HEADING_Y = HEADING_Y;
   Menus.SCORE_Y = SCORE_Y;
   Menus.buttonOptions = buttonOptions;
+  Menus.sliderOptions = sliderOptions;
+  Menus.ensureVolume = ensureVolume;
   Shmel.Menus = Menus;
 })();

@@ -115,9 +115,15 @@
     const input = new Shmel.Input(canvas, renderer);
     const audio = new Shmel.Audio();
     audio.init();
-    // Выбор «Звук вкл/выкл» помним в браузере между запусками игры.
+    // Выбор «Звук вкл/выкл» и громкость помним в браузере между запусками игры.
+    function saveSound() {
+      Shmel.Save.write('sound', { muted: audio.muted, volume: audio.volume });
+    }
     const soundSave = Shmel.Save.read('sound');
-    if (soundSave && soundSave.data) audio.setMuted(!!soundSave.data.muted);
+    if (soundSave && soundSave.data) {
+      audio.setMuted(!!soundSave.data.muted);
+      if (soundSave.data.volume !== undefined) audio.setVolume(soundSave.data.volume);
+    }
     // Звуки игры: выстрел, подбор, пауза. Если файл не загрузился — просто тишина.
     audio.load({
       shoot: '../sounds/shoot.wav',
@@ -193,6 +199,10 @@
     });
 
     // Меню из проекта игры. Если раздела menus нет — работают старые окна.
+    // Старым играм без ползунка громкости добавляем его в меню сразу.
+    if (project.menus && typeof project.menus === 'object') {
+      Shmel.Menus.ensureVolume(project.menus);
+    }
     const menus = project.menus && typeof project.menus === 'object'
       ? new Shmel.Menus(project.menus, {
         onAction: function (action, button, menuId) {
@@ -201,6 +211,13 @@
         getText: function (action) {
           if (action === 'sound') return audio.muted ? 'Звук: выкл' : 'Звук: вкл';
           return null;
+        },
+        getVolume: function () {
+          return audio.volume;
+        },
+        onVolume: function (value) {
+          audio.setVolume(value);
+          saveSound();
         }
       })
       : null;
@@ -237,7 +254,7 @@
         game.switchScene('play');
       } else if (action === 'sound') {
         audio.setMuted(!audio.muted);
-        Shmel.Save.write('sound', { muted: audio.muted });
+        saveSound();
         if (menus) menus.refresh();
       } else if (action === 'close') {
         if (!playScene.started) {

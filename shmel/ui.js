@@ -135,6 +135,166 @@
     }
   }
 
+  // --- Ползунок ---
+
+  // Ползунок с подписью и числом процентов. Меняет значение мышью и пальцем:
+  // нажатие в любом месте ползунка сразу ставит новое значение, затем
+  // указатель можно вести вдоль ползунка. Как и кнопка, ползунок занимает
+  // указатель до отпускания.
+  class Slider {
+    // options:
+    //   x, y, w, h — место и размер в точках игры;
+    //   text       — подпись ('Громкость');
+    //   value      — значение от 0 до 1;
+    //   onChange   — функция(value), вызывается при изменении;
+    //   font, color, borderColor, trackColor, fillColor, knobColor, textColor — вид;
+    //   visible, enabled — показывать ли и можно ли двигать.
+    constructor(options) {
+      const o = options || {};
+      this.x = o.x || 0;
+      this.y = o.y || 0;
+      this.w = o.w || 260;
+      this.h = o.h || 44;
+      this.text = o.text === undefined ? '' : String(o.text);
+      this.value = Slider.clamp(o.value === undefined ? 0 : o.value);
+      this.onChange = o.onChange || null;
+
+      this.font = o.font || '13px monospace';
+      this.color = o.color || '#2b4a6f';
+      this.borderColor = o.borderColor || '#6fa8dc';
+      this.trackColor = o.trackColor || '#1d334f';
+      this.fillColor = o.fillColor || '#6fa8dc';
+      this.knobColor = o.knobColor || '#ffffff';
+      this.textColor = o.textColor || '#ffffff';
+
+      this.visible = o.visible !== false;
+      this.enabled = o.enabled !== false;
+      this.hover = false;        // мышь над ползунком
+      this._pointerId = null;    // указатель, который сейчас двигает ползунок
+    }
+
+    static clamp(v) {
+      const n = Number(v);
+      if (!isFinite(n)) return 0;
+      return Math.max(0, Math.min(1, n));
+    }
+
+    // Поменять подпись.
+    setText(text) {
+      this.text = String(text);
+      return this;
+    }
+
+    // Поставить значение без вызова onChange.
+    setValue(value) {
+      this.value = Slider.clamp(value);
+      return this;
+    }
+
+    // Надпись: «Громкость: 70%».
+    label() {
+      const percent = Math.round(this.value * 100);
+      return (this.text ? this.text + ': ' : '') + percent + '%';
+    }
+
+    // Точка (x, y) внутри ползунка.
+    contains(x, y) {
+      return x >= this.x && x <= this.x + this.w && y >= this.y && y <= this.y + this.h;
+    }
+
+    // Ползунок двигают прямо сейчас.
+    isPressed() {
+      return this._pointerId !== null;
+    }
+
+    // Снять нажатие без вызова onChange.
+    reset() {
+      this._pointerId = null;
+      return this;
+    }
+
+    _knobRadius() {
+      return Math.max(6, Math.min(9, Math.floor(this.h / 5)));
+    }
+
+    // Края шкалы с отступом под кружок.
+    _track() {
+      const pad = this._knobRadius() + 2;
+      const left = this.x + pad;
+      const width = Math.max(1, this.w - pad * 2);
+      const r = this._knobRadius();
+      const cy = this.y + this.h - r - (this.h >= 40 ? 4 : 3);
+      return { left: left, width: width, cy: cy, r: r };
+    }
+
+    // Обновить состояние ползунка за кадр. Возвращает false (это не кнопка).
+    update(input) {
+      const m = input.mouse;
+      this.hover = !!(this.visible && this.enabled && m && m.inside && this.contains(m.x, m.y));
+      if (!this.visible || !this.enabled) {
+        this._pointerId = null;
+        return false;
+      }
+      const pointers = input.pointers;
+      if (this._pointerId === null) {
+        for (const id in pointers) {
+          const p = pointers[id];
+          if (p.justDown && this.contains(p.x, p.y)) {
+            p.justDown = false; // нажатие занято ползунком
+            this._pointerId = id;
+            this._setFromX(p.x);
+            break;
+          }
+        }
+      }
+      if (this._pointerId !== null) {
+        const p = pointers[this._pointerId];
+        if (!p || (!p.down && !p.justUp)) {
+          // Указатель пропал без отпускания (например, окно потеряло фокус).
+          this._pointerId = null;
+        } else {
+          this._setFromX(p.x);
+          if (p.justUp) {
+            p.justUp = false;
+            this._pointerId = null;
+          }
+        }
+      }
+      return false;
+    }
+
+    _setFromX(px) {
+      const t = this._track();
+      const v = Math.round(Slider.clamp((px - t.left) / t.width) * 100) / 100;
+      if (v === this.value) return;
+      this.value = v;
+      if (typeof this.onChange === 'function') this.onChange(v);
+    }
+
+    // Нарисовать подложку, подпись, шкалу и кружок.
+    render(renderer) {
+      if (!this.visible) return;
+      renderer.rect(this.x - 2, this.y - 2, this.w + 4, this.h + 4, this.borderColor);
+      renderer.rect(this.x, this.y, this.w, this.h, this.color);
+
+      const t = this._track();
+      const labelTop = this.y + (this.h >= 40 ? 4 : 2);
+      renderer.text(this.label(), this.x + this.w / 2, labelTop, {
+        font: this.font,
+        color: this.textColor,
+        align: 'center',
+        baseline: 'top'
+      });
+
+      const trackH = 6;
+      renderer.rect(t.left, t.cy - trackH / 2, t.width, trackH, this.trackColor);
+      const knobX = t.left + this.value * t.width;
+      renderer.rect(t.left, t.cy - trackH / 2, knobX - t.left, trackH, this.fillColor);
+      renderer.circle(knobX, t.cy, t.r, this.borderColor);
+      renderer.circle(knobX, t.cy, Math.max(2, t.r - 2), this.knobColor);
+    }
+  }
+
   // --- Меню ---
 
   class Menu {
@@ -220,5 +380,6 @@
   }
 
   Shmel.Button = Button;
+  Shmel.Slider = Slider;
   Shmel.Menu = Menu;
 })();
