@@ -75,6 +75,25 @@
       ctx.drawImage(img, x, y, dw, dh);
     }
 
+    // Кадр из таблицы-картинки (спрайт-листа).
+    // sx, sy, sw, sh — прямоугольник кадра внутри картинки;
+    // dx, dy, dw, dh — куда и какого размера рисовать в игре;
+    // flipX — отразить кадр по горизонтали (персонаж смотрит влево).
+    frame(img, sx, sy, sw, sh, dx, dy, dw, dh, flipX) {
+      const ctx = this.ctx;
+      ctx.imageSmoothingEnabled = false;
+      if (!flipX) {
+        ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+        return;
+      }
+      // Переносим начало координат на правый край кадра и отражаем ось X.
+      ctx.save();
+      ctx.translate(dx + dw, dy);
+      ctx.scale(-1, 1);
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+      ctx.restore();
+    }
+
     // Текст. options: font, color, align, baseline.
     text(str, x, y, options) {
       const ctx = this.ctx;

@@ -1,7 +1,7 @@
 # «Шмель» — браузерный игровой движок
 
 Чистый JavaScript + Canvas 2D, без сборщиков и внешних библиотек.
-Этап 1: каркас. Этап 2, шаг 1: касания пальцем и виртуальный джойстик.
+Этап 1: каркас. Этап 2: касания пальцем и джойстик, спрайты и анимация.
 
 ## Как запустить
 
@@ -24,13 +24,17 @@ npx serve shmel
   (по умолчанию левая половина экрана) становится джойстиком: основание
   появляется под пальцем. `joystick.x` и `joystick.y` — наклон от -1 до 1.
 - `render.js` — холст с подгонкой под окно, чёткие пиксели, прямоугольник,
-  круг, картинка, текст.
+  круг, картинка, кадр из таблицы с переворотом (`frame`), текст.
+- `sprites.js` — загрузка картинок до старта сцены (`Assets`), таблица кадров
+  (`SpriteSheet`) и анимация (`Sprite`).
 - `save.js` — запись и чтение в localStorage под ключом `shmel:save:<слот>`.
   Формат: `{ v, rev, savedAt, data }`. Хранит версию формата и номер ревизии.
   Это только копия на устройстве; основной прогресс позже будет на сервере.
 - `audio.js` — заглушка звука с пустыми методами.
-- `index.html` — демо-сцена 640×360: движение стрелками, WASD или джойстиком,
-  пауза на P, счётчик кадров, кнопка проверки сохранения.
+- `index.html` — демо-сцена 640×360: пчела-спрайт летает по стрелкам, WASD
+  или джойстику, поворачивается по горизонтали, машет крыльями; пауза на P,
+  счётчик кадров, кнопка проверки сохранения.
+- `demo-bee.png` — таблица кадров пчелы для демо: 5 кадров 16×16 в ряд.
 
 ## Подключение в своей игре
 
@@ -38,13 +42,14 @@ npx serve shmel
 <script src="../shmel/core.js"></script>
 <script src="../shmel/input.js"></script>
 <script src="../shmel/render.js"></script>
+<script src="../shmel/sprites.js"></script>
 <script src="../shmel/save.js"></script>
 <script src="../shmel/audio.js"></script>
 <script src="../shmel/joystick.js"></script>
 ```
 
 Все классы доступны через `window.Shmel`: `Game`, `Input`, `Renderer`,
-`Save`, `Audio`, `Joystick`.
+`Assets`, `SpriteSheet`, `Sprite`, `Save`, `Audio`, `Joystick`.
 
 На странице с холстом нужен CSS `canvas { touch-action: none; }`, иначе
 браузер на телефоне будет прокручивать страницу пальцем.
@@ -77,3 +82,60 @@ joystick.render(renderer);
 `zone: 'left'` оставляет правую половину экрана свободной для кнопок и кликов:
 второй палец не мешает джойстику. `joystick.reset()` отпускает джойстик
 (например, при переключении сцены).
+
+## Картинки, спрайты и анимация
+
+Загрузка картинок до старта сцены:
+
+```js
+Shmel.Assets.load({ bee: 'demo-bee.png', map: 'map.png' }).then(function (images) {
+  // images.bee — готовая картинка; она же доступна как Shmel.Assets.get('bee')
+  game.addScene('demo', demoScene);
+  game.switchScene('demo');
+  game.start();
+}).catch(function (err) {
+  // err.message — какой файл не загрузился
+});
+```
+
+Таблица кадров — одна картинка, поделённая на клетки одного размера:
+
+```js
+const sheet = new Shmel.SpriteSheet(images.bee, {
+  frameW: 16, frameH: 16, // размер клетки; cols и rows считаются сами
+  margin: 0, spacing: 0   // отступ от края и промежуток между клетками
+});
+sheet.count;            // всего кадров
+sheet.frameRect(0);     // { x, y, w, h } кадра в пикселях картинки
+```
+
+Анимация — клипы из кадров таблицы:
+
+```js
+const bee = new Shmel.Sprite(sheet, {
+  scale: 3,        // увеличение при рисовании
+  flipX: false,    // отразить по горизонтали
+  clips: {
+    fly:  { frames: [0, 1, 2, 3], fps: 12, loop: true },
+    hit:  { frames: [4], fps: 1, loop: false },  // без повтора: finished = true
+    idle: { frames: [4] }                        // fps по умолчанию 8, loop = true
+  },
+  clip: 'idle'
+});
+
+bee.play('fly');          // включить клип (повторный вызов не сбрасывает кадр)
+bee.update(dt);           // двигать анимацию, вызывать в update сцены
+bee.draw(renderer, x, y); // нарисовать, x и y — левый верхний угол
+bee.draw(renderer, x, y, { flipX: true }); // отражённый кадр на один вызов
+bee.frame();              // номер кадра таблицы, который видно сейчас
+bee.finished;             // true, если клип без повтора доиграл
+bee.stop();               // остановить на текущем кадре
+```
+
+Если у клипа не указать `frames`, берутся все кадры таблицы подряд.
+
+## Рисование кадра таблицы напрямую
+
+`Renderer.frame(img, sx, sy, sw, sh, dx, dy, dw, dh, flipX)` рисует часть
+картинки (`sx, sy, sw, sh`) в прямоугольник игры (`dx, dy, dw, dh`).
+`flipX = true` отражает кадр по горизонтали. Сглаживание всегда выключено.

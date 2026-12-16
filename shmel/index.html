@@ -59,6 +59,7 @@
 <script src="core.js"></script>
 <script src="input.js"></script>
 <script src="render.js"></script>
+<script src="sprites.js"></script>
 <script src="save.js"></script>
 <script src="audio.js"></script>
 <script src="joystick.js"></script>
@@ -71,9 +72,12 @@
   // Логическое разрешение демо-сцены.
   const WIDTH = 640;
   const HEIGHT = 360;
-  // Скорость движения прямоугольника, пикселей в секунду.
+  // Скорость движения пчелы, пикселей в секунду.
   const SPEED = 180;
-  const SIZE = 48;
+  // Пчела: кадр таблицы 16x16, на экране увеличиваем в 3 раза -> 48x48.
+  const BEE_FRAME = 16;
+  const BEE_SCALE = 3;
+  const SIZE = BEE_FRAME * BEE_SCALE;
 
   const canvas = document.getElementById('screen');
   const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
@@ -83,11 +87,18 @@
   // Джойстик: первый палец в левой половине холста управляет движением.
   const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
 
-  // --- Демо-сцена: прямоугольник, которым можно управлять ---
+  const resultEl = document.getElementById('save-result');
+  const buttonEl = document.getElementById('save-test');
+
+  // Пчела-игрок. Появится после загрузки картинки (ниже).
+  let bee = null;
+
+  // --- Демо-сцена: пчела, которой можно управлять ---
 
   const demoScene = {
     enter() {
       this.player = { x: (WIDTH - SIZE) / 2, y: (HEIGHT - SIZE) / 2 };
+      this.facing = 1; // 1 — смотрит вправо, -1 — влево
     },
 
     // Вызывается каждый кадр, даже на паузе: здесь ловим клавишу паузы.
@@ -120,9 +131,19 @@
       p.x += dx * SPEED * dt;
       p.y += dy * SPEED * dt;
 
-      // Не даём прямоугольнику выйти за пределы холста.
+      // Не даём пчеле выйти за пределы холста.
       p.x = Math.max(0, Math.min(WIDTH - SIZE, p.x));
       p.y = Math.max(0, Math.min(HEIGHT - SIZE, p.y));
+
+      const moving = Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01;
+
+      // Смотрим в сторону движения по горизонтали.
+      if (dx < -0.01) this.facing = -1;
+      else if (dx > 0.01) this.facing = 1;
+
+      // Анимация: в полёте машет крыльями, на месте — кадр покоя.
+      bee.play(moving ? 'fly' : 'idle');
+      bee.update(dt);
 
       // По клику мыши рисуем круг в месте клика.
       if (input.clicked && input.clickSource === 'mouse') {
@@ -143,9 +164,8 @@
         r.circle(this.click.x, this.click.y, 12, '#e0a030');
       }
 
-      // Игрок.
-      r.rect(p.x, p.y, SIZE, SIZE, '#4fc3f7');
-      r.rect(p.x + 8, p.y + 8, SIZE - 16, SIZE - 16, '#1b2230');
+      // Пчела: кадр из таблицы, при движении влево — отражённый.
+      bee.draw(r, p.x, p.y, { flipX: this.facing < 0 });
 
       // Счётчик кадров и подсказки.
       r.text('FPS: ' + game.fps, 8, 8, { font: '20px monospace', color: '#ffffff' });
@@ -167,14 +187,8 @@
     }
   };
 
-  game.addScene('demo', demoScene);
-  game.switchScene('demo');
-  game.start();
-
   // --- Проверка сохранения ---
 
-  const resultEl = document.getElementById('save-result');
-  const buttonEl = document.getElementById('save-test');
   let counter = 0;
 
   buttonEl.addEventListener('click', function () {
@@ -191,6 +205,27 @@
       ', прочитано: ' + rec.data.number +
       ', ревизия: ' + rec.rev +
       (rec.data.number === counter ? ' — совпадает.' : ' — НЕ совпадает!');
+  });
+
+  // --- Загрузка картинок до старта сцены ---
+
+  // Таблица кадров пчелы: demo-bee.png, 5 кадров 16x16 в ряд.
+  // Кадры 0-3 — взмахи крыльев, кадр 4 — покой (крылья сложены).
+  Shmel.Assets.load({ bee: 'demo-bee.png' }).then(function (images) {
+    const sheet = new Shmel.SpriteSheet(images.bee, { frameW: BEE_FRAME, frameH: BEE_FRAME });
+    bee = new Shmel.Sprite(sheet, {
+      scale: BEE_SCALE,
+      clips: {
+        fly: { frames: [0, 1, 2, 3], fps: 12, loop: true },
+        idle: { frames: [4], fps: 1, loop: true }
+      },
+      clip: 'idle'
+    });
+    game.addScene('demo', demoScene);
+    game.switchScene('demo');
+    game.start();
+  }).catch(function (err) {
+    resultEl.textContent = 'Ошибка загрузки картинки: ' + err.message;
   });
 })();
 </script>
