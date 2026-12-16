@@ -1,0 +1,96 @@
+// Рендер «Шмель»: холст Canvas 2D с подгонкой под окно.
+// У холста фиксированное логическое разрешение (width x height),
+// а на экране он растягивается под окно с сохранением пропорций.
+// Сглаживание выключено, поэтому пиксели остаются чёткими.
+(function () {
+  'use strict';
+
+  const Shmel = window.Shmel || (window.Shmel = {});
+
+  class Renderer {
+    constructor(canvas, width, height) {
+      this.canvas = canvas;
+      this.width = width || 320;
+      this.height = height || 180;
+      this.ctx = canvas.getContext('2d');
+
+      canvas.width = this.width;
+      canvas.height = this.height;
+
+      this._onResize = () => this.resize();
+      window.addEventListener('resize', this._onResize);
+      this.resize();
+    }
+
+    // Подогнать размер холста на экране под окно браузера.
+    resize() {
+      const maxW = window.innerWidth;
+      const maxH = window.innerHeight;
+      const scale = Math.min(maxW / this.width, maxH / this.height);
+      // Размер в целых пикселях, чтобы не было размытых краёв.
+      const cssW = Math.max(1, Math.floor(this.width * scale));
+      const cssH = Math.max(1, Math.floor(this.height * scale));
+
+      const style = this.canvas.style;
+      style.width = cssW + 'px';
+      style.height = cssH + 'px';
+      style.imageRendering = 'pixelated';
+    }
+
+    // Очистить весь экран цветом.
+    clear(color) {
+      const ctx = this.ctx;
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = 1;
+      if (color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, this.width, this.height);
+      } else {
+        ctx.clearRect(0, 0, this.width, this.height);
+      }
+    }
+
+    // Прямоугольник.
+    rect(x, y, w, h, color) {
+      const ctx = this.ctx;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    // Круг (заполненный).
+    circle(x, y, radius, color) {
+      const ctx = this.ctx;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Картинка. Если w и h не указаны, берётся натуральный размер картинки.
+    image(img, x, y, w, h) {
+      const ctx = this.ctx;
+      ctx.imageSmoothingEnabled = false;
+      const dw = w === undefined ? img.width : w;
+      const dh = h === undefined ? img.height : h;
+      ctx.drawImage(img, x, y, dw, dh);
+    }
+
+    // Текст. options: font, color, align, baseline.
+    text(str, x, y, options) {
+      const ctx = this.ctx;
+      const o = options || {};
+      ctx.font = o.font || '8px monospace';
+      ctx.fillStyle = o.color || '#ffffff';
+      ctx.textAlign = o.align || 'left';
+      ctx.textBaseline = o.baseline || 'top';
+      ctx.fillText(String(str), x, y);
+    }
+
+    // Отключить обработчики при необходимости.
+    destroy() {
+      window.removeEventListener('resize', this._onResize);
+    }
+  }
+
+  Shmel.Renderer = Renderer;
+})();
