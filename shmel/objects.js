@@ -90,7 +90,9 @@
     //   input    — Input (нужен механике player);
     //   joystick — Joystick (необязательно, для player);
     //   onEvent  — функция(name, data, world) для событий:
-    //              'shoot', 'damage', 'destroyed', 'pickup'.
+    //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door'.
+    // Объект со свойством solid = true (закрытая дверь) не пропускает другие
+    // объекты и пули. Объект со свойством hidden = true не рисуется.
     constructor(options) {
       const o = options || {};
       this.map = o.map || null;
@@ -213,6 +215,77 @@
       }
     }
 
+    // Стена ли в точке мира: стена карты или закрытая дверь (solid).
+    isSolidAt(x, y) {
+      if (this.map && this.map.isSolidAt(x, y)) return true;
+      for (let i = 0; i < this.objects.length; i++) {
+        const o = this.objects[i];
+        if (!o.alive || !o.solid) continue;
+        if (x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h) return true;
+      }
+      return false;
+    }
+
+    // Двинуть объект box {x, y, w, h} на dx, dy пикселей, не пуская его
+    // в стены карты и в закрытые двери (объекты со свойством solid = true).
+    // Оси обрабатываются по очереди: вдоль препятствия объект скользит.
+    moveBox(box, dx, dy) {
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 8));
+      for (let i = 0; i < steps; i++) {
+        if (dx) this._moveAxis(box, dx / steps, 0);
+        if (dy) this._moveAxis(box, 0, dy / steps);
+      }
+      return box;
+    }
+
+    // Сдвинуть box по одной оси и встать вплотную к препятствию.
+    _moveAxis(box, dx, dy) {
+      const startX = box.x;
+      const startY = box.y;
+      box.x += dx;
+      box.y += dy;
+      if (!this._boxBlocked(box)) return;
+      // Ищем наибольшее смещение без столкновения — встаём вплотную.
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 10; i++) {
+        const mid = (lo + hi) / 2;
+        box.x = startX + dx * mid;
+        box.y = startY + dy * mid;
+        if (this._boxBlocked(box)) hi = mid;
+        else lo = mid;
+      }
+      box.x = startX + dx * lo;
+      box.y = startY + dy * lo;
+    }
+
+    // Пересекает ли прямоугольник стену карты или закрытую дверь.
+    _boxBlocked(box) {
+      const eps = 0.001;
+      const x0 = box.x;
+      const y0 = box.y;
+      const x1 = box.x + box.w - eps;
+      const y1 = box.y + box.h - eps;
+      if (this.map) {
+        const ts = this.map.tileSize;
+        const c0 = Math.floor(x0 / ts);
+        const c1 = Math.floor(x1 / ts);
+        const r0 = Math.floor(y0 / ts);
+        const r1 = Math.floor(y1 / ts);
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            if (this.map.isSolid(c, r)) return true;
+          }
+        }
+      }
+      for (let i = 0; i < this.objects.length; i++) {
+        const o = this.objects[i];
+        if (!o.alive || !o.solid || o === box) continue;
+        if (x0 < o.x + o.w && x1 > o.x && y0 < o.y + o.h && y1 > o.y) return true;
+      }
+      return false;
+    }
+
     // Нарисовать объекты. camera — Camera или null (без камеры).
     render(renderer, camera) {
       const camX = camera ? camera.x : 0;
@@ -228,7 +301,7 @@
 
       for (let i = 0; i < list.length; i++) {
         const obj = list[i];
-        if (!obj.alive) continue;
+        if (!obj.alive || obj.hidden) continue;
         const sx = obj.x - camX;
         const sy = obj.y - camY;
         if (sx + obj.w < 0 || sy + obj.h < 0 || sx > renderer.width || sy > renderer.height) continue;
@@ -307,12 +380,7 @@
         dx /= len;
         dy /= len;
       }
-      if (world.map) {
-        world.map.moveBox(obj, dx * speed * dt, dy * speed * dt);
-      } else {
-        obj.x += dx * speed * dt;
-        obj.y += dy * speed * dt;
-      }
+      world.moveBox(obj, dx * speed * dt, dy * speed * dt);
       // Смотрит туда, куда едет. Механика shoot может повернуть к цели.
       if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
         obj.angle = Math.atan2(dy, dx);
@@ -394,7 +462,7 @@
 
         const cx = obj.x + obj.w / 2;
         const cy = obj.y + obj.h / 2;
-        if (world.map && world.map.isSolidAt(cx, cy)) {
+        if (world.isSolidAt(cx, cy)) {
           world.remove(obj);
           return;
         }
@@ -446,12 +514,10 @@
       const beforeX = obj.x;
       const beforeY = obj.y;
       if (axis === 'y') {
-        if (world.map) world.map.moveBox(obj, 0, step);
-        else obj.y += step;
+        world.moveBox(obj, 0, step);
         obj.angle = st.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
       } else {
-        if (world.map) world.map.moveBox(obj, step, 0);
-        else obj.x += step;
+        world.moveBox(obj, step, 0);
         obj.angle = st.dir > 0 ? 0 : Math.PI;
       }
 
@@ -493,6 +559,121 @@
       world.score += score;
       world.emit('pickup', { obj: obj, player: player, score: score, heal: heal });
       world.remove(obj);
+    }
+  });
+
+  // Таймер: считает время игры. Обратный отсчёт (mode 'down') в конце
+  // посылает событие 'timeout'; секундомер (mode 'up') считает вверх.
+  // params:
+  //   time  — время в секундах (60);
+  //   mode  — 'down' (до нуля) или 'up' (вверх);
+  //   show  — показывать время на экране (true);
+  //   x, y  — место надписи на экране в точках игры (8, 72);
+  //   size  — размер текста (16);
+  //   color — цвет текста ('#ffffff').
+  function formatClock(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  Mechanics.define('timer', {
+    init(obj, p) {
+      const time = p.time === undefined ? 60 : Math.max(0, Number(p.time) || 0);
+      obj.m.timer = { left: time, elapsed: 0, done: false };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.timer;
+      if (st.done) return;
+      if (p.mode === 'up') {
+        st.elapsed += dt;
+        return;
+      }
+      st.left -= dt;
+      if (st.left <= 0) {
+        st.left = 0;
+        st.done = true;
+        world.emit('timeout', { obj: obj });
+      }
+    },
+    render(obj, p, r, camera) {
+      if (!camera || p.show === false) return;
+      const st = obj.m.timer;
+      if (!st) return;
+      const text = 'Время: ' + formatClock(p.mode === 'up' ? st.elapsed : Math.ceil(st.left));
+      const size = Number(p.size) > 0 ? Number(p.size) : 16;
+      r.text(text, p.x === undefined ? 8 : Number(p.x) || 0, p.y === undefined ? 72 : Number(p.y) || 0, {
+        font: size + 'px monospace',
+        color: p.color || '#ffffff'
+      });
+    }
+  });
+
+  // Счётчик очков на экране: надпись «Подпись: очки» поверх игры.
+  // params: text — подпись ('Очки'); x, y — место на экране (8, 48);
+  // size — размер текста (16); color — цвет ('#ffffff').
+  Mechanics.define('hudscore', {
+    render(obj, p, r, camera, world) {
+      if (!camera) return;
+      const title = p.text === undefined ? 'Очки' : String(p.text);
+      const score = world ? world.score : 0;
+      const size = Number(p.size) > 0 ? Number(p.size) : 16;
+      r.text(title + ': ' + score, p.x === undefined ? 8 : Number(p.x) || 0,
+        p.y === undefined ? 48 : Number(p.y) || 0, {
+          font: size + 'px monospace',
+          color: p.color || '#ffffff'
+        });
+    }
+  });
+
+  // Дверь: не пропускает игрока и пули, пока закрыта.
+  // params:
+  //   open  — когда открыть: 'score' (набрать очки), 'pickups' (все предметы
+  //           собраны), 'time' (через время);
+  //   score — сколько очков нужно (10);
+  //   after — через сколько секунд открыть (5).
+  // У закрытой двери obj.solid = true, у открытой obj.hidden = true.
+  // При открытии посылается событие 'door'.
+  Mechanics.define('door', {
+    init(obj, p) {
+      obj.solid = true;
+      obj.hidden = false;
+      obj.m.door = { open: false, time: 0 };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.door;
+      if (st.open) return;
+      const mode = p.open || 'score';
+      let openNow = false;
+      if (mode === 'time') {
+        st.time += dt;
+        const after = p.after === undefined ? 5 : Number(p.after);
+        if (st.time >= after) openNow = true;
+      } else if (mode === 'pickups') {
+        // Открыть, когда на карте не осталось предметов с механикой pickup.
+        let left = 0;
+        for (let i = 0; i < world.objects.length; i++) {
+          const o = world.objects[i];
+          if (!o.alive || o === obj) continue;
+          for (let j = 0; j < o.mechanics.length; j++) {
+            if (o.mechanics[j].params && o.mechanics[j].params.type === 'pickup') {
+              left++;
+              break;
+            }
+          }
+        }
+        if (left === 0) openNow = true;
+      } else {
+        const need = p.score === undefined ? 10 : Number(p.score);
+        if (world.score >= need) openNow = true;
+      }
+      if (openNow) {
+        st.open = true;
+        obj.solid = false;
+        obj.hidden = true;
+        world.emit('door', { obj: obj });
+      }
     }
   });
 

@@ -250,6 +250,7 @@
     <button id="tab-map" class="active" type="button">Карта</button>
     <button id="tab-menu" type="button">Меню</button>
     <button id="tab-sound" type="button">Звуки</button>
+    <button id="tab-rules" type="button">Правила</button>
   </div>
   <div class="top-actions">
     <span id="status" class="status"></span>
@@ -362,6 +363,19 @@
   </section>
 </main>
 
+<main id="rules-view" class="layout hidden-view">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Правила игры</span>
+    </div>
+    <div id="rules-form" class="form"></div>
+    <div class="hint">
+      Условие победы выбирается здесь. Таймер, дверь и счётчик очков на экране — это механики объектов:
+      добавьте их блюпринту на вкладке «Карта» и поставьте объект на карту.
+    </div>
+  </section>
+</main>
+
 <div id="json-panel" class="overlay hidden">
   <div class="json-box">
     <div class="section-title">Код проекта (JSON)</div>
@@ -382,6 +396,7 @@
   Вкладка «Меню»: слева экран игры 640×360 с кнопками меню, справа список
   меню и кнопок, их текст, действие, цвета и фон.
   Вкладка «Звуки»: список звуков игры, загрузка своих звуков и музыки.
+  Вкладка «Правила»: условие победы (враги, очки, предметы, таймер, без победы).
   Кнопка «Играть» открывает универсальную страницу игры (../play/index.html)
   с этим проектом. Проект хранится в браузере (localStorage, слот project).
 -->
@@ -425,6 +440,15 @@
     pickup: '../sounds/pickup.wav',
     pause: '../sounds/pause.wav'
   };
+
+  // Условия победы для вкладки «Правила».
+  const WIN_RULES = [
+    ['enemies', 'Уничтожить всех врагов'],
+    ['score', 'Набрать очки'],
+    ['pickups', 'Собрать все предметы'],
+    ['timer', 'Дожить до конца таймера'],
+    ['none', 'Без победы']
+  ];
 
   // Описание механик для формы: какие поля показывать и что писать в подсказках.
   const MECHANICS = [
@@ -474,11 +498,44 @@
         { key: 'heal', label: 'Лечение', def: 0, min: 0, max: 10000, step: 1 },
         { key: 'sound', label: 'Звук подбора', type: 'sound', def: 'pickup' }
       ]
+    },
+    {
+      type: 'door', title: 'Дверь (открывается)', fields: [
+        {
+          key: 'open', label: 'Когда открыть', type: 'select', def: 'score',
+          options: [['score', 'когда набрано очков'], ['pickups', 'когда собраны все предметы'], ['time', 'через время, сек']]
+        },
+        { key: 'score', label: 'Сколько очков', def: 10, min: 1, max: 100000, step: 1 },
+        { key: 'after', label: 'Через сколько секунд', def: 5, min: 0.5, max: 3600, step: 0.5 }
+      ]
+    },
+    {
+      type: 'timer', title: 'Таймер', fields: [
+        { key: 'time', label: 'Время, сек', def: 60, min: 1, max: 3600, step: 1 },
+        {
+          key: 'mode', label: 'Режим', type: 'select', def: 'down',
+          options: [['down', 'до нуля'], ['up', 'вверх']]
+        },
+        { key: 'show', label: 'Показывать на экране', type: 'checkbox', def: true },
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 72, min: 0, max: 360, step: 1 },
+        { key: 'size', label: 'Размер текста', def: 16, min: 8, max: 48, step: 1 },
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
+      ]
+    },
+    {
+      type: 'hudscore', title: 'Счётчик очков на экране', fields: [
+        { key: 'text', label: 'Подпись', type: 'text', def: 'Очки' },
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 48, min: 0, max: 360, step: 1 },
+        { key: 'size', label: 'Размер текста', def: 16, min: 8, max: 48, step: 1 },
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
+      ]
     }
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'shoot', 'pickup', 'bullet', 'player'];
+  const ADD_ORDER = ['health', 'patrol', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -586,11 +643,17 @@
     };
   }
 
+  // Правила игры по умолчанию: победа — уничтожить всех врагов.
+  function defaultRules() {
+    return { win: 'enemies', score: 30 };
+  }
+
   // ===== Проект по умолчанию (танковое демо) =====
   function defaultProject() {
     return {
       version: 1,
       title: 'Танки',
+      rules: defaultRules(),
       menus: defaultMenus(),
       images: {
         tankPlayer: '../tanks/tank-player.png',
@@ -700,6 +763,16 @@
     if (!p.title) p.title = 'Без названия';
     const cols = p.map.rows[0].length;
     const rowsCount = p.map.rows.length;
+
+    // Правила игры: старым играм — победа «уничтожить всех врагов».
+    if (!p.rules || typeof p.rules !== 'object' || Array.isArray(p.rules)) p.rules = defaultRules();
+    let winOk = false;
+    for (let i = 0; i < WIN_RULES.length; i++) {
+      if (WIN_RULES[i][0] === p.rules.win) winOk = true;
+    }
+    if (!winOk) p.rules.win = 'enemies';
+    const scoreTarget = Math.floor(Number(p.rules.score));
+    p.rules.score = isFinite(scoreTarget) ? Math.max(1, Math.min(1000000, scoreTarget)) : 30;
 
     // Звуки: встроенные есть всегда, свои — по желанию.
     if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
@@ -880,9 +953,12 @@
   const tabMapBtn = document.getElementById('tab-map');
   const tabMenuBtn = document.getElementById('tab-menu');
   const tabSoundBtn = document.getElementById('tab-sound');
+  const tabRulesBtn = document.getElementById('tab-rules');
   const mapViewEl = document.getElementById('map-view');
   const menuViewEl = document.getElementById('menu-view');
   const soundViewEl = document.getElementById('sound-view');
+  const rulesViewEl = document.getElementById('rules-view');
+  const rulesFormEl = document.getElementById('rules-form');
   const soundListEl = document.getElementById('sound-list');
   const uploadSoundBtn = document.getElementById('upload-sound');
   const soundFileInput = document.getElementById('sound-file');
@@ -1256,6 +1332,12 @@
           html += '<span class="inline-row"><select data-mech="' + i + '" data-key="' + esc(field.key) + '">' +
             soundOptionsHtml(value, 'Без звука') + '</select>' +
             '<button type="button" data-play-sound title="Прослушать">▶</button></span>';
+        } else if (field.type === 'text') {
+          html += '<input type="text" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
+            ' value="' + esc(value) + '">';
+        } else if (field.type === 'color') {
+          html += '<input type="color" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
+            ' value="' + esc(colorValue(value, '#ffffff')) + '">';
         } else {
           html += '<input type="number" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
             ' min="' + field.min + '" max="' + field.max + '" step="' + field.step + '"' +
@@ -1443,7 +1525,8 @@
       }
       if (t.type === 'checkbox') {
         m[key] = t.checked;
-      } else if (field && (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound')) {
+      } else if (field && (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound' ||
+          field.type === 'text' || field.type === 'color')) {
         m[key] = t.value;
       } else {
         const v = parseFloat(t.value);
@@ -1868,15 +1951,19 @@
     mapViewEl.classList.toggle('hidden-view', mode !== 'map');
     menuViewEl.classList.toggle('hidden-view', mode !== 'menu');
     soundViewEl.classList.toggle('hidden-view', mode !== 'sound');
+    rulesViewEl.classList.toggle('hidden-view', mode !== 'rules');
     tabMapBtn.className = mode === 'map' ? 'active' : '';
     tabMenuBtn.className = mode === 'menu' ? 'active' : '';
     tabSoundBtn.className = mode === 'sound' ? 'active' : '';
+    tabRulesBtn.className = mode === 'rules' ? 'active' : '';
     if (prev === 'sound' && mode !== 'sound') stopSoundPreview();
     if (mode === 'menu') {
       exitMenuPreview();
       rebuildMenuEditor();
     } else if (mode === 'sound') {
       rebuildSoundList();
+    } else if (mode === 'rules') {
+      rebuildRulesForm();
     }
   }
 
@@ -2479,6 +2566,63 @@
     if (del) deleteSound(del);
   });
 
+  // ===== Правила игры =====
+  function rebuildRulesForm() {
+    const rules = project.rules;
+    if (!rules) { rulesFormEl.innerHTML = ''; return; }
+    let winOptions = '';
+    for (let i = 0; i < WIN_RULES.length; i++) {
+      winOptions += '<option value="' + WIN_RULES[i][0] + '"' +
+        (rules.win === WIN_RULES[i][0] ? ' selected' : '') + '>' + WIN_RULES[i][1] + '</option>';
+    }
+    let html = '';
+    html += '<div class="form-row"><label>Условие победы</label>' +
+      '<select data-rule="win">' + winOptions + '</select></div>';
+    if (rules.win === 'score') {
+      html += '<div class="form-row"><label>Нужно очков</label>' +
+        '<input data-rule="score" type="number" min="1" max="1000000" step="1" value="' + esc(rules.score) + '"></div>';
+    }
+    let info = 'Игрок проигрывает, когда уничтожен объект с механикой «Игрок (управление)».';
+    if (rules.win === 'enemies') {
+      info += ' Победа — когда уничтожены все объекты чужой команды с механикой «Здоровье».';
+    } else if (rules.win === 'score') {
+      info += ' Победа — когда очки дойдут до нужного числа (очки даёт механика «Подбор предмета»).';
+    } else if (rules.win === 'pickups') {
+      info += ' Победа — когда на карте не останется объектов с механикой «Подбор предмета».';
+    } else if (rules.win === 'timer') {
+      info += ' Победа — когда таймер с обратным отсчётом («Таймер», режим «до нуля») дойдёт до нуля. Без такого таймера победы не будет.';
+    } else if (rules.win === 'none') {
+      info += ' Победы нет — игра идёт, пока игрок жив.';
+    }
+    if (rules.win !== 'timer') {
+      info += ' Таймер с обратным отсчётом в конце даёт поражение.';
+    }
+    html += '<p class="muted">' + info + '</p>';
+    rulesFormEl.innerHTML = html;
+  }
+
+  function onRulesEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset || !t.dataset.rule) return;
+    if (!project.rules) project.rules = defaultRules();
+    const field = t.dataset.rule;
+    if (field === 'win') {
+      project.rules.win = t.value;
+      saveProject();
+      rebuildRulesForm();
+      return;
+    }
+    if (field === 'score') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) project.rules.score = Math.max(1, Math.min(1000000, Math.floor(v)));
+    }
+    saveProject();
+  }
+
+  tabRulesBtn.addEventListener('click', function () { setView('rules'); });
+  rulesFormEl.addEventListener('input', onRulesEvent);
+  rulesFormEl.addEventListener('change', onRulesEvent);
+
   // ===== Запуск и смена игры =====
   let loopStarted = false;
   let loadToken = 0;
@@ -2507,6 +2651,7 @@
       rebuildForm();
       rebuildPreview();
       rebuildSoundList();
+      rebuildRulesForm();
       if (viewMode === 'menu') rebuildMenuEditor();
       if (!loopStarted) {
         loopStarted = true;

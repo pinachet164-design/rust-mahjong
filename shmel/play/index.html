@@ -72,6 +72,9 @@
   const HEIGHT = 360;
   const TILE = 32;
 
+  // Условия победы из правил игры (project.rules.win).
+  const WIN_MODES = ['enemies', 'score', 'pickups', 'timer', 'none'];
+
   const messageEl = document.getElementById('message');
 
   function showMessage(html) {
@@ -159,6 +162,14 @@
     const game = new Shmel.Game(renderer, input, audio);
     const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
     const camera = new Shmel.Camera(WIDTH, HEIGHT);
+
+    // Правила игры: условие победы. Старые проекты — как раньше, враги.
+    const rules = { win: 'enemies', score: 30 };
+    if (project.rules && typeof project.rules === 'object') {
+      if (WIN_MODES.indexOf(project.rules.win) !== -1) rules.win = project.rules.win;
+      const target = Number(project.rules.score);
+      if (isFinite(target) && target >= 1) rules.score = target;
+    }
 
     const fireButton = new Shmel.Button({
       x: WIDTH - 116,
@@ -350,10 +361,22 @@
         this.result = '';
         this.toast = null;
         this.enemyTotal = 0;
+        this.pickupTotal = 0;
+        this.hasCountdown = false;
         this.started = skipMain || !(menus && menus.has('main'));
         skipMain = false;
         if (menus) menus.close();
         if (!this.started) menus.show('main');
+
+        // Цели для победы: предметы и таймер с обратным отсчётом.
+        for (let i = 0; i < this.world.objects.length; i++) {
+          const ms = this.world.objects[i].mechanics || [];
+          for (let j = 0; j < ms.length; j++) {
+            const params = ms[j].params || {};
+            if (params.type === 'pickup') this.pickupTotal++;
+            if (params.type === 'timer' && params.mode !== 'up') this.hasCountdown = true;
+          }
+        }
 
         const player = this.world.player;
         if (player) {
@@ -400,6 +423,10 @@
         } else if (name === 'destroyed') {
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
+        } else if (name === 'timeout') {
+          if (!this.started || this.over) return;
+          // Таймер вышел: «дожить до конца таймера» — победа, иначе поражение.
+          this.finish(rules.win === 'timer' ? 'win' : 'lose');
         }
       },
 
@@ -470,16 +497,33 @@
           return;
         }
 
-        // Победа: все объекты чужой команды с здоровьем уничтожены.
-        if (p && this.enemyTotal > 0) {
-          let alive = 0;
-          for (let i = 0; i < this.world.objects.length; i++) {
-            const o = this.world.objects[i];
-            if (o.alive && o !== p && o.hp !== undefined && o.team && p.team && o.team !== p.team) {
-              alive++;
+        // Победа по условию из правил игры (project.rules.win).
+        if (p) {
+          if (rules.win === 'enemies' && this.enemyTotal > 0) {
+            let alive = 0;
+            for (let i = 0; i < this.world.objects.length; i++) {
+              const o = this.world.objects[i];
+              if (o.alive && o !== p && o.hp !== undefined && o.team && p.team && o.team !== p.team) {
+                alive++;
+              }
             }
+            if (alive === 0) this.finish('win');
+          } else if (rules.win === 'pickups' && this.pickupTotal > 0) {
+            let left = 0;
+            for (let i = 0; i < this.world.objects.length; i++) {
+              const o = this.world.objects[i];
+              if (!o.alive) continue;
+              for (let j = 0; j < o.mechanics.length; j++) {
+                if (o.mechanics[j].params && o.mechanics[j].params.type === 'pickup') {
+                  left++;
+                  break;
+                }
+              }
+            }
+            if (left === 0) this.finish('win');
+          } else if (rules.win === 'score' && this.world.score >= rules.score) {
+            this.finish('win');
           }
-          if (alive === 0) this.finish('win');
         }
       },
 
@@ -491,18 +535,35 @@
         const w = this.world;
         const p = w.player;
 
-        let hud = 'Очки: ' + w.score;
-        if (p && p.hp !== undefined) {
-          hud += '   Жизни: ' + Math.ceil(p.hp) + '/' + p.maxHp;
+        // Если на карте есть механика «Счётчик очков на экране», она сама
+        // рисует очки — тогда в верхней строке очки не повторяем.
+        let hasScoreBoard = false;
+        for (let i = 0; i < w.objects.length; i++) {
+          const ms = w.objects[i].mechanics || [];
+          for (let j = 0; j < ms.length; j++) {
+            if (ms[j].params && ms[j].params.type === 'hudscore') hasScoreBoard = true;
+          }
         }
-        r.text(hud, 8, 8, { font: '14px monospace', color: '#ffffff' });
+        let hud = hasScoreBoard ? '' : 'Очки: ' + w.score;
+        if (p && p.hp !== undefined) {
+          hud += (hud ? '   ' : '') + 'Жизни: ' + Math.ceil(p.hp) + '/' + p.maxHp;
+        }
+        if (hud) r.text(hud, 8, 8, { font: '14px monospace', color: '#ffffff' });
         r.text('Стрелки/WASD — ход. Пробел, мышь или «Огонь» — выстрел. P — пауза.', 8, 28, {
           font: '12px monospace',
           color: '#8fa0c0'
         });
 
+        let warnY = 46;
         if (!p) {
-          r.text('Нет объекта с механикой player — добавьте его в конструкторе.', 8, 46, {
+          r.text('Нет объекта с механикой player — добавьте его в конструкторе.', 8, warnY, {
+            font: '12px monospace',
+            color: '#ffb0a0'
+          });
+          warnY += 18;
+        }
+        if (rules.win === 'timer' && !this.hasCountdown) {
+          r.text('Условие победы — дожить до конца таймера, но таймера с обратным отсчётом на карте нет.', 8, warnY, {
             font: '12px monospace',
             color: '#ffb0a0'
           });
