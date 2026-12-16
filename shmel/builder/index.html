@@ -33,6 +33,20 @@
   .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .status { color: #7f8ca3; font-size: 12px; }
   .status.error { color: #ff9f7a; }
+  .projectbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    background: #141b28;
+    border-bottom: 1px solid #2a3448;
+  }
+  .projectbar .label { color: #9fb0cc; font-size: 12px; }
+  .projectbar .spacer { flex: 1; }
+  #project-select { min-width: 150px; }
+  #project-title { width: 180px; }
+  .hidden-file { display: none; }
   button {
     font: 14px monospace;
     color: #ffffff;
@@ -210,9 +224,20 @@
     <span id="status" class="status"></span>
     <button id="play-button" class="primary" type="button">Играть</button>
     <button id="json-button" type="button">Код проекта</button>
-    <button id="reset-button" type="button">Сброс</button>
   </div>
 </header>
+<div class="projectbar">
+  <span class="label">Игра:</span>
+  <select id="project-select" title="Список игр"></select>
+  <span class="label">Название:</span>
+  <input id="project-title" type="text" maxlength="60" title="Название игры">
+  <button id="new-project" type="button">+ Новая игра</button>
+  <button id="delete-project" class="danger" type="button">Удалить игру</button>
+  <span class="spacer"></span>
+  <button id="save-file" type="button">Сохранить в файл</button>
+  <button id="load-file" type="button">Загрузить из файла</button>
+  <input id="project-file" type="file" accept=".json,application/json" class="hidden-file">
+</div>
 
 <main class="layout">
   <section class="map-panel">
@@ -484,16 +509,119 @@
     return true;
   }
 
-  function loadProject() {
-    const record = Shmel.Save.read('project');
-    if (record && record.data && isValidProject(record.data)) return record.data;
-    const p = defaultProject();
-    Shmel.Save.write('project', p);
+  // Проверить проект и починить мелочи (например, после чтения файла).
+  // Возвращает проект или null, если это не проект игры.
+  function sanitizeProject(p) {
+    if (!isValidProject(p)) return null;
+    if (!p.title) p.title = 'Без названия';
+    const cols = p.map.rows[0].length;
+    const rowsCount = p.map.rows.length;
+    for (const name in p.blueprints) {
+      const bp = p.blueprints[name];
+      if (!bp || typeof bp !== 'object') return null;
+      if (!Array.isArray(bp.mechanics)) bp.mechanics = [];
+    }
+    p.level.objects = p.level.objects.filter(function (o) {
+      return o && typeof o.type === 'string' &&
+        typeof o.col === 'number' && typeof o.row === 'number' &&
+        o.col >= 0 && o.row >= 0 && o.col < cols && o.row < rowsCount;
+    });
     return p;
   }
 
+  // Новая игра: пустая арена 20x12, блюпринты как в демо, игрок в углу.
+  function makeNewProject(title) {
+    const demo = defaultProject();
+    const cols = 20;
+    const rows = 12;
+    const mapRows = [];
+    for (let r = 0; r < rows; r++) {
+      let line = '';
+      for (let c = 0; c < cols; c++) {
+        const border = r === 0 || r === rows - 1 || c === 0 || c === cols - 1;
+        line += border ? '#' : '.';
+      }
+      mapRows.push(line);
+    }
+    demo.title = title || 'Новая игра';
+    demo.map.rows = mapRows;
+    demo.level.objects = [{ type: 'playerTank', col: 2, row: 2 }];
+    return demo;
+  }
+
+  // Список игр хранится в слоте projects, каждая игра — в слоте project:<id>.
+  // Открытая игра дополнительно лежит в слоте project (её читает play/index.html).
+  function loadLibrary() {
+    const rec = Shmel.Save.read('projects');
+    if (rec && rec.data && Array.isArray(rec.data.projects)) {
+      const entries = [];
+      for (let i = 0; i < rec.data.projects.length; i++) {
+        const e = rec.data.projects[i];
+        if (!e || !e.id) continue;
+        const prec = Shmel.Save.read('project:' + e.id);
+        const p = prec ? sanitizeProject(prec.data) : null;
+        if (!p) continue;
+        entries.push({ id: String(e.id), title: p.title || 'Без названия' });
+      }
+      if (entries.length > 0) {
+        let active = rec.data.activeId;
+        let found = false;
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].id === active) found = true;
+        }
+        if (!found) active = entries[0].id;
+        return { activeId: active, projects: entries };
+      }
+    }
+
+    // Первый запуск или старая одиночная игра в слоте project.
+    const old = Shmel.Save.read('project');
+    let p = old ? sanitizeProject(old.data) : null;
+    if (!p) p = defaultProject();
+    if (!p.title) p.title = 'Танки';
+    const id = 'p1';
+    Shmel.Save.write('project:' + id, p);
+    Shmel.Save.write('project', p);
+    const lib = { activeId: id, projects: [{ id: id, title: p.title }] };
+    Shmel.Save.write('projects', lib);
+    return lib;
+  }
+
+  function loadActiveProject() {
+    const rec = Shmel.Save.read('project:' + activeId);
+    const p = rec ? sanitizeProject(rec.data) : null;
+    if (p) return p;
+    const fresh = makeNewProject('Новая игра');
+    Shmel.Save.write('project:' + activeId, fresh);
+    return fresh;
+  }
+
+  function nextProjectId(lib) {
+    let max = 0;
+    for (let i = 0; i < lib.projects.length; i++) {
+      const m = /^p(\d+)$/.exec(lib.projects[i].id);
+      if (m) max = Math.max(max, parseInt(m[1], 10));
+    }
+    return 'p' + (max + 1);
+  }
+
+  // Свободное имя игры: если такое уже есть, добавится « 2», « 3»…
+  function uniqueProjectTitle(base, lib) {
+    const name = String(base || '').trim() || 'Новая игра';
+    const used = {};
+    for (let i = 0; i < lib.projects.length; i++) {
+      used[String(lib.projects[i].title || '').toLowerCase()] = true;
+    }
+    if (!used[name.toLowerCase()]) return name;
+    let n = 2;
+    while (used[(name + ' ' + n).toLowerCase()]) n++;
+    return name + ' ' + n;
+  }
+
   // ===== Состояние конструктора =====
-  let project = loadProject();
+  let library = loadLibrary();
+  let activeId = library.activeId;
+  let project = loadActiveProject();
   let selectedName = Object.keys(project.blueprints)[0] || '';
   let tool = 'object';                 // 'object' | 'wall' | 'floor'
   let map = null;
@@ -507,7 +635,13 @@
   const statusEl = document.getElementById('status');
   const playButton = document.getElementById('play-button');
   const jsonButton = document.getElementById('json-button');
-  const resetButton = document.getElementById('reset-button');
+  const projectSelect = document.getElementById('project-select');
+  const titleInput = document.getElementById('project-title');
+  const newProjectBtn = document.getElementById('new-project');
+  const deleteProjectBtn = document.getElementById('delete-project');
+  const saveFileBtn = document.getElementById('save-file');
+  const loadFileBtn = document.getElementById('load-file');
+  const projectFileInput = document.getElementById('project-file');
   const toolObjectBtn = document.getElementById('tool-object');
   const toolWallBtn = document.getElementById('tool-wall');
   const toolFloorBtn = document.getElementById('tool-floor');
@@ -535,9 +669,17 @@
   }
 
   function saveProject() {
-    const ok = Shmel.Save.write('project', project);
-    if (ok) setStatus('Сохранено');
+    const ok1 = Shmel.Save.write('project:' + activeId, project);
+    const ok2 = Shmel.Save.write('project', project);
+    for (let i = 0; i < library.projects.length; i++) {
+      if (library.projects[i].id === activeId) {
+        library.projects[i].title = project.title || 'Без названия';
+      }
+    }
+    const ok3 = Shmel.Save.write('projects', library);
+    if (ok1 && ok2 && ok3) setStatus('Сохранено');
     else setStatus('Не удалось сохранить: хранилище заполнено?', true);
+    return ok1 && ok2 && ok3;
   }
 
   // ===== Карта и предпросмотр =====
@@ -1157,15 +1299,157 @@
   heightPlus.addEventListener('click', function () { resizeMap(0, 1); });
 
   // ===== Картинки проекта =====
-  function loadProjectImages() {
+  function loadProjectImages(token) {
     const names = Object.keys(project.images || {});
     return Promise.all(names.map(function (name) {
       return Shmel.Assets.loadImage(project.images[name]).then(function (img) {
-        Shmel.Assets.images[name] = img;
+        // Если за это время открыли другую игру, старую картинку не берём.
+        if (token === undefined || token === loadToken) Shmel.Assets.images[name] = img;
       }).catch(function () {
         // Нет картинки — объект рисуется цветом.
       });
     }));
+  }
+
+  // ===== Список игр и файлы =====
+  function rebuildProjectSelect() {
+    let html = '';
+    for (let i = 0; i < library.projects.length; i++) {
+      const e = library.projects[i];
+      html += '<option value="' + esc(e.id) + '"' + (e.id === activeId ? ' selected' : '') + '>' +
+        esc(e.title || 'Без названия') + '</option>';
+    }
+    projectSelect.innerHTML = html;
+    projectSelect.value = activeId;
+  }
+
+  function switchProject(id) {
+    if (!id || id === activeId) return;
+    const entry = library.projects.filter(function (e) { return e.id === id; })[0];
+    if (!entry) return;
+    saveProject();
+    const rec = Shmel.Save.read('project:' + id);
+    const p = rec ? sanitizeProject(rec.data) : null;
+    if (!p) {
+      setStatus('Не удалось открыть игру', true);
+      rebuildProjectSelect();
+      return;
+    }
+    activeId = id;
+    library.activeId = id;
+    project = p;
+    saveProject();
+    startWithProject();
+    setStatus('Открыта игра: ' + (p.title || 'Без названия'));
+  }
+
+  function createProject() {
+    saveProject();
+    const id = nextProjectId(library);
+    const title = uniqueProjectTitle('Новая игра', library);
+    const p = makeNewProject(title);
+    Shmel.Save.write('project:' + id, p);
+    library.projects.push({ id: id, title: title });
+    library.activeId = id;
+    activeId = id;
+    project = p;
+    saveProject();
+    startWithProject();
+    setStatus('Создана новая игра');
+  }
+
+  function deleteProject() {
+    const entry = library.projects.filter(function (e) { return e.id === activeId; })[0];
+    if (!entry) return;
+    const name = entry.title || 'Без названия';
+    if (!window.confirm('Удалить игру «' + name + '»? Это нельзя отменить.')) return;
+
+    Shmel.Save.remove('project:' + activeId);
+    library.projects = library.projects.filter(function (e) { return e.id !== activeId; });
+
+    if (library.projects.length === 0) {
+      // Оставляем одну новую игру, чтобы было с чем работать.
+      const id = nextProjectId(library);
+      const title = 'Новая игра';
+      const fresh = makeNewProject(title);
+      Shmel.Save.write('project:' + id, fresh);
+      library.projects.push({ id: id, title: title });
+      library.activeId = id;
+      activeId = id;
+      project = fresh;
+    } else {
+      const next = library.projects[0];
+      library.activeId = next.id;
+      activeId = next.id;
+      const rec = Shmel.Save.read('project:' + activeId);
+      let p = rec ? sanitizeProject(rec.data) : null;
+      if (!p) p = makeNewProject(next.title);
+      project = p;
+    }
+
+    saveProject();
+    startWithProject();
+    setStatus('Игра удалена');
+  }
+
+  function safeFileName(name) {
+    let s = String(name || '').trim().replace(/[\\/:*?"<>|]+/g, '-');
+    if (!s) s = 'game';
+    if (s.length > 60) s = s.slice(0, 60);
+    return s + '.json';
+  }
+
+  function saveProjectToFile() {
+    saveProject();
+    const text = JSON.stringify(project, null, 2);
+    const blob = new Blob([text], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = safeFileName(project.title);
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    // Ссылку на файл освобождаем с запасом: если отозвать её сразу,
+    // браузер может отменить ещё не законченное скачивание.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    setStatus('Файл сохранён: ' + a.download);
+  }
+
+  function loadProjectFromFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      let data;
+      try {
+        data = JSON.parse(String(reader.result));
+      } catch (err) {
+        setStatus('Файл не прочитан: это не JSON', true);
+        return;
+      }
+      const p = sanitizeProject(data);
+      if (!p) {
+        setStatus('Файл не похож на проект игры', true);
+        return;
+      }
+
+      saveProject();
+      const baseName = String(file.name || '').replace(/\.json$/i, '') || 'Игра из файла';
+      p.title = uniqueProjectTitle(p.title || baseName, library);
+      const id = nextProjectId(library);
+      Shmel.Save.write('project:' + id, p);
+      library.projects.push({ id: id, title: p.title });
+      library.activeId = id;
+      activeId = id;
+      project = p;
+      saveProject();
+      startWithProject();
+      setStatus('Игра загружена из файла: ' + p.title);
+    };
+    reader.onerror = function () {
+      setStatus('Не удалось прочитать файл', true);
+    };
+    reader.readAsText(file);
   }
 
   // ===== Верхние кнопки =====
@@ -1175,20 +1459,29 @@
     if (!win) window.location.href = '../play/index.html';
   });
 
-  resetButton.addEventListener('click', function () {
-    if (!window.confirm('Вернуть демо-проект? Все изменения будут потеряны.')) return;
-    project = defaultProject();
-    selectedName = Object.keys(project.blueprints)[0] || '';
-    Shmel.Assets.images = Object.create(null);
-    reloadMap();
-    updateSizeButtons();
-    loadProjectImages().then(function () {
-      saveProject();
-      rebuildPlaceSelect();
-      rebuildBlueprintList();
-      rebuildForm();
-      rebuildPreview();
-    });
+  projectSelect.addEventListener('change', function () {
+    switchProject(projectSelect.value);
+  });
+
+  titleInput.addEventListener('input', function () {
+    project.title = titleInput.value;
+    saveProject();
+    rebuildProjectSelect();
+  });
+
+  newProjectBtn.addEventListener('click', createProject);
+  deleteProjectBtn.addEventListener('click', deleteProject);
+
+  saveFileBtn.addEventListener('click', saveProjectToFile);
+
+  loadFileBtn.addEventListener('click', function () {
+    projectFileInput.click();
+  });
+
+  projectFileInput.addEventListener('change', function () {
+    const file = projectFileInput.files && projectFileInput.files[0];
+    projectFileInput.value = '';
+    loadProjectFromFile(file);
   });
 
   // ===== Код проекта (JSON) =====
@@ -1234,21 +1527,43 @@
     if (e.key === 'Escape' && !jsonPanel.classList.contains('hidden')) closeJson();
   });
 
-  // ===== Запуск =====
+  // ===== Запуск и смена игры =====
+  let loopStarted = false;
+  let loadToken = 0;
+
+  function startWithProject() {
+    const token = ++loadToken;
+    selectedName = Object.keys(project.blueprints)[0] || '';
+    previewWorld = null;
+    reloadMap();
+    updateSizeButtons();
+    setTool('object');
+    titleInput.value = project.title || '';
+    rebuildProjectSelect();
+    blueprintListEl.innerHTML = '';
+    formEl.innerHTML = '';
+    placeSelect.innerHTML = '';
+    Shmel.Assets.images = Object.create(null);
+    loadProjectImages(token).then(function () {
+      if (token !== loadToken) return; // уже открыта другая игра
+      rebuildPlaceSelect();
+      rebuildBlueprintList();
+      rebuildForm();
+      rebuildPreview();
+      if (!loopStarted) {
+        loopStarted = true;
+        requestAnimationFrame(loop);
+      }
+    });
+  }
+
   initMap();
-  setTool('object');
-  updateSizeButtons();
-  loadProjectImages().then(function () {
-    rebuildPlaceSelect();
-    rebuildBlueprintList();
-    rebuildForm();
-    rebuildPreview();
-    requestAnimationFrame(loop);
-  });
+  startWithProject();
 
   // Объекты конструктора доступны из консоли браузера для отладки.
   window.ShmelBuilder = {
     getProject: function () { return project; },
+    getLibrary: function () { return library; },
     getSelected: function () { return selectedName; },
     getTool: function () { return tool; },
     selectBlueprint: selectBlueprint,
