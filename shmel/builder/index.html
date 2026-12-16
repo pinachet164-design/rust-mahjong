@@ -47,6 +47,17 @@
   #project-select { min-width: 150px; }
   #project-title { width: 180px; }
   .hidden-file { display: none; }
+  .tabs { display: flex; gap: 6px; }
+  .layout.hidden-view { display: none; }
+  #menu-canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    image-rendering: pixelated;
+    touch-action: none;
+  }
   button {
     font: 14px monospace;
     color: #ffffff;
@@ -214,12 +225,17 @@
     .side-panel { width: auto; overflow: visible; }
     .canvas-wrap { min-height: 240px; }
     #map-canvas { max-height: 60vh; }
+    #menu-canvas { max-height: 60vh; }
   }
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="brand">Шмель — конструктор игр</div>
+  <div class="tabs">
+    <button id="tab-map" class="active" type="button">Карта</button>
+    <button id="tab-menu" type="button">Меню</button>
+  </div>
   <div class="top-actions">
     <span id="status" class="status"></span>
     <button id="play-button" class="primary" type="button">Играть</button>
@@ -239,7 +255,7 @@
   <input id="project-file" type="file" accept=".json,application/json" class="hidden-file">
 </div>
 
-<main class="layout">
+<main id="map-view" class="layout">
   <section class="map-panel">
     <div class="toolbar">
       <span class="label">Кисть:</span>
@@ -279,6 +295,41 @@
   </aside>
 </main>
 
+<main id="menu-view" class="layout hidden-view">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Экран игры 640×360</span>
+      <span class="spacer"></span>
+      <button id="menu-check" type="button">Проверка</button>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="menu-canvas"></canvas>
+    </div>
+    <div class="hint">
+      Кнопки двигаются мышью по холсту. Справа — список меню и кнопок, их текст, действие и цвета.
+      «Проверка» показывает, как меню работает в игре.
+    </div>
+  </section>
+
+  <aside class="side-panel">
+    <div class="section-title">Меню игры</div>
+    <div id="menu-list" class="blueprint-list"></div>
+    <div class="row">
+      <button id="new-menu" type="button">+ Меню</button>
+      <button id="delete-menu" class="danger" type="button">Удалить меню</button>
+    </div>
+    <div id="menu-form" class="form"></div>
+
+    <div class="section-title">Кнопки меню</div>
+    <div id="menu-button-list" class="blueprint-list"></div>
+    <div class="row">
+      <button id="new-menu-button" type="button">+ Кнопка</button>
+      <button id="delete-menu-button" class="danger" type="button">Удалить кнопку</button>
+    </div>
+    <div id="menu-button-form" class="form"></div>
+  </aside>
+</main>
+
 <div id="json-panel" class="overlay hidden">
   <div class="json-box">
     <div class="section-title">Код проекта (JSON)</div>
@@ -294,8 +345,10 @@
 <!--
   КОНСТРУКТОР ИГР «Шмель».
 
-  Слева — карта: расстановка объектов, стены и размер карты.
-  Справа — блюпринты: картинка, размер, команда, слой и механики с числами.
+  Вкладка «Карта»: слева карта и расстановка объектов, справа блюпринты
+  (картинка, размер, команда, слой и механики с числами).
+  Вкладка «Меню»: слева экран игры 640×360 с кнопками меню, справа список
+  меню и кнопок, их текст, действие, цвета и фон.
   Кнопка «Играть» открывает универсальную страницу игры (../play/index.html)
   с этим проектом. Проект хранится в браузере (localStorage, слот project).
 -->
@@ -304,6 +357,8 @@
 <script src="../map.js"></script>
 <script src="../sprites.js"></script>
 <script src="../objects.js"></script>
+<script src="../ui.js"></script>
+<script src="../menus.js"></script>
 <script src="../save.js"></script>
 <script>
 (function () {
@@ -405,11 +460,66 @@
       .replace(/"/g, '&quot;');
   }
 
+  // Меню по умолчанию: главное, пауза, победа, поражение.
+  function defaultMenus() {
+    return {
+      main: {
+        title: 'Главное меню',
+        heading: 'Шмель',
+        background: '#141a26',
+        image: '',
+        headingColor: '#ffffff',
+        headingSize: 32,
+        buttons: [
+          { text: 'Играть', action: 'start', x: 190, y: 180, w: 260, h: 48, color: '#2f6b3a', textColor: '#ffffff', fontSize: 22 }
+        ]
+      },
+      pause: {
+        title: 'Пауза',
+        heading: 'ПАУЗА',
+        background: 'rgba(13, 16, 22, 0.72)',
+        image: '',
+        headingColor: '#ffdd66',
+        headingSize: 32,
+        buttons: [
+          { text: 'Продолжить', action: 'resume', x: 190, y: 150, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'Заново', action: 'restart', x: 190, y: 204, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 258, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+        ]
+      },
+      win: {
+        title: 'Победа',
+        heading: 'ПОБЕДА!',
+        background: 'rgba(13, 16, 22, 0.72)',
+        image: '',
+        headingColor: '#7fd68d',
+        headingSize: 32,
+        buttons: [
+          { text: 'Заново', action: 'restart', x: 190, y: 200, w: 260, h: 46, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 256, w: 260, h: 46, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+        ]
+      },
+      lose: {
+        title: 'Поражение',
+        heading: 'ИГРА ОКОНЧЕНА',
+        background: 'rgba(13, 16, 22, 0.72)',
+        image: '',
+        headingColor: '#ff7a6a',
+        headingSize: 32,
+        buttons: [
+          { text: 'Заново', action: 'restart', x: 190, y: 200, w: 260, h: 46, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 },
+          { text: 'В меню', action: 'open', target: 'main', x: 190, y: 256, w: 260, h: 46, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+        ]
+      }
+    };
+  }
+
   // ===== Проект по умолчанию (танковое демо) =====
   function defaultProject() {
     return {
       version: 1,
       title: 'Танки',
+      menus: defaultMenus(),
       images: {
         tankPlayer: '../tanks/tank-player.png',
         tankEnemy: '../tanks/tank-enemy.png',
@@ -516,6 +626,38 @@
     if (!p.title) p.title = 'Без названия';
     const cols = p.map.rows[0].length;
     const rowsCount = p.map.rows.length;
+
+    // Меню: у старых проектов их нет — добавляем меню по умолчанию.
+    if (!p.menus || typeof p.menus !== 'object' || Array.isArray(p.menus)) {
+      p.menus = defaultMenus();
+    } else {
+      for (const id in p.menus) {
+        const m = p.menus[id];
+        if (!m || typeof m !== 'object') {
+          delete p.menus[id];
+          continue;
+        }
+        if (!Array.isArray(m.buttons)) m.buttons = [];
+        m.buttons = m.buttons.filter(function (b) { return b && typeof b === 'object'; });
+        for (let i = 0; i < m.buttons.length; i++) {
+          const b = m.buttons[i];
+          b.x = Number(b.x) || 0;
+          b.y = Number(b.y) || 0;
+          b.w = Number(b.w) > 0 ? Number(b.w) : 260;
+          b.h = Number(b.h) > 0 ? Number(b.h) : 44;
+          b.text = b.text === undefined ? '' : String(b.text);
+          b.action = typeof b.action === 'string' ? b.action : 'back';
+          if (b.action !== 'open') delete b.target;
+          if (b.action === 'open' && !p.menus[b.target]) {
+            b.target = '';
+            for (const other in p.menus) {
+              if (other !== id) { b.target = other; break; }
+            }
+          }
+        }
+      }
+      if (Object.keys(p.menus).length === 0) p.menus = defaultMenus();
+    }
     for (const name in p.blueprints) {
       const bp = p.blueprints[name];
       if (!bp || typeof bp !== 'object') return null;
@@ -642,6 +784,20 @@
   const saveFileBtn = document.getElementById('save-file');
   const loadFileBtn = document.getElementById('load-file');
   const projectFileInput = document.getElementById('project-file');
+  const tabMapBtn = document.getElementById('tab-map');
+  const tabMenuBtn = document.getElementById('tab-menu');
+  const mapViewEl = document.getElementById('map-view');
+  const menuViewEl = document.getElementById('menu-view');
+  const menuCanvas = document.getElementById('menu-canvas');
+  const menuCheckBtn = document.getElementById('menu-check');
+  const menuListEl = document.getElementById('menu-list');
+  const newMenuBtn = document.getElementById('new-menu');
+  const deleteMenuBtn = document.getElementById('delete-menu');
+  const menuFormEl = document.getElementById('menu-form');
+  const menuButtonListEl = document.getElementById('menu-button-list');
+  const newMenuButtonBtn = document.getElementById('new-menu-button');
+  const deleteMenuButtonBtn = document.getElementById('delete-menu-button');
+  const menuButtonFormEl = document.getElementById('menu-button-form');
   const toolObjectBtn = document.getElementById('tool-object');
   const toolWallBtn = document.getElementById('tool-wall');
   const toolFloorBtn = document.getElementById('tool-floor');
@@ -751,9 +907,15 @@
   }
 
   function loop() {
-    handleMapInput();
-    renderMap();
+    if (viewMode === 'map') {
+      handleMapInput();
+      renderMap();
+    } else {
+      handleMenuInput();
+      renderMenuCanvas();
+    }
     input.endFrame();
+    menuInput.endFrame();
     requestAnimationFrame(loop);
   }
 
@@ -1527,6 +1689,472 @@
     if (e.key === 'Escape' && !jsonPanel.classList.contains('hidden')) closeJson();
   });
 
+  // ===== Редактор меню =====
+  const MENU_W = 640;
+  const MENU_H = 360;
+  const MENU_ACTIONS = [
+    ['start', 'Начать игру'],
+    ['resume', 'Продолжить'],
+    ['restart', 'Заново'],
+    ['open', 'Открыть меню…'],
+    ['back', 'Назад']
+  ];
+
+  let viewMode = 'map';          // 'map' | 'menu'
+  let menuId = '';               // выбранное меню в редакторе
+  let menuButtonIndex = -1;      // выбранная кнопка или -1
+  let menuPreview = false;       // режим «Проверка»
+  let previewMenus = null;       // Menus для проверки нажатий
+  let menuDrag = null;           // перетаскивание кнопки
+  let menuRenderer = null;
+  let menuInput = null;
+
+  function colorValue(v, fallback) {
+    return /^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : fallback;
+  }
+
+  function currentMenu() {
+    return project.menus && project.menus[menuId] ? project.menus[menuId] : null;
+  }
+
+  function initMenuCanvas() {
+    menuRenderer = new Shmel.Renderer(menuCanvas, MENU_W, MENU_H, { fit: false });
+    menuInput = new Shmel.Input(menuCanvas, menuRenderer);
+  }
+
+  function exitMenuPreview() {
+    menuPreview = false;
+    previewMenus = null;
+    menuDrag = null;
+    if (menuCheckBtn) {
+      menuCheckBtn.textContent = 'Проверка';
+      menuCheckBtn.className = '';
+    }
+  }
+
+  function resetMenuEditor() {
+    const ids = Object.keys(project.menus || {});
+    menuId = ids.indexOf('main') !== -1 ? 'main' : (ids[0] || '');
+    menuButtonIndex = -1;
+    exitMenuPreview();
+  }
+
+  function rebuildMenuEditor() {
+    const menu = currentMenu();
+    // Если кнопка не выбрана, выбираем первую — так поля сразу видны.
+    if (menu && menu.buttons.length && (menuButtonIndex < 0 || menuButtonIndex >= menu.buttons.length)) {
+      menuButtonIndex = 0;
+    }
+    if (!menu || !menu.buttons.length) menuButtonIndex = -1;
+    rebuildMenuList();
+    rebuildMenuForm();
+    rebuildMenuButtonList();
+    rebuildMenuButtonForm();
+  }
+
+  function setView(mode) {
+    viewMode = mode;
+    mapViewEl.classList.toggle('hidden-view', mode !== 'map');
+    menuViewEl.classList.toggle('hidden-view', mode !== 'menu');
+    tabMapBtn.className = mode === 'map' ? 'active' : '';
+    tabMenuBtn.className = mode === 'menu' ? 'active' : '';
+    if (mode === 'menu') {
+      exitMenuPreview();
+      rebuildMenuEditor();
+    }
+  }
+
+  function rebuildMenuList() {
+    let html = '';
+    for (const id in project.menus) {
+      const m = project.menus[id];
+      html += '<button type="button" class="bp-item' + (id === menuId ? ' active' : '') +
+        '" data-menu="' + esc(id) + '">' + esc(m.title || id) + '</button>';
+    }
+    menuListEl.innerHTML = html;
+    deleteMenuBtn.disabled = !currentMenu();
+  }
+
+  function selectMenu(id) {
+    if (!project.menus[id]) return;
+    menuId = id;
+    menuButtonIndex = -1;
+    exitMenuPreview();
+    rebuildMenuEditor();
+  }
+
+  function rebuildMenuForm() {
+    const menu = currentMenu();
+    if (!menu) {
+      menuFormEl.innerHTML = '<p class="muted">Меню нет. Нажмите «+ Меню».</p>';
+      return;
+    }
+    const imageOptions = ['<option value="">Без картинки</option>'];
+    for (const key in project.images) {
+      imageOptions.push('<option value="' + esc(key) + '"' + (menu.image === key ? ' selected' : '') +
+        '>' + esc(imageLabel(key)) + '</option>');
+    }
+    let html = '';
+    html += '<div class="muted">Имя меню: ' + esc(menuId) + ' (не меняется)</div>';
+    html += '<div class="form-row"><label>Название в списке</label>' +
+      '<input data-menu-field="title" type="text" value="' + esc(menu.title || '') + '"></div>';
+    html += '<div class="form-row"><label>Заголовок на экране</label>' +
+      '<input data-menu-field="heading" type="text" value="' + esc(menu.heading || '') + '"></div>';
+    html += '<div class="form-row"><label>Фон (цвет или rgba)</label>' +
+      '<input data-menu-field="background" type="text" value="' + esc(menu.background || '') + '" placeholder="#141a26 или rgba(13, 16, 22, 0.72)"></div>';
+    html += '<div class="form-row"><label>Картинка фона</label>' +
+      '<select data-menu-field="image">' + imageOptions.join('') + '</select></div>';
+    html += '<div class="form-row two">' +
+      '<div><label>Цвет заголовка</label>' +
+      '<input data-menu-field="headingColor" type="color" value="' + esc(colorValue(menu.headingColor, '#ffffff')) + '"></div>' +
+      '<div><label>Размер заголовка</label>' +
+      '<input data-menu-field="headingSize" type="number" min="10" max="64" step="1" value="' +
+      esc(menu.headingSize || 32) + '"></div></div>';
+    menuFormEl.innerHTML = html;
+  }
+
+  function onMenuFormEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset || !t.dataset.menuField) return;
+    const menu = currentMenu();
+    if (!menu) return;
+    const field = t.dataset.menuField;
+    if (field === 'headingSize') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) menu.headingSize = Math.max(10, Math.min(64, v));
+    } else {
+      menu[field] = t.value;
+    }
+    // Список перестраиваем только при вводе: событие change при уходе
+    // фокуса не должно подменять кнопки прямо под мышью.
+    if (field === 'title' && e.type === 'input') rebuildMenuList();
+    saveProject();
+  }
+
+  function rebuildMenuButtonList() {
+    const menu = currentMenu();
+    let html = '';
+    if (menu) {
+      for (let i = 0; i < menu.buttons.length; i++) {
+        const b = menu.buttons[i];
+        html += '<button type="button" class="bp-item' + (i === menuButtonIndex ? ' active' : '') +
+          '" data-menu-button="' + i + '">' + esc(b.text || ('Кнопка ' + (i + 1))) + '</button>';
+      }
+    }
+    menuButtonListEl.innerHTML = html;
+    deleteMenuButtonBtn.disabled = !(menu && menu.buttons[menuButtonIndex]);
+  }
+
+  function selectMenuButton(index) {
+    const menu = currentMenu();
+    if (!menu || !menu.buttons[index]) return;
+    menuButtonIndex = index;
+    rebuildMenuButtonList();
+    rebuildMenuButtonForm();
+  }
+
+  function rebuildMenuButtonForm() {
+    const menu = currentMenu();
+    const b = menu && menu.buttons[menuButtonIndex];
+    if (!b) {
+      menuButtonFormEl.innerHTML = '<p class="muted">' +
+        (menu && menu.buttons.length ? 'Выберите кнопку в списке или на холсте.' : 'Кнопок нет. Нажмите «+ Кнопка».') +
+        '</p>';
+      return;
+    }
+    let actionOptions = '';
+    for (let i = 0; i < MENU_ACTIONS.length; i++) {
+      actionOptions += '<option value="' + MENU_ACTIONS[i][0] + '"' +
+        (b.action === MENU_ACTIONS[i][0] ? ' selected' : '') + '>' + MENU_ACTIONS[i][1] + '</option>';
+    }
+    let html = '';
+    html += '<div class="form-row"><label>Текст кнопки</label>' +
+      '<input data-button-field="text" type="text" value="' + esc(b.text || '') + '"></div>';
+    html += '<div class="form-row"><label>Действие</label>' +
+      '<select data-button-field="action">' + actionOptions + '</select></div>';
+    if (b.action === 'open') {
+      let targetOptions = '';
+      for (const id in project.menus) {
+        if (id === menuId) continue;
+        targetOptions += '<option value="' + esc(id) + '"' + (b.target === id ? ' selected' : '') +
+          '>' + esc(project.menus[id].title || id) + '</option>';
+      }
+      html += '<div class="form-row"><label>Какое меню открыть</label>' +
+        '<select data-button-field="target">' + targetOptions + '</select></div>';
+    }
+    html += '<div class="form-row two">' +
+      '<div><label>X</label><input data-button-field="x" type="number" step="1" value="' + esc(b.x) + '"></div>' +
+      '<div><label>Y</label><input data-button-field="y" type="number" step="1" value="' + esc(b.y) + '"></div></div>';
+    html += '<div class="form-row two">' +
+      '<div><label>Ширина</label><input data-button-field="w" type="number" min="20" max="640" step="1" value="' + esc(b.w) + '"></div>' +
+      '<div><label>Высота</label><input data-button-field="h" type="number" min="16" max="360" step="1" value="' + esc(b.h) + '"></div></div>';
+    html += '<div class="form-row two">' +
+      '<div><label>Цвет кнопки</label>' +
+      '<input data-button-field="color" type="color" value="' + esc(colorValue(b.color, '#2b4a6f')) + '"></div>' +
+      '<div><label>Цвет текста</label>' +
+      '<input data-button-field="textColor" type="color" value="' + esc(colorValue(b.textColor, '#ffffff')) + '"></div></div>';
+    html += '<div class="form-row"><label>Размер текста</label>' +
+      '<input data-button-field="fontSize" type="number" min="8" max="48" step="1" value="' +
+      esc(b.fontSize || 20) + '"></div>';
+    menuButtonFormEl.innerHTML = html;
+  }
+
+  function onMenuButtonFormEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset || !t.dataset.buttonField) return;
+    const menu = currentMenu();
+    const b = menu && menu.buttons[menuButtonIndex];
+    if (!b) return;
+    const field = t.dataset.buttonField;
+    if (field === 'action') {
+      b.action = t.value;
+      if (b.action !== 'open') {
+        delete b.target;
+      } else if (!project.menus[b.target]) {
+        b.target = '';
+        for (const id in project.menus) {
+          if (id !== menuId) { b.target = id; break; }
+        }
+      }
+      saveProject();
+      rebuildMenuButtonForm();
+      return;
+    }
+    if (field === 'target') {
+      b.target = t.value;
+    } else if (field === 'x' || field === 'y' || field === 'w' || field === 'h' || field === 'fontSize') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) {
+        if (field === 'w') b.w = Math.max(20, Math.min(640, v));
+        else if (field === 'h') b.h = Math.max(16, Math.min(360, v));
+        else if (field === 'fontSize') b.fontSize = Math.max(8, Math.min(48, v));
+        else b[field] = Math.round(v);
+      }
+    } else {
+      b[field] = t.value;
+    }
+    if (field === 'text' && e.type === 'input') rebuildMenuButtonList();
+    saveProject();
+  }
+
+  function newMenuId() {
+    let n = 1;
+    while (project.menus['menu' + n]) n++;
+    return 'menu' + n;
+  }
+
+  function createMenu() {
+    const id = newMenuId();
+    project.menus[id] = {
+      title: 'Меню ' + id.slice(4),
+      heading: 'Меню',
+      background: 'rgba(13, 16, 22, 0.72)',
+      image: '',
+      headingColor: '#ffffff',
+      headingSize: 32,
+      buttons: [
+        { text: 'Назад', action: 'back', x: 190, y: 220, w: 260, h: 44, color: '#2b4a6f', textColor: '#ffffff', fontSize: 20 }
+      ]
+    };
+    menuId = id;
+    menuButtonIndex = 0;
+    exitMenuPreview();
+    saveProject();
+    rebuildMenuEditor();
+    setStatus('Создано меню');
+  }
+
+  function deleteMenu() {
+    const menu = currentMenu();
+    if (!menu) return;
+    if (!window.confirm('Удалить меню «' + (menu.title || menuId) + '»?')) return;
+    delete project.menus[menuId];
+    const ids = Object.keys(project.menus);
+    menuId = ids.length ? ids[0] : '';
+    menuButtonIndex = -1;
+    exitMenuPreview();
+    saveProject();
+    rebuildMenuEditor();
+    setStatus('Меню удалено');
+  }
+
+  function createMenuButton() {
+    const menu = currentMenu();
+    if (!menu) return;
+    menu.buttons.push({
+      text: 'Кнопка', action: 'back', x: 190, y: 160, w: 260, h: 44,
+      color: '#2b4a6f', textColor: '#ffffff', fontSize: 20
+    });
+    menuButtonIndex = menu.buttons.length - 1;
+    saveProject();
+    rebuildMenuButtonList();
+    rebuildMenuButtonForm();
+  }
+
+  function deleteMenuButton() {
+    const menu = currentMenu();
+    if (!menu || !menu.buttons[menuButtonIndex]) return;
+    menu.buttons.splice(menuButtonIndex, 1);
+    menuButtonIndex = Math.min(menuButtonIndex, menu.buttons.length - 1);
+    saveProject();
+    rebuildMenuButtonList();
+    rebuildMenuButtonForm();
+  }
+
+  function toggleMenuPreview() {
+    if (menuPreview) {
+      exitMenuPreview();
+      return;
+    }
+    if (!currentMenu()) return;
+    menuPreview = true;
+    menuDrag = null;
+    previewMenus = new Shmel.Menus(project.menus, {
+      onAction: function (action, button) {
+        if (action === 'close') {
+          if (previewMenus) previewMenus.show(menuId);
+          return;
+        }
+        const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново' };
+        setStatus('Кнопка «' + (button ? button.text : '') + '»: ' + (texts[action] || 'действие в игре'));
+      }
+    });
+    previewMenus.show(menuId);
+    menuCheckBtn.textContent = 'Редактировать';
+    menuCheckBtn.className = 'active';
+  }
+
+  // Мышь или палец на холсте меню: выбрать кнопку и перетащить её.
+  function handleMenuInput() {
+    if (viewMode !== 'menu') return;
+    if (menuPreview) {
+      if (previewMenus) previewMenus.update(menuInput);
+      return;
+    }
+    const menu = currentMenu();
+    if (!menu) return;
+    const pointers = menuInput.pointers;
+
+    if (!menuDrag) {
+      for (const id in pointers) {
+        const p = pointers[id];
+        if (!p.justDown) continue;
+        let hit = -1;
+        for (let i = menu.buttons.length - 1; i >= 0; i--) {
+          const b = menu.buttons[i];
+          if (p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) {
+            hit = i;
+            break;
+          }
+        }
+        if (hit !== -1) {
+          const b = menu.buttons[hit];
+          menuButtonIndex = hit;
+          menuDrag = { pointerId: id, index: hit, dx: p.x - b.x, dy: p.y - b.y, moved: false };
+          rebuildMenuButtonList();
+          rebuildMenuButtonForm();
+        } else if (menuButtonIndex !== -1) {
+          menuButtonIndex = -1;
+          rebuildMenuButtonList();
+          rebuildMenuButtonForm();
+        }
+        break;
+      }
+    }
+
+    if (menuDrag) {
+      const p = pointers[menuDrag.pointerId];
+      const b = menu.buttons[menuDrag.index];
+      if (p && p.down && b) {
+        const nx = Math.round(Math.max(0, Math.min(MENU_W - b.w, p.x - menuDrag.dx)));
+        const ny = Math.round(Math.max(0, Math.min(MENU_H - b.h, p.y - menuDrag.dy)));
+        if (nx !== b.x || ny !== b.y) {
+          b.x = nx;
+          b.y = ny;
+          menuDrag.moved = true;
+          const fx = menuButtonFormEl.querySelector('[data-button-field="x"]');
+          const fy = menuButtonFormEl.querySelector('[data-button-field="y"]');
+          if (fx) fx.value = b.x;
+          if (fy) fy.value = b.y;
+        }
+      } else {
+        if (menuDrag.moved) saveProject();
+        menuDrag = null;
+      }
+    }
+  }
+
+  function renderMenuCanvas() {
+    menuRenderer.clear('#0f1420');
+    if (menuPreview && previewMenus) {
+      previewMenus.render(menuRenderer);
+      return;
+    }
+    const menu = currentMenu();
+    if (!menu) {
+      menuRenderer.text('Меню нет. Нажмите «+ Меню».', MENU_W / 2, MENU_H / 2, {
+        font: '16px monospace', color: '#7f8ca3', align: 'center', baseline: 'middle'
+      });
+      return;
+    }
+
+    // Фон и заголовок — так же, как рисует игра.
+    const img = menu.image ? Shmel.Assets.get(menu.image) : null;
+    if (img) menuRenderer.image(img, 0, 0, MENU_W, MENU_H);
+    if (menu.background) menuRenderer.rect(0, 0, MENU_W, MENU_H, menu.background);
+    if (menu.heading) {
+      const size = Number(menu.headingSize) > 0 ? Number(menu.headingSize) : 32;
+      menuRenderer.text(menu.heading, MENU_W / 2, Shmel.Menus.HEADING_Y, {
+        font: size + 'px monospace',
+        color: menu.headingColor || '#ffffff',
+        align: 'center',
+        baseline: 'middle'
+      });
+    }
+    if (menuId === 'win' || menuId === 'lose') {
+      menuRenderer.text('Очки: 0', MENU_W / 2, Shmel.Menus.SCORE_Y, {
+        font: '20px monospace', color: '#ffffff', align: 'center', baseline: 'middle'
+      });
+    }
+
+    for (let i = 0; i < menu.buttons.length; i++) {
+      const b = menu.buttons[i];
+      const btn = new Shmel.Button(Shmel.Menus.buttonOptions(b));
+      btn.render(menuRenderer);
+      if (i === menuButtonIndex) {
+        menuRenderer.rect(b.x - 4, b.y - 4, b.w + 8, 2, '#ffdd66');
+        menuRenderer.rect(b.x - 4, b.y + b.h + 2, b.w + 8, 2, '#ffdd66');
+        menuRenderer.rect(b.x - 4, b.y - 4, 2, b.h + 8, '#ffdd66');
+        menuRenderer.rect(b.x + b.w + 2, b.y - 4, 2, b.h + 8, '#ffdd66');
+      }
+    }
+    menuRenderer.text('Редактор: тяните кнопки мышью', 8, 8, {
+      font: '11px monospace', color: 'rgba(255, 255, 255, 0.45)'
+    });
+  }
+
+  tabMapBtn.addEventListener('click', function () { setView('map'); });
+  tabMenuBtn.addEventListener('click', function () { setView('menu'); });
+  menuCheckBtn.addEventListener('click', toggleMenuPreview);
+
+  menuListEl.addEventListener('click', function (e) {
+    const btn = e.target.closest ? e.target.closest('[data-menu]') : null;
+    if (btn) selectMenu(btn.getAttribute('data-menu'));
+  });
+  newMenuBtn.addEventListener('click', createMenu);
+  deleteMenuBtn.addEventListener('click', deleteMenu);
+  menuFormEl.addEventListener('input', onMenuFormEvent);
+  menuFormEl.addEventListener('change', onMenuFormEvent);
+
+  menuButtonListEl.addEventListener('click', function (e) {
+    const btn = e.target.closest ? e.target.closest('[data-menu-button]') : null;
+    if (btn) selectMenuButton(parseInt(btn.getAttribute('data-menu-button'), 10));
+  });
+  newMenuButtonBtn.addEventListener('click', createMenuButton);
+  deleteMenuButtonBtn.addEventListener('click', deleteMenuButton);
+  menuButtonFormEl.addEventListener('input', onMenuButtonFormEvent);
+  menuButtonFormEl.addEventListener('change', onMenuButtonFormEvent);
+
   // ===== Запуск и смена игры =====
   let loopStarted = false;
   let loadToken = 0;
@@ -1535,6 +2163,7 @@
     const token = ++loadToken;
     selectedName = Object.keys(project.blueprints)[0] || '';
     previewWorld = null;
+    resetMenuEditor();
     reloadMap();
     updateSizeButtons();
     setTool('object');
@@ -1550,6 +2179,7 @@
       rebuildBlueprintList();
       rebuildForm();
       rebuildPreview();
+      if (viewMode === 'menu') rebuildMenuEditor();
       if (!loopStarted) {
         loopStarted = true;
         requestAnimationFrame(loop);
@@ -1558,6 +2188,7 @@
   }
 
   initMap();
+  initMenuCanvas();
   startWithProject();
 
   // Объекты конструктора доступны из консоли браузера для отладки.
@@ -1566,6 +2197,15 @@
     getLibrary: function () { return library; },
     getSelected: function () { return selectedName; },
     getTool: function () { return tool; },
+    getMenuEditor: function () {
+      return {
+        view: viewMode,
+        menuId: menuId,
+        buttonIndex: menuButtonIndex,
+        preview: menuPreview,
+        previewMenu: previewMenus ? previewMenus.current : null
+      };
+    },
     selectBlueprint: selectBlueprint,
     setTool: setTool,
     saveProject: saveProject

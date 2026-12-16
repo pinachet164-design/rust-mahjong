@@ -46,8 +46,8 @@
 <!--
   УНИВЕРСАЛЬНАЯ СТРАНИЦА ИГРЫ «Шмель».
 
-  Берёт проект из конструктора (localStorage, слот project): карту, блюпринты
-  и расставленные объекты. Запускает мир объектов и механик без своего кода.
+  Берёт проект из конструктора (localStorage, слот project): карту, блюпринты,
+  расставленные объекты и меню. Запускает мир объектов и механик без своего кода.
   Играть можно стрелками/WASD или джойстиком слева, огонь — пробел, мышь
   или кнопка «Огонь», пауза — P или кнопка «Пауза».
 -->
@@ -59,6 +59,7 @@
 <script src="../sprites.js"></script>
 <script src="../joystick.js"></script>
 <script src="../ui.js"></script>
+<script src="../menus.js"></script>
 <script src="../objects.js"></script>
 <script src="../save.js"></script>
 <script>
@@ -135,7 +136,7 @@
       h: 44,
       text: 'Пауза',
       onClick: function () {
-        game.pause();
+        pauseGame();
       }
     });
 
@@ -179,6 +180,54 @@
       ]
     });
 
+    // Меню из проекта игры. Если раздела menus нет — работают старые окна.
+    const menus = project.menus && typeof project.menus === 'object'
+      ? new Shmel.Menus(project.menus, {
+        onAction: function (action, button, menuId) {
+          handleMenuAction(action, button, menuId);
+        }
+      })
+      : null;
+
+    let skipMain = false; // «Заново» запускает игру сразу, без главного меню
+
+    function pauseGame() {
+      game.pause();
+      if (menus && menus.has('pause')) menus.show('pause');
+    }
+
+    function resumeGame() {
+      game.resume();
+      if (menus) menus.close();
+    }
+
+    function handleMenuAction(action, button, menuId) {
+      if (action === 'start') {
+        if (!playScene.started) {
+          playScene.started = true;
+          if (menus) menus.close();
+        } else {
+          skipMain = true;
+          game.resume();
+          game.switchScene('play');
+        }
+      } else if (action === 'resume') {
+        resumeGame();
+      } else if (action === 'restart') {
+        skipMain = true;
+        game.resume();
+        game.switchScene('play');
+      } else if (action === 'close') {
+        if (!playScene.started) {
+          if (menus && menus.has('main')) menus.show('main');
+        } else if (playScene.over) {
+          if (menus && menus.has(playScene.result)) menus.show(playScene.result);
+        } else if (game.paused) {
+          game.resume();
+        }
+      }
+    }
+
     const playScene = {
       enter: function () {
         const self = this;
@@ -206,6 +255,10 @@
         this.result = '';
         this.toast = null;
         this.enemyTotal = 0;
+        this.started = skipMain || !(menus && menus.has('main'));
+        skipMain = false;
+        if (menus) menus.close();
+        if (!this.started) menus.show('main');
 
         const player = this.world.player;
         if (player) {
@@ -247,18 +300,38 @@
         if (this.over) return;
         this.over = true;
         this.result = result;
-        overMenu.show();
+        if (menus && menus.has(result)) {
+          menus.show(result);
+        } else {
+          if (menus) menus.close();
+          overMenu.show();
+        }
       },
 
       onFrame: function () {
         if (this.over) return;
-        if (input.wasPressed('KeyP')) game.togglePause();
-        if (game.paused) pauseMenu.update(input);
+        if (this.started && input.wasPressed('KeyP')) {
+          if (game.paused) resumeGame();
+          else pauseGame();
+        }
+        if (game.paused) {
+          if (menus && menus.current) menus.update(input);
+          else pauseMenu.update(input);
+        }
       },
 
       update: function (dt) {
         if (this.over) {
-          overMenu.update(input);
+          if (menus && menus.current) menus.update(input);
+          else overMenu.update(input);
+          return;
+        }
+        if (!this.started) {
+          if (menus) menus.update(input);
+          return;
+        }
+        if (menus && menus.current) {
+          menus.update(input);
           return;
         }
 
@@ -338,28 +411,53 @@
         fireButton.render(r);
         pauseButton.render(r);
 
+        if (!this.started) {
+          if (menus) menus.render(r);
+          return;
+        }
+
         if (game.paused && !this.over) {
-          r.text('ПАУЗА', WIDTH / 2, 92, {
-            font: '32px monospace',
-            color: '#ffdd66',
-            align: 'center'
-          });
-          pauseMenu.render(r);
+          if (menus && menus.current) {
+            menus.render(r);
+          } else {
+            r.text('ПАУЗА', WIDTH / 2, 92, {
+              font: '32px monospace',
+              color: '#ffdd66',
+              align: 'center'
+            });
+            pauseMenu.render(r);
+          }
         }
 
         if (this.over) {
-          r.rect(0, 0, WIDTH, HEIGHT, 'rgba(13, 16, 22, 0.72)');
-          r.text(this.result === 'win' ? 'ПОБЕДА!' : 'ИГРА ОКОНЧЕНА', WIDTH / 2, 92, {
-            font: '32px monospace',
-            color: this.result === 'win' ? '#7fd68d' : '#ff7a6a',
-            align: 'center'
-          });
-          r.text('Очки: ' + w.score, WIDTH / 2, 146, {
-            font: '20px monospace',
-            color: '#ffffff',
-            align: 'center'
-          });
-          overMenu.render(r);
+          if (menus && menus.current) {
+            menus.render(r);
+            if (this.result === 'win' || this.result === 'lose') {
+              r.text('Очки: ' + w.score, WIDTH / 2, Shmel.Menus.SCORE_Y, {
+                font: '20px monospace',
+                color: '#ffffff',
+                align: 'center',
+                baseline: 'middle'
+              });
+            }
+          } else {
+            r.rect(0, 0, WIDTH, HEIGHT, 'rgba(13, 16, 22, 0.72)');
+            r.text(this.result === 'win' ? 'ПОБЕДА!' : 'ИГРА ОКОНЧЕНА', WIDTH / 2, 92, {
+              font: '32px monospace',
+              color: this.result === 'win' ? '#7fd68d' : '#ff7a6a',
+              align: 'center'
+            });
+            r.text('Очки: ' + w.score, WIDTH / 2, 146, {
+              font: '20px monospace',
+              color: '#ffffff',
+              align: 'center'
+            });
+            overMenu.render(r);
+          }
+        }
+
+        if (menus && menus.current && this.started && !game.paused && !this.over) {
+          menus.render(r);
         }
       }
     };
@@ -374,6 +472,7 @@
       joystick: joystick,
       fireButton: fireButton,
       pauseButton: pauseButton,
+      menus: menus,
       project: project
     };
     game.switchScene('play');
