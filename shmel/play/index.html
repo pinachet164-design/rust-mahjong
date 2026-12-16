@@ -115,6 +115,9 @@
     const input = new Shmel.Input(canvas, renderer);
     const audio = new Shmel.Audio();
     audio.init();
+    // Выбор «Звук вкл/выкл» помним в браузере между запусками игры.
+    const soundSave = Shmel.Save.read('sound');
+    if (soundSave && soundSave.data) audio.setMuted(!!soundSave.data.muted);
     // Звуки игры: выстрел, подбор, пауза. Если файл не загрузился — просто тишина.
     audio.load({
       shoot: '../sounds/shoot.wav',
@@ -234,6 +237,7 @@
         game.switchScene('play');
       } else if (action === 'sound') {
         audio.setMuted(!audio.muted);
+        Shmel.Save.write('sound', { muted: audio.muted });
         if (menus) menus.refresh();
       } else if (action === 'close') {
         if (!playScene.started) {
