@@ -92,6 +92,20 @@
     return { x: col * TILE + TILE / 2, y: row * TILE + TILE / 2 };
   }
 
+  // Звук механики из проекта: поле sound у механики (имя звука из project.sounds).
+  // undefined — звук по умолчанию, пустая строка — без звука.
+  function mechanicSound(obj, type, fallback) {
+    if (!obj || !Array.isArray(obj.mechanics)) return fallback;
+    for (let i = 0; i < obj.mechanics.length; i++) {
+      const m = obj.mechanics[i];
+      if (m.params && m.params.type === type) {
+        if (m.params.sound === undefined) return fallback;
+        return m.params.sound === '' ? '' : String(m.params.sound);
+      }
+    }
+    return fallback;
+  }
+
   // Загрузить картинки проекта. Если картинка не нашлась — объект рисуется цветом.
   function loadImages() {
     const names = Object.keys(project.images || {});
@@ -124,12 +138,24 @@
       audio.setMuted(!!soundSave.data.muted);
       if (soundSave.data.volume !== undefined) audio.setVolume(soundSave.data.volume);
     }
-    // Звуки игры: выстрел, подбор, пауза. Если файл не загрузился — просто тишина.
-    audio.load({
+    // Звуки игры: встроенные (выстрел, подбор, пауза) и свои из проекта.
+    // Свои звуки и музыка лежат в project.sounds (адрес файла или data URL).
+    const sounds = {
       shoot: '../sounds/shoot.wav',
       pickup: '../sounds/pickup.wav',
       pause: '../sounds/pause.wav'
-    }).catch(function () {});
+    };
+    if (project.sounds && typeof project.sounds === 'object') {
+      for (const key in project.sounds) {
+        if (typeof project.sounds[key] === 'string' && project.sounds[key]) {
+          sounds[key] = project.sounds[key];
+        }
+      }
+    }
+    // Каждый звук грузим отдельно: если один не прочитался, остальные звучат.
+    for (const key in sounds) {
+      audio.load([{ name: key, src: sounds[key] }]).catch(function () {});
+    }
     const game = new Shmel.Game(renderer, input, audio);
     const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
     const camera = new Shmel.Camera(WIDTH, HEIGHT);
@@ -198,6 +224,28 @@
       ]
     });
 
+    // Музыка и звук кнопок открытого меню.
+    let menuMusicKey = '';      // какой звук должен играть в открытом меню
+    let menuMusicVoice = null;  // сейчас играющая музыка меню
+
+    function menuSound(menu, field) {
+      const key = menu && typeof menu[field] === 'string' ? menu[field] : '';
+      return key && sounds[key] ? key : '';
+    }
+
+    function stopMenuMusic() {
+      if (menuMusicVoice) menuMusicVoice.stop();
+      menuMusicVoice = null;
+    }
+
+    function startMenuMusic() {
+      stopMenuMusic();
+      if (!menuMusicKey) return;
+      // Пока браузер не разрешил звук или файл не загрузился, play вернёт null —
+      // попробуем снова в следующем кадре.
+      menuMusicVoice = audio.play(menuMusicKey, { loop: true, volume: 0.5 });
+    }
+
     // Меню из проекта игры. Если раздела menus нет — работают старые окна.
     // Старым играм без ползунка громкости добавляем его в меню сразу.
     if (project.menus && typeof project.menus === 'object') {
@@ -207,6 +255,14 @@
       ? new Shmel.Menus(project.menus, {
         onAction: function (action, button, menuId) {
           handleMenuAction(action, button, menuId);
+        },
+        onShow: function (id) {
+          menuMusicKey = menuSound(id && project.menus ? project.menus[id] : null, 'music');
+          startMenuMusic();
+        },
+        onClick: function (button, clickedMenuId) {
+          const key = menuSound(clickedMenuId && project.menus ? project.menus[clickedMenuId] : null, 'click');
+          if (key) audio.play(key, { volume: 0.8 });
         },
         getText: function (action) {
           if (action === 'sound') return audio.muted ? 'Звук: выкл' : 'Звук: вкл';
@@ -329,13 +385,21 @@
       onEvent: function (name, data) {
         if (name === 'shoot') {
           const own = data.obj && data.obj === this.world.player;
-          audio.play('shoot', own ? { volume: 0.8 } : { volume: 0.35, rate: 1.2 });
+          const key = mechanicSound(data.obj, 'shoot', 'shoot');
+          if (key && sounds[key]) {
+            if (key === 'shoot') audio.play(key, own ? { volume: 0.8 } : { volume: 0.35, rate: 1.2 });
+            else audio.play(key, { volume: own ? 0.8 : 0.5 });
+          }
         } else if (name === 'pickup') {
-          audio.play('pickup', { volume: 0.9 });
+          const key = mechanicSound(data.obj, 'pickup', 'pickup');
+          if (key && sounds[key]) audio.play(key, { volume: 0.9 });
           let text = '';
           if (data.score) text += '+' + data.score + ' очков';
           if (data.heal) text += (text ? ', ' : '') + '+' + data.heal + ' жизней';
           if (text) this.toast = { text: text, time: 1.4 };
+        } else if (name === 'destroyed') {
+          const key = mechanicSound(data.obj, 'health', '');
+          if (key && sounds[key]) audio.play(key, { volume: 0.8 });
         }
       },
 
@@ -352,6 +416,8 @@
       },
 
       onFrame: function () {
+        // Музыка меню: пробуем снова, пока браузер не разрешил звук или файл не загрузился.
+        if (menuMusicKey && !menuMusicVoice) startMenuMusic();
         if (this.over) return;
         if (this.started && input.wasPressed('KeyP')) {
           if (game.paused) resumeGame();

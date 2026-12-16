@@ -47,6 +47,20 @@
   #project-select { min-width: 150px; }
   #project-title { width: 180px; }
   .hidden-file { display: none; }
+  .sound-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+  .sound-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    background: #223047;
+    border: 2px solid #3a4a63;
+  }
+  .sound-item .sound-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .sound-item button { flex: none; }
+  .inline-row { display: flex; gap: 4px; min-width: 0; align-items: stretch; }
+  .inline-row select { flex: 1; min-width: 0; }
+  .inline-row button { flex: none; padding: 4px 10px; }
   .tabs { display: flex; gap: 6px; }
   .layout.hidden-view { display: none; }
   #menu-canvas {
@@ -235,6 +249,7 @@
   <div class="tabs">
     <button id="tab-map" class="active" type="button">Карта</button>
     <button id="tab-menu" type="button">Меню</button>
+    <button id="tab-sound" type="button">Звуки</button>
   </div>
   <div class="top-actions">
     <span id="status" class="status"></span>
@@ -330,6 +345,23 @@
   </aside>
 </main>
 
+<main id="sound-view" class="layout hidden-view">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Звуки и музыка игры</span>
+      <span class="spacer"></span>
+      <button id="upload-sound" type="button">+ Загрузить звук или музыку</button>
+      <input id="sound-file" type="file" accept="audio/*" class="hidden-file">
+    </div>
+    <div id="sound-list" class="sound-list"></div>
+    <div class="hint">
+      Загрузите свои звуки и музыку (WAV, MP3, OGG). «Прослушать» играет звук; музыка длиннее 3 секунд повторяется по кругу.
+      Звук механики выбирается на вкладке «Карта» в поле «Звук…», музыка меню и звук кнопок — на вкладке «Меню».
+      Файлы хранятся в браузере вместе с игрой.
+    </div>
+  </section>
+</main>
+
 <div id="json-panel" class="overlay hidden">
   <div class="json-box">
     <div class="section-title">Код проекта (JSON)</div>
@@ -349,6 +381,7 @@
   (картинка, размер, команда, слой и механики с числами).
   Вкладка «Меню»: слева экран игры 640×360 с кнопками меню, справа список
   меню и кнопок, их текст, действие, цвета и фон.
+  Вкладка «Звуки»: список звуков игры, загрузка своих звуков и музыки.
   Кнопка «Играть» открывает универсальную страницу игры (../play/index.html)
   с этим проектом. Проект хранится в браузере (localStorage, слот project).
 -->
@@ -360,6 +393,7 @@
 <script src="../ui.js"></script>
 <script src="../menus.js"></script>
 <script src="../save.js"></script>
+<script src="../audio.js"></script>
 <script>
 (function () {
   'use strict';
@@ -378,6 +412,18 @@
     tankEnemy: 'Враг-танк',
     shell: 'Снаряд',
     star: 'Звезда'
+  };
+
+  // Встроенные звуки игры (пути лежат в project.sounds).
+  const SOUND_LABELS = {
+    shoot: 'Выстрел',
+    pickup: 'Подбор',
+    pause: 'Пауза'
+  };
+  const DEFAULT_SOUNDS = {
+    shoot: '../sounds/shoot.wav',
+    pickup: '../sounds/pickup.wav',
+    pause: '../sounds/pause.wav'
   };
 
   // Описание механик для формы: какие поля показывать и что писать в подсказках.
@@ -405,7 +451,8 @@
         { key: 'range', label: 'Дальность, пикс.', def: 240, min: 16, max: 1000, step: 10 },
         { key: 'damage', label: 'Урон', def: 10, min: 0, max: 1000, step: 1 },
         { key: 'auto', label: 'Стрелять самой', type: 'checkbox', def: false },
-        { key: 'aim', label: 'Целиться в цель', type: 'checkbox', def: true }
+        { key: 'aim', label: 'Целиться в цель', type: 'checkbox', def: true },
+        { key: 'sound', label: 'Звук выстрела', type: 'sound', def: 'shoot' }
       ]
     },
     {
@@ -417,13 +464,15 @@
     },
     {
       type: 'health', title: 'Здоровье', fields: [
-        { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 }
+        { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 },
+        { key: 'sound', label: 'Звук при уничтожении', type: 'sound', def: '' }
       ]
     },
     {
       type: 'pickup', title: 'Подбор предмета', fields: [
         { key: 'score', label: 'Очки', def: 10, min: 0, max: 10000, step: 1 },
-        { key: 'heal', label: 'Лечение', def: 0, min: 0, max: 10000, step: 1 }
+        { key: 'heal', label: 'Лечение', def: 0, min: 0, max: 10000, step: 1 },
+        { key: 'sound', label: 'Звук подбора', type: 'sound', def: 'pickup' }
       ]
     }
   ];
@@ -450,6 +499,25 @@
     if (IMAGE_LABELS[key]) return IMAGE_LABELS[key];
     if (key.indexOf('custom') === 0) return 'Своя картинка ' + key.slice(6);
     return key;
+  }
+
+  function soundLabel(key) {
+    if (SOUND_LABELS[key]) return SOUND_LABELS[key];
+    if (key.indexOf('custom') === 0) return 'Свой звук ' + key.slice(6);
+    return key;
+  }
+
+  // Список звуков для выпадающего списка в форме.
+  function soundOptionsHtml(selected, emptyLabel) {
+    let html = '<option value="">' + esc(emptyLabel || 'Без звука') + '</option>';
+    for (const key in project.sounds) {
+      html += '<option value="' + esc(key) + '"' + (selected === key ? ' selected' : '') + '>' +
+        esc(soundLabel(key)) + '</option>';
+    }
+    if (selected && !project.sounds[selected]) {
+      html += '<option value="' + esc(selected) + '" selected>' + esc(selected) + ' (нет файла)</option>';
+    }
+    return html;
   }
 
   function esc(s) {
@@ -530,6 +598,7 @@
         shell: '../tanks/shell.png',
         star: '../tanks/star.png'
       },
+      sounds: Object.assign({}, DEFAULT_SOUNDS),
       map: {
         rows: [
           '########################',
@@ -620,6 +689,7 @@
     if (!p.blueprints || typeof p.blueprints !== 'object') return false;
     if (!p.level || !Array.isArray(p.level.objects)) return false;
     if (!p.images || typeof p.images !== 'object') p.images = {};
+    if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
     return true;
   }
 
@@ -630,6 +700,15 @@
     if (!p.title) p.title = 'Без названия';
     const cols = p.map.rows[0].length;
     const rowsCount = p.map.rows.length;
+
+    // Звуки: встроенные есть всегда, свои — по желанию.
+    if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
+    for (const key in p.sounds) {
+      if (typeof p.sounds[key] !== 'string' || !p.sounds[key]) delete p.sounds[key];
+    }
+    for (const key in DEFAULT_SOUNDS) {
+      if (!p.sounds[key]) p.sounds[key] = DEFAULT_SOUNDS[key];
+    }
 
     // Меню: у старых проектов их нет — добавляем меню по умолчанию.
     if (!p.menus || typeof p.menus !== 'object' || Array.isArray(p.menus)) {
@@ -642,6 +721,8 @@
           continue;
         }
         if (!Array.isArray(m.buttons)) m.buttons = [];
+        if (typeof m.music !== 'string') m.music = '';
+        if (typeof m.click !== 'string') m.click = '';
         m.buttons = m.buttons.filter(function (b) { return b && typeof b === 'object'; });
         for (let i = 0; i < m.buttons.length; i++) {
           const b = m.buttons[i];
@@ -779,6 +860,12 @@
   let canvas = null;
   const paintPointers = Object.create(null);
 
+  // Звук в конструкторе: прослушивание своих звуков и музыки.
+  const builderAudio = new Shmel.Audio();
+  builderAudio.init();
+  let previewSoundKey = '';      // какой звук сейчас слушаем
+
+
   // ===== Элементы страницы =====
   const statusEl = document.getElementById('status');
   const playButton = document.getElementById('play-button');
@@ -792,8 +879,13 @@
   const projectFileInput = document.getElementById('project-file');
   const tabMapBtn = document.getElementById('tab-map');
   const tabMenuBtn = document.getElementById('tab-menu');
+  const tabSoundBtn = document.getElementById('tab-sound');
   const mapViewEl = document.getElementById('map-view');
   const menuViewEl = document.getElementById('menu-view');
+  const soundViewEl = document.getElementById('sound-view');
+  const soundListEl = document.getElementById('sound-list');
+  const uploadSoundBtn = document.getElementById('upload-sound');
+  const soundFileInput = document.getElementById('sound-file');
   const menuCanvas = document.getElementById('menu-canvas');
   const menuCheckBtn = document.getElementById('menu-check');
   const menuListEl = document.getElementById('menu-list');
@@ -916,7 +1008,7 @@
     if (viewMode === 'map') {
       handleMapInput();
       renderMap();
-    } else {
+    } else if (viewMode === 'menu') {
       handleMenuInput();
       renderMenuCanvas();
     }
@@ -1160,6 +1252,10 @@
               esc((b.title || name) + ' (' + name + ')') + '</option>';
           }
           html += '</select>';
+        } else if (field.type === 'sound') {
+          html += '<span class="inline-row"><select data-mech="' + i + '" data-key="' + esc(field.key) + '">' +
+            soundOptionsHtml(value, 'Без звука') + '</select>' +
+            '<button type="button" data-play-sound title="Прослушать">▶</button></span>';
         } else {
           html += '<input type="number" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
             ' min="' + field.min + '" max="' + field.max + '" step="' + field.step + '"' +
@@ -1347,7 +1443,7 @@
       }
       if (t.type === 'checkbox') {
         m[key] = t.checked;
-      } else if (field && (field.type === 'select' || field.type === 'blueprint')) {
+      } else if (field && (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound')) {
         m[key] = t.value;
       } else {
         const v = parseFloat(t.value);
@@ -1364,6 +1460,10 @@
   formEl.addEventListener('click', function (e) {
     const t = e.target;
     if (!t) return;
+    if (t.hasAttribute && t.hasAttribute('data-play-sound')) {
+      previewSoundButton(t);
+      return;
+    }
     const bp = project.blueprints[selectedName];
     if (!bp) return;
 
@@ -1763,14 +1863,20 @@
   }
 
   function setView(mode) {
+    const prev = viewMode;
     viewMode = mode;
     mapViewEl.classList.toggle('hidden-view', mode !== 'map');
     menuViewEl.classList.toggle('hidden-view', mode !== 'menu');
+    soundViewEl.classList.toggle('hidden-view', mode !== 'sound');
     tabMapBtn.className = mode === 'map' ? 'active' : '';
     tabMenuBtn.className = mode === 'menu' ? 'active' : '';
+    tabSoundBtn.className = mode === 'sound' ? 'active' : '';
+    if (prev === 'sound' && mode !== 'sound') stopSoundPreview();
     if (mode === 'menu') {
       exitMenuPreview();
       rebuildMenuEditor();
+    } else if (mode === 'sound') {
+      rebuildSoundList();
     }
   }
 
@@ -1814,6 +1920,14 @@
       '<input data-menu-field="background" type="text" value="' + esc(menu.background || '') + '" placeholder="#141a26 или rgba(13, 16, 22, 0.72)"></div>';
     html += '<div class="form-row"><label>Картинка фона</label>' +
       '<select data-menu-field="image">' + imageOptions.join('') + '</select></div>';
+    html += '<div class="form-row"><label>Музыка меню (по кругу)</label>' +
+      '<span class="inline-row"><select data-menu-field="music">' +
+      soundOptionsHtml(menu.music || '', 'Без музыки') + '</select>' +
+      '<button type="button" data-play-sound title="Прослушать">▶</button></span></div>';
+    html += '<div class="form-row"><label>Звук нажатия кнопок</label>' +
+      '<span class="inline-row"><select data-menu-field="click">' +
+      soundOptionsHtml(menu.click || '', 'Без звука') + '</select>' +
+      '<button type="button" data-play-sound title="Прослушать">▶</button></span></div>';
     html += '<div class="form-row two">' +
       '<div><label>Цвет заголовка</label>' +
       '<input data-menu-field="headingColor" type="color" value="' + esc(colorValue(menu.headingColor, '#ffffff')) + '"></div>' +
@@ -1960,6 +2074,8 @@
       heading: 'Меню',
       background: 'rgba(13, 16, 22, 0.72)',
       image: '',
+      music: '',
+      click: '',
       headingColor: '#ffffff',
       headingSize: 32,
       buttons: [
@@ -2019,9 +2135,15 @@
     if (!currentMenu()) return;
     menuPreview = true;
     menuDrag = null;
+    stopSoundPreview();
     previewMuted = false;
     previewVolume = 1;
     previewMenus = new Shmel.Menus(project.menus, {
+      onClick: function (button, clickedMenuId) {
+        const m = clickedMenuId && project.menus[clickedMenuId];
+        const key = m && m.click ? m.click : '';
+        if (key && project.sounds[key]) builderAudio.play(key, { volume: 0.8 });
+      },
       onAction: function (action, button) {
         if (action === 'close') {
           if (previewMenus) previewMenus.show(menuId);
@@ -2175,6 +2297,10 @@
   deleteMenuBtn.addEventListener('click', deleteMenu);
   menuFormEl.addEventListener('input', onMenuFormEvent);
   menuFormEl.addEventListener('change', onMenuFormEvent);
+  menuFormEl.addEventListener('click', function (e) {
+    const t = e.target;
+    if (t && t.hasAttribute && t.hasAttribute('data-play-sound')) previewSoundButton(t);
+  });
 
   menuButtonListEl.addEventListener('click', function (e) {
     const btn = e.target.closest ? e.target.closest('[data-menu-button]') : null;
@@ -2185,6 +2311,174 @@
   menuButtonFormEl.addEventListener('input', onMenuButtonFormEvent);
   menuButtonFormEl.addEventListener('change', onMenuButtonFormEvent);
 
+  // ===== Звуки и музыка проекта =====
+  function rebuildSoundList() {
+    let html = '';
+    for (const key in project.sounds) {
+      const builtin = !!DEFAULT_SOUNDS[key];
+      html += '<div class="sound-item"><span class="sound-name">' + esc(soundLabel(key)) +
+        (builtin ? ' <span class="muted">(встроенный)</span>' : '') + '</span>';
+      html += '<button type="button" data-sound-play="' + esc(key) + '">' +
+        (previewSoundKey === key ? 'Стоп' : 'Прослушать') + '</button>';
+      if (!builtin) {
+        html += '<button type="button" class="danger" data-sound-delete="' + esc(key) + '">Удалить</button>';
+      }
+      html += '</div>';
+    }
+    soundListEl.innerHTML = html;
+  }
+
+  function stopSoundPreview() {
+    if (previewSoundKey) builderAudio.stop(previewSoundKey);
+    previewSoundKey = '';
+  }
+
+  // Включить звук previewSoundKey. Звук длиннее 3 секунд (музыка) идёт по кругу.
+  function startSoundPreview(attempt) {
+    const key = previewSoundKey;
+    if (!key) return;
+    const n = attempt || 0;
+    const buf = builderAudio.buffers[key];
+    const loop = !!(buf && buf.duration > 3);
+    const voice = builderAudio.play(key, { loop: loop, volume: 0.8 });
+    if (!voice) {
+      if (n < 10) {
+        // Браузер ещё не разрешил звук или файл ещё не готов — пробуем ещё раз.
+        setTimeout(function () { if (previewSoundKey === key) startSoundPreview(n + 1); }, 150);
+      } else {
+        previewSoundKey = '';
+        rebuildSoundList();
+        setStatus('Не удалось включить звук', true);
+      }
+      return;
+    }
+    // Звук без повтора закончится сам — вернём кнопке надпись «Прослушать».
+    const check = setInterval(function () {
+      if (previewSoundKey !== key) { clearInterval(check); return; }
+      if (!builderAudio.isPlaying(key)) {
+        clearInterval(check);
+        previewSoundKey = '';
+        rebuildSoundList();
+      }
+    }, 200);
+  }
+
+  function toggleSoundPreview(key) {
+    if (!key || !project.sounds || !project.sounds[key]) {
+      setStatus('Звук не выбран');
+      return;
+    }
+    if (previewSoundKey === key) {
+      stopSoundPreview();
+      rebuildSoundList();
+      return;
+    }
+    stopSoundPreview();
+    previewSoundKey = key;
+    startSoundPreview(0);
+    rebuildSoundList();
+  }
+
+  function previewSoundButton(btn) {
+    const row = btn.parentNode;
+    const sel = row ? row.querySelector('select') : null;
+    toggleSoundPreview(sel ? sel.value : '');
+  }
+
+  // Убрать ссылки на удалённый звук из механик и меню.
+  function clearSoundLinks(key) {
+    for (const name in project.blueprints) {
+      const list = project.blueprints[name].mechanics || [];
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].sound === key) delete list[i].sound;
+      }
+    }
+    for (const id in project.menus) {
+      const m = project.menus[id];
+      if (m.music === key) m.music = '';
+      if (m.click === key) m.click = '';
+    }
+  }
+
+  function uploadSound(file) {
+    if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setStatus('Звук больше 1 МБ — может не сохраниться в браузере', true);
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      const dataUrl = String(reader.result);
+      let n = 1;
+      while (project.sounds['custom' + n]) n++;
+      const key = 'custom' + n;
+      // Сначала проверяем, что браузер может прочитать этот звук.
+      builderAudio.load([{ name: key, src: dataUrl }]).then(function () {
+        project.sounds[key] = dataUrl;
+        if (!saveProject()) {
+          delete project.sounds[key];
+          delete builderAudio.buffers[key];
+          rebuildSoundList();
+          return;
+        }
+        rebuildSoundList();
+        rebuildForm();
+        rebuildMenuForm();
+        setStatus('Звук добавлен: ' + soundLabel(key));
+      }).catch(function () {
+        delete builderAudio.buffers[key];
+        setStatus('Не удалось прочитать звук. Нужен WAV, MP3 или OGG.', true);
+      });
+    };
+    reader.onerror = function () {
+      setStatus('Не удалось прочитать файл', true);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function deleteSound(key) {
+    if (!project.sounds[key] || DEFAULT_SOUNDS[key]) return;
+    if (!window.confirm('Удалить звук «' + soundLabel(key) + '»?')) return;
+    if (previewSoundKey === key) stopSoundPreview();
+    delete project.sounds[key];
+    delete builderAudio.buffers[key];
+    clearSoundLinks(key);
+    saveProject();
+    rebuildSoundList();
+    rebuildForm();
+    rebuildMenuForm();
+    setStatus('Звук удалён');
+  }
+
+  // Загрузить звуки проекта в отдельном Audio: если за это время открыли
+  // другую игру, старые звуки не попадут в буферы конструктора.
+  function loadProjectSounds(token) {
+    const names = Object.keys(project.sounds || {});
+    const loader = new Shmel.Audio();
+    const list = names.map(function (name) {
+      return loader.load([{ name: name, src: project.sounds[name] }]).catch(function () {});
+    });
+    return Promise.all(list).then(function () {
+      loader.destroy();
+      if (token === undefined || token === loadToken) builderAudio.buffers = loader.buffers;
+    });
+  }
+
+  tabSoundBtn.addEventListener('click', function () { setView('sound'); });
+  uploadSoundBtn.addEventListener('click', function () { soundFileInput.click(); });
+  soundFileInput.addEventListener('change', function () {
+    const file = soundFileInput.files && soundFileInput.files[0];
+    soundFileInput.value = '';
+    uploadSound(file);
+  });
+  soundListEl.addEventListener('click', function (e) {
+    const t = e.target;
+    if (!t || !t.getAttribute) return;
+    const play = t.getAttribute('data-sound-play');
+    if (play) { toggleSoundPreview(play); return; }
+    const del = t.getAttribute('data-sound-delete');
+    if (del) deleteSound(del);
+  });
+
   // ===== Запуск и смена игры =====
   let loopStarted = false;
   let loadToken = 0;
@@ -2194,6 +2488,9 @@
     selectedName = Object.keys(project.blueprints)[0] || '';
     previewWorld = null;
     resetMenuEditor();
+    stopSoundPreview();
+    builderAudio.stopAll();
+    builderAudio.buffers = Object.create(null);
     reloadMap();
     updateSizeButtons();
     setTool('object');
@@ -2203,12 +2500,13 @@
     formEl.innerHTML = '';
     placeSelect.innerHTML = '';
     Shmel.Assets.images = Object.create(null);
-    loadProjectImages(token).then(function () {
+    Promise.all([loadProjectImages(token), loadProjectSounds(token)]).then(function () {
       if (token !== loadToken) return; // уже открыта другая игра
       rebuildPlaceSelect();
       rebuildBlueprintList();
       rebuildForm();
       rebuildPreview();
+      rebuildSoundList();
       if (viewMode === 'menu') rebuildMenuEditor();
       if (!loopStarted) {
         loopStarted = true;
@@ -2238,7 +2536,8 @@
     },
     selectBlueprint: selectBlueprint,
     setTool: setTool,
-    saveProject: saveProject
+    saveProject: saveProject,
+    getAudio: function () { return builderAudio; }
   };
 })();
 </script>

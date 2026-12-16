@@ -8,6 +8,8 @@
 // options.getText(action, text) может вернуть новую надпись кнопки (например,
 // «Звук: вкл» / «Звук: выкл»); null — оставить текст из описания.
 // options.getVolume() и options.onVolume(value) читают и меняют громкость ползунка.
+// options.onShow(menuId) вызывается при смене открытого меню (null — меню закрыто).
+// options.onClick(button, menuId) вызывается при нажатии кнопки до её действия.
 (function () {
   'use strict';
 
@@ -151,6 +153,8 @@
       this.getText = typeof o.getText === 'function' ? o.getText : null;
       this.getVolume = typeof o.getVolume === 'function' ? o.getVolume : null;
       this.onVolume = typeof o.onVolume === 'function' ? o.onVolume : null;
+      this.onShow = typeof o.onShow === 'function' ? o.onShow : null;
+      this.onClick = typeof o.onClick === 'function' ? o.onClick : null;
       this.current = null;   // имя открытого меню или null
       this.stack = [];       // предыдущие меню (для действия «Назад»)
       this.buttons = [];     // кнопки и ползунки открытого меню
@@ -170,6 +174,7 @@
       this.current = id;
       this.stack = [];
       this._buildButtons();
+      if (this.onShow) this.onShow(this.current);
       return true;
     }
 
@@ -179,6 +184,7 @@
       if (this.current) this.stack.push(this.current);
       this.current = id;
       this._buildButtons();
+      if (this.onShow) this.onShow(this.current);
       return true;
     }
 
@@ -187,6 +193,7 @@
       this.current = null;
       this.stack = [];
       this.buttons = [];
+      if (this.onShow) this.onShow(null);
     }
 
     // Назад: к прошлому меню, иначе к главному, иначе закрыть.
@@ -195,11 +202,13 @@
       if (this.stack.length > 0) {
         this.current = this.stack.pop();
         this._buildButtons();
+        if (this.onShow) this.onShow(this.current);
         return;
       }
       if (this.current !== 'main' && this.has('main')) {
         this.current = 'main';
         this._buildButtons();
+        if (this.onShow) this.onShow(this.current);
         return;
       }
       this.close();
@@ -263,6 +272,7 @@
         const btn = ctrl;
         const action = btn._action;
         const menuId = this.current;
+        if (this.onClick) this.onClick(btn, menuId);
         if (action === 'open') {
           this.open(btn._target);
         } else if (action === 'back') {
