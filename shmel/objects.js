@@ -342,10 +342,21 @@
     }
 
     // Подписаться на событие мира (например, из механики trigger).
+    // Возвращает fn — её же передают в unwatch, чтобы отписаться.
     watch(name, fn) {
-      if (!name || typeof fn !== 'function') return;
+      if (!name || typeof fn !== 'function') return null;
       if (!this.watchers[name]) this.watchers[name] = [];
       this.watchers[name].push(fn);
+      return fn;
+    }
+
+    // Отписаться от события мира: убрать обработчик fn из списка.
+    unwatch(name, fn) {
+      const list = this.watchers[name];
+      if (!list) return;
+      const i = list.indexOf(fn);
+      if (i !== -1) list.splice(i, 1);
+      if (list.length === 0) delete this.watchers[name];
     }
 
     // Сообщить сцене о событии.
@@ -824,20 +835,22 @@
   // движется. Эффекты лежат в world.fx и рисуются поверх объектов.
   Mechanics.define('fx', {
     init(obj, p, world) {
+      const onShoot = function (data) {
+        if (!data || data.obj !== obj || !obj.alive) return;
+        if (p.muzzle === false) return;
+        const mx = typeof data.x === 'number' ? data.x : obj.x + obj.w / 2;
+        const my = typeof data.y === 'number' ? data.y : obj.y + obj.h / 2;
+        const ma = typeof data.angle === 'number' ? data.angle : (obj.angle || 0);
+        addFlash(world, mx, my, ma, p);
+      };
       obj.m.fx = {
         x: obj.x + obj.w / 2,
         y: obj.y + obj.h / 2,
-        trail: 0
+        trail: 0,
+        onShoot: onShoot
       };
       if (world && typeof world.watch === 'function') {
-        world.watch('shoot', function (data) {
-          if (!data || data.obj !== obj || !obj.alive) return;
-          if (p.muzzle === false) return;
-          const mx = typeof data.x === 'number' ? data.x : obj.x + obj.w / 2;
-          const my = typeof data.y === 'number' ? data.y : obj.y + obj.h / 2;
-          const ma = typeof data.angle === 'number' ? data.angle : (obj.angle || 0);
-          addFlash(world, mx, my, ma, p);
-        });
+        world.watch('shoot', onShoot);
       }
     },
     update(obj, p, dt, world) {
@@ -860,6 +873,12 @@
       addTrail(world, cx, cy, Math.atan2(dy, dx), spread, p);
     },
     destroy(obj, p, world) {
+      // Снимаем подписку на shoot, чтобы обработчики удалённых объектов не копились.
+      const st = obj.m.fx;
+      if (st && st.onShoot && world && typeof world.unwatch === 'function') {
+        world.unwatch('shoot', st.onShoot);
+        st.onShoot = null;
+      }
       if (p.explosion === false) return;
       addExplosion(world, obj.x + obj.w / 2, obj.y + obj.h / 2, p);
     }

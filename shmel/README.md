@@ -308,7 +308,8 @@ Shmel.Blueprints.define('enemyElite', {
   (0.35), `sparks` — сколько искр разлетается (8); `trail` — оставлять следы
   (true), `trailColor` (`'#20262f'`), `trailSize` — толщина, пикс. (3),
   `trailTime` — время жизни, сек (4), `trailGap` — расстояние между
-  следами, пикс. (6).
+  следами, пикс. (6). Когда объект убирают из мира, механика `fx` сама
+  отписывается от события `'shoot'`.
 - `health` — запас здоровья и полоска над объектом. Настройки: `max` (10),
   `hitSound` — имя звука из `project.sounds` для события `'damage'` (по умолчанию
   `'hit'` — встроенный звук попадания), `sound` — звук для события
@@ -381,6 +382,8 @@ const world = new Shmel.World({
 });
 
 world.watch('pickup', function (data) {}); // подписка на событие мира
+world.watch('shoot', fn);           // возвращает fn для отписки
+world.unwatch('shoot', fn);        // отписаться от события мира
 
 world.spawn('playerTank', x, y);   // x, y — центр объекта в мире
 world.spawn('enemyTank', x, y);
