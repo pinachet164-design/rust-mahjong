@@ -448,6 +448,7 @@
       sc.hasCountdown = false;
       sc.hasWaves = false;
       sc.hasTurret = false;
+      sc.hasAmmo = false;
       for (let i = 0; i < world.objects.length; i++) {
         const ms = world.objects[i].mechanics || [];
         for (let j = 0; j < ms.length; j++) {
@@ -455,6 +456,7 @@
           if (params.type === 'pickup') sc.pickupTotal++;
           if (params.type === 'timer' && params.mode !== 'up') sc.hasCountdown = true;
           if (params.type === 'waves') sc.hasWaves = true;
+          if (params.type === 'ammo') sc.hasAmmo = true;
         }
       }
       const player = world.player;
@@ -787,6 +789,13 @@
         });
 
         let warnY = 46;
+        if (this.hasAmmo) {
+          r.text('1, 2, 3 — выбрать снаряд. Q/E — следующий или предыдущий.', 8, 44, {
+            font: '12px monospace',
+            color: '#8fa0c0'
+          });
+          warnY = 62;
+        }
         if (!p) {
           r.text('Нет объекта с механикой player — добавьте его в конструкторе.', 8, warnY, {
             font: '12px monospace',

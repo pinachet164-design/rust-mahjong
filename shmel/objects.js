@@ -670,6 +670,127 @@
     }
   });
 
+  // Боекомплект и перезарядка снарядов. У объекта до трёх типов снарядов
+  // (блюпринты). Выстрел (механика shoot) берёт блюпринт выбранного типа и
+  // уменьшает его запас на 1; поле damage у shoot тогда не используется.
+  // params:
+  //   shell1, shell2, shell3 — блюпринты снарядов (пусто — слота нет);
+  //   count  — сколько снарядов каждого типа в запасе (8);
+  //   reload — секунд на пополнение одного снаряда (3; 0 — не пополнять);
+  //   show, x, y, size, color — надпись боекомплекта на экране игрока
+  //          (true, 8, 92, 14, '#ffffff').
+  // Игрок выбирает снаряд клавишами 1, 2, 3 или Q/E (по кругу).
+  function ammoSlots(p) {
+    const out = [];
+    for (let i = 1; i <= 3; i++) {
+      const name = p['shell' + i];
+      out.push(typeof name === 'string' && name ? name : '');
+    }
+    return out;
+  }
+
+  function ammoMax(p) {
+    return p.count === undefined ? 8 : Math.max(1, Math.floor(Number(p.count) || 1));
+  }
+
+  function ammoReloadTime(p) {
+    return p.reload === undefined ? 3 : Math.max(0, Number(p.reload) || 0);
+  }
+
+  Mechanics.define('ammo', {
+    init(obj, p) {
+      const slots = ammoSlots(p);
+      const max = ammoMax(p);
+      const counts = [0, 0, 0];
+      let index = 0;
+      for (let i = 0; i < 3; i++) {
+        if (!slots[i]) continue;
+        counts[i] = max;
+      }
+      for (let i = 0; i < 3; i++) {
+        if (slots[i]) { index = i; break; }
+      }
+      obj.m.ammo = { index: index, counts: counts, timer: 0 };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.ammo;
+      const slots = ammoSlots(p);
+      const max = ammoMax(p);
+      // Выбор снаряда у игрока: цифры 1, 2, 3 и Q/E по кругу.
+      const input = world.input;
+      if (obj === world.player && input) {
+        for (let i = 0; i < 3; i++) {
+          if (input.wasPressed('Digit' + (i + 1)) && slots[i]) st.index = i;
+        }
+        if (input.wasPressed('KeyQ') || input.wasPressed('KeyE')) {
+          const dir = input.wasPressed('KeyE') ? 1 : -1;
+          for (let k = 1; k <= 3; k++) {
+            const i = ((st.index + dir * k) % 3 + 3) % 3;
+            if (slots[i]) { st.index = i; break; }
+          }
+        }
+        if (!slots[st.index]) {
+          for (let i = 0; i < 3; i++) {
+            if (slots[i]) { st.index = i; break; }
+          }
+        }
+      }
+      // Перезарядка: пополняем текущий тип, а если он полон — первый неполный.
+      const reload = ammoReloadTime(p);
+      if (reload <= 0) {
+        st.timer = 0;
+        return;
+      }
+      st.timer += dt;
+      if (st.timer < reload) return;
+      st.timer -= reload;
+      let target = -1;
+      if (slots[st.index] && st.counts[st.index] < max) target = st.index;
+      if (target === -1) {
+        for (let k = 1; k <= 3; k++) {
+          const i = (st.index + k) % 3;
+          if (slots[i] && st.counts[i] < max) { target = i; break; }
+        }
+      }
+      if (target === -1) {
+        st.timer = 0;
+        return;
+      }
+      st.counts[target]++;
+    },
+    render(obj, p, r, camera, world) {
+      if (p.show === false) return;
+      if (world && world.player && obj !== world.player) return;
+      const st = obj.m.ammo;
+      if (!st) return;
+      const slots = ammoSlots(p);
+      const i = st.index;
+      const name = slots[i];
+      const bp = name ? Blueprints.get(name) : null;
+      const title = bp && bp.title ? bp.title : (name || '—');
+      const count = st.counts[i] || 0;
+      const text = 'Снаряд ' + (i + 1) + ': ' + title + ' ' + count + '/' + ammoMax(p);
+      const size = p.size === undefined ? 14 : Number(p.size) || 14;
+      r.text(text, p.x === undefined ? 8 : Number(p.x) || 0,
+        p.y === undefined ? 92 : Number(p.y) || 0, {
+          font: size + 'px monospace',
+          color: p.color || '#ffffff'
+        });
+    }
+  });
+
+  // Взять один снаряд выбранного типа из боекомплекта.
+  // Возвращает имя блюпринта снаряда или null, если снарядов нет.
+  function ammoTake(obj, p) {
+    const st = obj.m.ammo;
+    if (!st) return null;
+    const slots = ammoSlots(p);
+    const i = st.index;
+    if (!slots[i] || !st.counts[i] || st.counts[i] <= 0) return null;
+    st.counts[i]--;
+    return slots[i];
+  }
+
   // Стрельба пулями.
   // params:
   //   bullet   — имя блюпринта пули (обязательно);
@@ -709,6 +830,20 @@
         st.left = 0;
         return;
       }
+      // С боекомплектом стреляем выбранным снарядом, пока он есть.
+      const ammo = findMechanic(obj, 'ammo');
+      let bulletName = p.bullet;
+      if (ammo) {
+        const slots = ammoSlots(ammo);
+        const ast = obj.m.ammo;
+        const ai = ast ? ast.index : -1;
+        if (ai < 0 || !slots[ai] || !ast.counts[ai] || ast.counts[ai] <= 0) {
+          st.aim = 0;
+          st.left = 0;
+          return;
+        }
+        bulletName = slots[ai];
+      }
       // Прицеливание: перед первым выстрелом очереди нужно навестись.
       if (st.left <= 0) {
         const aimTime = p.aimTime === undefined ? 0 : Math.max(0, Number(p.aimTime) || 0);
@@ -736,8 +871,9 @@
       const cx = bx + Math.cos(angle) * off;
       const cy = by + Math.sin(angle) * off;
       const overrides = { team: obj.team, angle: angle };
-      if (p.damage !== undefined) overrides.damage = p.damage;
-      world.spawn(p.bullet, cx, cy, overrides);
+      if (p.damage !== undefined && !ammo) overrides.damage = p.damage;
+      if (ammo) ammoTake(obj, ammo);
+      if (bulletName) world.spawn(bulletName, cx, cy, overrides);
       world.emit('shoot', { obj: obj });
       // Следующий выстрел очереди — через короткую паузу, иначе — перезарядка.
       st.left--;

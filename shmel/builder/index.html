@@ -540,6 +540,20 @@
       ]
     },
     {
+      type: 'ammo', title: 'Боекомплект и перезарядка', fields: [
+        { key: 'shell1', label: 'Снаряд 1 (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'shell2', label: 'Снаряд 2 (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'shell3', label: 'Снаряд 3 (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'count', label: 'Снарядов каждого типа', def: 8, min: 1, max: 999, step: 1 },
+        { key: 'reload', label: 'Перезарядка одного снаряда, сек (0 — не пополнять)', def: 3, min: 0, max: 60, step: 0.1 },
+        { key: 'show', label: 'Показывать боекомплект на экране', type: 'checkbox', def: true },
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 92, min: 0, max: 360, step: 1 },
+        { key: 'size', label: 'Размер текста', def: 14, min: 8, max: 48, step: 1 },
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
+      ]
+    },
+    {
       type: 'chase', title: 'Погоня (ИИ)', fields: [
         { key: 'speed', label: 'Скорость', def: 70, min: 0, max: 600, step: 5 },
         { key: 'distance', label: 'Держать дистанцию, пикс. (0 — вплотную)', def: 100, min: 0, max: 1000, step: 10 },
@@ -743,7 +757,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'armor', 'ram', 'patrol', 'chase', 'turret', 'shoot', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'armor', 'ram', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -936,6 +950,7 @@
             { type: 'player', speed: 130 },
             { type: 'turret', turn: 720, length: 16 },
             { type: 'shoot', bullet: 'shell', cooldown: 0.45, range: 320, damage: 25, auto: false },
+            { type: 'ammo', shell1: 'shell', shell2: 'shellAP', shell3: 'shellHE', count: 8, reload: 3 },
             { type: 'health', max: 100 }
           ]
         },
