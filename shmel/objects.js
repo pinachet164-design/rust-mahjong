@@ -20,7 +20,8 @@
 // Механика — объект с необязательными функциями:
 //   init(obj, params, world)                     — при создании объекта;
 //   update(obj, params, dt, world)               — каждый шаг логики;
-//   render(obj, params, renderer, camera, world) — при рисовании.
+//   render(obj, params, renderer, camera, world) — при рисовании;
+//   destroy(obj, params, world)                  — когда объект убран из мира.
 (function () {
   'use strict';
 
@@ -295,6 +296,10 @@
     remove(obj) {
       if (!obj || !obj.alive) return;
       obj.alive = false;
+      for (let i = 0; i < obj.mechanics.length; i++) {
+        const m = obj.mechanics[i];
+        if (typeof m.def.destroy === 'function') m.def.destroy(obj, m.params, this);
+      }
       this.emit('destroyed', { obj: obj });
     }
 
@@ -393,12 +398,28 @@
       }
     }
 
-    // Стена ли в точке мира: стена карты или закрытая дверь (solid).
+    // Стена ли в точке мира: стена карты или препятствие (solid), которое
+    // не пропускает объекты.
     isSolidAt(x, y) {
       if (this.map && this.map.isSolidAt(x, y)) return true;
       for (let i = 0; i < this.objects.length; i++) {
         const o = this.objects[i];
         if (!o.alive || !o.solid) continue;
+        if (x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h) return true;
+      }
+      return false;
+    }
+
+    // Останавливает ли пулю точка мира: стена карты, препятствие или объект
+    // со свойством solid (если blocksBullets не false). Объект с
+    // blocksBullets = true останавливает пули, даже если не мешает движению.
+    blocksBulletsAt(x, y) {
+      if (this.map && this.map.isSolidAt(x, y)) return true;
+      for (let i = 0; i < this.objects.length; i++) {
+        const o = this.objects[i];
+        if (!o.alive) continue;
+        if (o.blocksBullets === false) continue;
+        if (!o.solid && o.blocksBullets !== true) continue;
         if (x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h) return true;
       }
       return false;
@@ -670,6 +691,58 @@
     }
   });
 
+  // Препятствие: стена, которая стоит на карте и мешает проходить.
+  // params:
+  //   blocksMove    — не пропускать объекты (true);
+  //   blocksBullets — останавливать пули (true).
+  // Если blocksMove = false, объект не мешает движению (можно проехать),
+  // но с blocksBullets = true пули всё равно останавливаются.
+  Mechanics.define('obstacle', {
+    init(obj, p) {
+      obj.solid = p.blocksMove !== false;
+      obj.blocksBullets = p.blocksBullets !== false;
+    }
+  });
+
+  // Ящик: твёрдый объект, который можно разбить. Ящик не пропускает
+  // объекты и пули. Разрушается уроном (механика health); когда здоровье
+  // кончилось, ящик исчезает, даёт очки и выбрасывает предмет.
+  // params:
+  //   drop      — блюпринт предмета, который выпадает при разрушении
+  //               (пусто — ничего не выпадает);
+  //   dropCount — сколько предметов выпадает (1);
+  //   score     — сколько очков дать за разрушение (0).
+  Mechanics.define('crate', {
+    init(obj) {
+      obj.solid = true;
+    },
+    destroy(obj, p, world) {
+      const score = p.score === undefined ? 0 : Math.max(0, Number(p.score) || 0);
+      if (score > 0) world.score += score;
+      const drop = typeof p.drop === 'string' ? p.drop : '';
+      if (!drop || !Blueprints.has(drop)) return;
+      const count = p.dropCount === undefined ? 1 : Math.max(1, Math.floor(Number(p.dropCount) || 1));
+      const cx = obj.x + obj.w / 2;
+      const cy = obj.y + obj.h / 2;
+      const radius = count > 1 ? Math.min(12, Math.max(obj.w, obj.h) / 4) : 0;
+      for (let i = 0; i < count; i++) {
+        const a = Math.PI * 2 * i / count;
+        world.spawn(drop, cx + Math.cos(a) * radius, cy + Math.sin(a) * radius);
+      }
+    },
+    render(obj, p, r, camera) {
+      const bp = obj.blueprint;
+      const img = bp && bp.image && Shmel.Assets ? Shmel.Assets.get(bp.image) : null;
+      if (img) return;
+      const camX = camera ? camera.x : 0;
+      const camY = camera ? camera.y : 0;
+      const x = obj.x - camX;
+      const y = obj.y - camY;
+      r.line(x + 4, y + 4, x + obj.w - 4, y + obj.h - 4, 2, 'rgba(0, 0, 0, 0.35)');
+      r.line(x + obj.w - 4, y + 4, x + 4, y + obj.h - 4, 2, 'rgba(0, 0, 0, 0.35)');
+    }
+  });
+
   // Боекомплект и перезарядка снарядов. У объекта до трёх типов снарядов
   // (блюпринты). Выстрел (механика shoot) берёт блюпринт выбранного типа и
   // уменьшает его запас на 1; поле damage у shoot тогда не используется.
@@ -897,7 +970,7 @@
         const other = world.objects[i];
         if (!other.alive || other === obj || other === skip) continue;
         if (other.hp === undefined) continue;
-        if (!other.team || !obj.team || other.team === obj.team) continue;
+        if (other.team && obj.team && other.team === obj.team) continue;
         const dx = other.x + other.w / 2 - x;
         const dy = other.y + other.h / 2 - y;
         const dist = Math.sqrt(dx * dx + dy * dy);
@@ -966,23 +1039,23 @@
 
         const cx = obj.x + obj.w / 2;
         const cy = obj.y + obj.h / 2;
-        if (world.isSolidAt(cx, cy)) {
-          if (splash) explodeShell(obj, p, world, cx, cy, null);
-          world.remove(obj);
-          return;
-        }
-
+        // Сначала цели с health (в том числе ящики без команды), потом стены.
         for (let i = 0; i < world.objects.length; i++) {
           const other = world.objects[i];
           if (!other.alive || other === obj) continue;
           if (other.hp === undefined) continue;
-          if (!other.team || !obj.team || other.team === obj.team) continue;
+          if (other.team && obj.team && other.team === obj.team) continue;
           if (boxesOverlap(obj, other)) {
             world.damage(other, dmg, obj, { pierce: pierce });
             if (splash) explodeShell(obj, p, world, cx, cy, other);
             world.remove(obj);
             return;
           }
+        }
+        if (world.blocksBulletsAt(cx, cy)) {
+          if (splash) explodeShell(obj, p, world, cx, cy, null);
+          world.remove(obj);
+          return;
         }
       }
     }
@@ -1560,8 +1633,9 @@
         world.watch('destroyed', function (data) {
           if (!data || !data.obj || data.obj === obj) return;
           if (data.obj.hp === undefined) return;
+          if (!data.obj.team) return;
           const player = world.player;
-          if (player && player.team && data.obj.team && data.obj.team === player.team) return;
+          if (player && player.team && data.obj.team === player.team) return;
           fireTrigger(obj, p, world);
         });
       } else if (event === 'pickup' || event === 'waveclear' || event === 'shoot') {

@@ -610,9 +610,10 @@
           if (name !== 'destroyed' || !data.obj) return false;
           const o = data.obj;
           if (o.hp === undefined) return false;
+          if (!o.team) return false;
           const p = this.world.player;
           if (p && o === p) return false;
-          if (p && p.team && o.team && o.team === p.team) return false;
+          if (p && p.team && o.team === p.team) return false;
           return true;
         }
         if (event === 'shoot') {

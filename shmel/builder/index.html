@@ -629,6 +629,19 @@
       ]
     },
     {
+      type: 'crate', title: 'Ящик (разрушаемый)', fields: [
+        { key: 'drop', label: 'Что выпадает (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'dropCount', label: 'Сколько предметов выпадает', def: 1, min: 1, max: 20, step: 1 },
+        { key: 'score', label: 'Очки за разрушение', def: 0, min: 0, max: 100000, step: 1 }
+      ]
+    },
+    {
+      type: 'obstacle', title: 'Препятствие (стена)', fields: [
+        { key: 'blocksMove', label: 'Не пропускать танки', type: 'checkbox', def: true },
+        { key: 'blocksBullets', label: 'Останавливать снаряды', type: 'checkbox', def: true }
+      ]
+    },
+    {
       type: 'health', title: 'Здоровье', fields: [
         { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 },
         { key: 'hitSound', label: 'Звук попадания', type: 'sound', def: 'hit' },
@@ -757,7 +770,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'armor', 'ram', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'armor', 'ram', 'crate', 'obstacle', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -902,7 +915,11 @@
       { type: 'star', col: 10, row: 1 },
       { type: 'star', col: 20, row: 5 },
       { type: 'star', col: 11, row: 12 },
-      { type: 'portalCave', col: 20, row: 11 }
+      { type: 'portalCave', col: 20, row: 11 },
+      { type: 'crate', col: 7, row: 2 },
+      { type: 'crate', col: 16, row: 9 },
+      { type: 'obstacle', col: 15, row: 1 },
+      { type: 'obstacle', col: 3, row: 9 }
     ];
     const caveRows = [
       '################',
@@ -1007,6 +1024,25 @@
           size: 16,
           mechanics: [
             { type: 'pickup', score: 10, heal: 15 }
+          ]
+        },
+        crate: {
+          title: 'Ящик (разрушаемый)',
+          image: '',
+          color: '#b07a3c',
+          size: 24,
+          mechanics: [
+            { type: 'crate', drop: 'star', dropCount: 1, score: 5 },
+            { type: 'health', max: 20, sound: 'hit' }
+          ]
+        },
+        obstacle: {
+          title: 'Препятствие (стена)',
+          image: '',
+          color: '#5a6478',
+          size: 24,
+          mechanics: [
+            { type: 'obstacle', blocksMove: true, blocksBullets: true }
           ]
         },
         spawnPoint: {
