@@ -359,6 +359,8 @@
       Загрузите свои звуки и музыку (WAV, MP3, OGG). «Прослушать» играет звук; музыка длиннее 3 секунд повторяется по кругу.
       Звук механики выбирается на вкладке «Карта» в поле «Звук…», звуки победы и поражения — на вкладке «Правила»,
       музыка меню и звук кнопок — на вкладке «Меню». Файлы хранятся в браузере вместе с игрой.
+      Кнопка «Заменить» у встроенного звука меняет его во всех местах игры, где выбран этот звук;
+      «Вернуть встроенный» возвращает исходный.
     </div>
   </section>
 </main>
@@ -953,6 +955,7 @@
   const builderAudio = new Shmel.Audio();
   builderAudio.init();
   let previewSoundKey = '';      // какой звук сейчас слушаем
+  let replaceSoundKey = '';      // какой встроенный звук заменяем выбранным файлом
 
 
   // ===== Элементы страницы =====
@@ -2419,11 +2422,17 @@
     let html = '';
     for (const key in project.sounds) {
       const builtin = !!DEFAULT_SOUNDS[key];
+      const replaced = builtin && project.sounds[key] !== DEFAULT_SOUNDS[key];
       html += '<div class="sound-item"><span class="sound-name">' + esc(soundLabel(key)) +
-        (builtin ? ' <span class="muted">(встроенный)</span>' : '') + '</span>';
+        (builtin ? ' <span class="muted">' + (replaced ? '(заменён своим)' : '(встроенный)') + '</span>' : '') + '</span>';
       html += '<button type="button" data-sound-play="' + esc(key) + '">' +
         (previewSoundKey === key ? 'Стоп' : 'Прослушать') + '</button>';
-      if (!builtin) {
+      if (builtin) {
+        html += '<button type="button" data-sound-replace="' + esc(key) + '">Заменить</button>';
+        if (replaced) {
+          html += '<button type="button" data-sound-restore="' + esc(key) + '">Вернуть встроенный</button>';
+        }
+      } else {
         html += '<button type="button" class="danger" data-sound-delete="' + esc(key) + '">Удалить</button>';
       }
       html += '</div>';
@@ -2544,6 +2553,65 @@
     reader.readAsDataURL(file);
   }
 
+  // Заменить встроенный звук своим файлом. Ключ остаётся прежним, поэтому
+  // новый звук звучит во всех местах игры, где выбран этот встроенный звук.
+  function replaceBuiltinSound(key, file) {
+    if (!file || !DEFAULT_SOUNDS[key]) return;
+    if (file.size > 1024 * 1024) {
+      setStatus('Звук больше 1 МБ — может не сохраниться в браузере', true);
+    }
+    const reader = new FileReader();
+    reader.onload = function () {
+      const dataUrl = String(reader.result);
+      if (previewSoundKey === key) stopSoundPreview();
+      // Сначала проверяем файл под временным именем: старый звук остаётся целым.
+      const tmp = '__replace_sound';
+      builderAudio.load([{ name: tmp, src: dataUrl }]).then(function (loaded) {
+        const buffer = loaded[tmp];
+        delete builderAudio.buffers[tmp];
+        const old = project.sounds[key];
+        project.sounds[key] = dataUrl;
+        if (!saveProject()) {
+          project.sounds[key] = old;
+          rebuildSoundList();
+          return;
+        }
+        builderAudio.buffers[key] = buffer;
+        rebuildSoundList();
+        rebuildForm();
+        rebuildMenuForm();
+        rebuildRulesForm();
+        setStatus('Звук заменён: ' + soundLabel(key));
+      }).catch(function () {
+        delete builderAudio.buffers[tmp];
+        setStatus('Не удалось прочитать звук. Нужен WAV, MP3 или OGG.', true);
+      });
+    };
+    reader.onerror = function () {
+      setStatus('Не удалось прочитать файл', true);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Вернуть встроенный звук вместо заменённого.
+  function restoreBuiltinSound(key) {
+    if (!project.sounds || !DEFAULT_SOUNDS[key]) return;
+    if (project.sounds[key] === DEFAULT_SOUNDS[key]) return;
+    if (previewSoundKey === key) stopSoundPreview();
+    const url = DEFAULT_SOUNDS[key];
+    builderAudio.load([{ name: key, src: url }]).then(function () {
+      project.sounds[key] = url;
+      saveProject();
+      rebuildSoundList();
+      rebuildForm();
+      rebuildMenuForm();
+      rebuildRulesForm();
+      setStatus('Вернули встроенный звук: ' + soundLabel(key));
+    }).catch(function () {
+      setStatus('Не удалось загрузить встроенный звук', true);
+    });
+  }
+
   function deleteSound(key) {
     if (!project.sounds[key] || DEFAULT_SOUNDS[key]) return;
     if (!window.confirm('Удалить звук «' + soundLabel(key) + '»?')) return;
@@ -2574,11 +2642,17 @@
   }
 
   tabSoundBtn.addEventListener('click', function () { setView('sound'); });
-  uploadSoundBtn.addEventListener('click', function () { soundFileInput.click(); });
+  uploadSoundBtn.addEventListener('click', function () {
+    replaceSoundKey = '';
+    soundFileInput.click();
+  });
   soundFileInput.addEventListener('change', function () {
     const file = soundFileInput.files && soundFileInput.files[0];
+    const replaceKey = replaceSoundKey;
+    replaceSoundKey = '';
     soundFileInput.value = '';
-    uploadSound(file);
+    if (replaceKey) replaceBuiltinSound(replaceKey, file);
+    else uploadSound(file);
   });
   soundListEl.addEventListener('click', function (e) {
     const t = e.target;
@@ -2586,7 +2660,15 @@
     const play = t.getAttribute('data-sound-play');
     if (play) { toggleSoundPreview(play); return; }
     const del = t.getAttribute('data-sound-delete');
-    if (del) deleteSound(del);
+    if (del) { deleteSound(del); return; }
+    const rep = t.getAttribute('data-sound-replace');
+    if (rep) {
+      replaceSoundKey = rep;
+      soundFileInput.click();
+      return;
+    }
+    const rest = t.getAttribute('data-sound-restore');
+    if (rest) restoreBuiltinSound(rest);
   });
 
   // ===== Правила игры =====
