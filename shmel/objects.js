@@ -44,7 +44,9 @@
     // сливаются: значения варианта заменяют значения родителя, остальные
     // остаются от родителя. Механика с disabled: true убирается. Циклы
     // наследования обрезаются. list — список блюпринтов (по умолчанию this.list).
-    resolve(name, list) {
+    // override — переопределения отдельного объекта (той же формы, что
+    // блюпринт): поля заменяют поля, data сливается, механики сливаются по типу.
+    resolve(name, list, override) {
       const src = list || this.list;
       const raw = src[name];
       if (!raw) return null;
@@ -57,6 +59,9 @@
         cur = typeof src[cur].parent === 'string' ? src[cur].parent : '';
       }
       chain.reverse();
+      if (override && typeof override === 'object' && !Array.isArray(override)) {
+        chain.push(override);
+      }
       const out = { data: {}, mechanics: [] };
       for (let i = 0; i < chain.length; i++) {
         const bp = chain[i];
@@ -249,8 +254,12 @@
     // Создать объект по блюпринту type в точке (cx, cy) — это центр объекта.
     // overrides — поля, которые заменяют поля блюпринта у этого объекта
     // (например, { team: 'player', angle: 1.5, damage: 25 }).
-    spawn(type, cx, cy, overrides) {
-      const bp = Blueprints.get(type);
+    // blueprintOverride — переопределения параметров блюпринта для этого
+    // объекта (форма блюпринта: поля и mechanics), база не меняется.
+    spawn(type, cx, cy, overrides, blueprintOverride) {
+      const bp = blueprintOverride
+        ? Blueprints.resolve(type, null, blueprintOverride)
+        : Blueprints.get(type);
       if (!bp) throw new Error('Блюпринт не найден: ' + type);
 
       const size = bp.size === undefined ? 24 : bp.size;

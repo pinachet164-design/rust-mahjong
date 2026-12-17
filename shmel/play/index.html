@@ -423,7 +423,9 @@
         const p = entry.objects[i];
         if (!Shmel.Blueprints.has(p.type)) continue;
         try {
-          world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+          const ov = p.overrides && typeof p.overrides === 'object' && !Array.isArray(p.overrides)
+            ? p.overrides : null;
+          world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2, null, ov);
         } catch (err) {
           // Неизвестная механика — объект пропускаем.
         }

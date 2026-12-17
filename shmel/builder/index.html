@@ -65,6 +65,12 @@
   .inline-row button { flex: none; padding: 4px 10px; }
   .tabs { display: flex; gap: 6px; }
   .layout.hidden-view { display: none; }
+  .hidden { display: none; }
+  #map-canvas.select-tool { cursor: pointer; }
+  .field-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .field-head button { padding: 1px 6px; font-size: 11px; }
+  .field.overridden > .field-head span { color: #ffdd66; font-weight: bold; }
+  .mechanic-head .mechanic-title { flex: 1; min-width: 0; }
   #menu-canvas {
     display: block;
     max-width: 100%;
@@ -287,6 +293,7 @@
       <button id="tool-object" class="active" type="button">Объект</button>
       <button id="tool-wall" type="button">Стена</button>
       <button id="tool-floor" type="button">Пол</button>
+      <button id="tool-select" type="button">Выбрать</button>
       <span class="label">Ставить:</span>
       <select id="place-select"></select>
       <button id="undo-map" type="button" disabled title="Ctrl+Z">Отменить</button>
@@ -306,12 +313,17 @@
     </div>
     <div class="hint">
       «Объект» ставит выбранный блюпринт по клику на клетку. «Стена» и «Пол» рисуются с зажатой кнопкой.
-      «Пол» убирает и стену, и объект. Карта сохраняется сама.
+      «Пол» убирает и стену, и объект. «Выбрать» показывает настройки объекта под кликом: их можно
+      поменять только для этого объекта на карте, не меняя блюпринт. Карта сохраняется сама.
       «Отменить» и «Повторить» (Ctrl+Z и Ctrl+Y) возвращают и повторяют правки карты и объектов.
     </div>
   </section>
 
   <aside class="side-panel">
+    <div id="object-panel" class="hidden">
+      <div class="section-title">Объект на карте</div>
+      <div id="object-form" class="form"></div>
+    </div>
     <div class="section-title">Блюпринты</div>
     <div id="blueprint-list" class="blueprint-list"></div>
     <div class="row">
@@ -1265,6 +1277,56 @@
     return true;
   }
 
+  // Копия объекта на карте с отдельной копией его переопределений.
+  function cloneEntry(o) {
+    const copy = Object.assign({}, o);
+    if (o.overrides && typeof o.overrides === 'object') {
+      copy.overrides = JSON.parse(JSON.stringify(o.overrides));
+    }
+    return copy;
+  }
+
+  // Поля блюпринта, которые можно переопределить у отдельного объекта.
+  const OVERRIDE_FIELDS = {
+    size: true, team: true, color: true, image: true,
+    rotate: true, layer: true, turretColor: true, turretSize: true
+  };
+
+  // Почистить переопределения объекта (после чтения файла): только простые
+  // значения известных полей и механик. Пустой объект — null.
+  function cleanOverrides(ov) {
+    if (!ov || typeof ov !== 'object' || Array.isArray(ov)) return null;
+    const out = {};
+    for (const key in ov) {
+      if (key === 'mechanics' || !OVERRIDE_FIELDS[key]) continue;
+      const v = ov[key];
+      if (typeof v === 'number' && !isFinite(v)) continue;
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[key] = v;
+    }
+    if (Array.isArray(ov.mechanics)) {
+      const ms = [];
+      for (let i = 0; i < ov.mechanics.length; i++) {
+        const m = ov.mechanics[i];
+        if (!m || typeof m !== 'object' || typeof m.type !== 'string' || !m.type) continue;
+        const clean = { type: m.type };
+        let has = false;
+        for (const k in m) {
+          if (k === 'type') continue;
+          const v = m[k];
+          if (typeof v === 'number' && !isFinite(v)) continue;
+          if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+            clean[k] = v;
+            has = true;
+          }
+        }
+        if (!has) continue;
+        if (!ms.some(function (x) { return x.type === clean.type; })) ms.push(clean);
+      }
+      if (ms.length) out.mechanics = ms;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
   // Проверить проект и починить мелочи (например, после чтения файла).
   // Возвращает проект или null, если это не проект игры.
   function sanitizeProject(p) {
@@ -1287,7 +1349,12 @@
           return o && typeof o.type === 'string' &&
             typeof o.col === 'number' && typeof o.row === 'number' &&
             o.col >= 0 && o.row >= 0 && o.col < mc && o.row < mr;
-        }).map(function (o) { return Object.assign({}, o); });
+        }).map(function (o) {
+          const copy = cloneEntry(o);
+          const ov = cleanOverrides(o.overrides);
+          if (ov) copy.overrides = ov; else delete copy.overrides;
+          return copy;
+        });
         maps.push({
           id: id,
           title: typeof m.title === 'string' && m.title ? m.title : 'Карта ' + (maps.length + 1),
@@ -1303,7 +1370,12 @@
         return o && typeof o.type === 'string' &&
           typeof o.col === 'number' && typeof o.row === 'number' &&
           o.col >= 0 && o.row >= 0 && o.col < mc && o.row < mr;
-      }).map(function (o) { return Object.assign({}, o); });
+      }).map(function (o) {
+        const copy = cloneEntry(o);
+        const ov = cleanOverrides(o.overrides);
+        if (ov) copy.overrides = ov; else delete copy.overrides;
+        return copy;
+      });
       maps.push({ id: 'main', title: 'Основная', rows: p.map.rows.slice(), objects: objects });
     }
     if (maps.length === 0) return null;
@@ -1531,10 +1603,11 @@
   let activeId = library.activeId;
   let project = loadActiveProject();
   let selectedName = Object.keys(project.blueprints)[0] || '';
-  let tool = 'object';                 // 'object' | 'wall' | 'floor'
+  let tool = 'object';                 // 'object' | 'wall' | 'floor' | 'select'
   let map = null;
   let previewWorld = null;
   let activeMapId = 'main';          // какая карта открыта в редакторе
+  let selectedObjCell = null;        // клетка выбранного объекта {col, row} или null
 
   // Текущая карта из списка project.maps.
   function curMap() {
@@ -1551,7 +1624,7 @@
     const main = project.maps[0];
     project.map = { rows: main.rows.slice() };
     project.level = {
-      objects: main.objects.map(function (o) { return Object.assign({}, o); })
+      objects: main.objects.map(cloneEntry)
     };
   }
   let renderer = null;
@@ -1609,6 +1682,9 @@
   const toolObjectBtn = document.getElementById('tool-object');
   const toolWallBtn = document.getElementById('tool-wall');
   const toolFloorBtn = document.getElementById('tool-floor');
+  const toolSelectBtn = document.getElementById('tool-select');
+  const objectPanelEl = document.getElementById('object-panel');
+  const objectFormEl = document.getElementById('object-form');
   const placeSelect = document.getElementById('place-select');
   const widthMinus = document.getElementById('width-minus');
   const widthPlus = document.getElementById('width-plus');
@@ -1697,9 +1773,11 @@
     if (!found) return;
     activeMapId = id;
     resetHistory();
+    selectedObjCell = null;
     reloadMap();
     updateSizeButtons();
     rebuildPreview();
+    rebuildObjectForm();
     rebuildMapSelect();
     saveProject();
     setStatus('Карта: ' + (curMap().title || activeMapId));
@@ -1728,9 +1806,11 @@
     project.maps.push({ id: id, title: title, rows: rows, objects: [] });
     activeMapId = id;
     resetHistory();
+    selectedObjCell = null;
     reloadMap();
     updateSizeButtons();
     rebuildPreview();
+    rebuildObjectForm();
     rebuildMapSelect();
     saveProject();
     setStatus('Создана карта: ' + title);
@@ -1755,9 +1835,11 @@
     }
     activeMapId = mainId;
     resetHistory();
+    selectedObjCell = null;
     reloadMap();
     updateSizeButtons();
     rebuildPreview();
+    rebuildObjectForm();
     rebuildMapSelect();
     rebuildForm();
     saveProject();
@@ -1776,7 +1858,8 @@
       const p = objects[i];
       if (!project.blueprints[p.type]) continue;
       try {
-        const spawned = previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+        const spawned = previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2,
+          null, entryOverrides(p));
         // В предпросмотре показываем и скрытые в игре объекты (волны, точки появления).
         spawned.hidden = false;
       } catch (err) {
@@ -1798,6 +1881,18 @@
     }
 
     if (previewWorld) previewWorld.render(renderer, null);
+
+    // Рамка вокруг выбранного объекта на карте.
+    const selObj = selectedObject();
+    if (selObj) {
+      const sx = selObj.col * TILE;
+      const sy = selObj.row * TILE;
+      const th = 2;
+      renderer.rect(sx, sy, TILE, th, '#ffe27a');
+      renderer.rect(sx, sy + TILE - th, TILE, th, '#ffe27a');
+      renderer.rect(sx, sy, th, TILE, '#ffe27a');
+      renderer.rect(sx + TILE - th, sy, th, TILE, '#ffe27a');
+    }
 
     // Подсветка клетки под мышью.
     if (input.mouse.inside) {
@@ -1834,7 +1929,7 @@
     const cm = curMap();
     return {
       rows: cm.rows.slice(),
-      objects: cm.objects.map(function (o) { return Object.assign({}, o); })
+      objects: cm.objects.map(cloneEntry)
     };
   }
 
@@ -1865,11 +1960,12 @@
     cm.rows = state.rows.slice();
     cm.objects = state.objects.filter(function (o) {
       return valid[o.type];
-    }).map(function (o) { return Object.assign({}, o); });
+    }).map(cloneEntry);
     reloadMap();
     updateSizeButtons();
     saveProject();
     rebuildPreview();
+    rebuildObjectForm();
     updateHistoryButtons();
   }
 
@@ -1958,6 +2054,7 @@
     if (changed && !defer) {
       saveProject();
       rebuildPreview();
+      rebuildObjectForm();
     }
     return changed;
   }
@@ -1978,6 +2075,7 @@
     if (changed) {
       saveProject();
       rebuildPreview();
+      rebuildObjectForm();
     }
   }
 
@@ -1993,6 +2091,12 @@
       const row = Math.floor(p.y / TILE);
       const inside = col >= 0 && row >= 0 && col < map.cols && row < map.rows;
       if (!inside) {
+        if (!p.down) delete paintPointers[id];
+        continue;
+      }
+
+      if (tool === 'select') {
+        if (p.justDown) selectObjectAt(col, row);
         if (!p.down) delete paintPointers[id];
         continue;
       }
@@ -2041,6 +2145,7 @@
     updateSizeButtons();
     saveProject();
     rebuildPreview();
+    rebuildObjectForm();
     pushHistory(before);
   }
 
@@ -2059,6 +2164,8 @@
     toolObjectBtn.className = next === 'object' ? 'active' : '';
     toolWallBtn.className = next === 'wall' ? 'active' : '';
     toolFloorBtn.className = next === 'floor' ? 'active' : '';
+    toolSelectBtn.className = next === 'select' ? 'active' : '';
+    if (canvas) canvas.classList.toggle('select-tool', next === 'select');
   }
 
   // Блюпринт с учётом наследования (поля и механики родителя).
@@ -2086,6 +2193,308 @@
     }
     return -1;
   }
+
+  // ===== Настройки отдельного объекта на карте =====
+  // Поля блюпринта, которые можно переопределить у одного объекта.
+  const OBJECT_FIELDS = [
+    { key: 'size', label: 'Размер, пикс.', type: 'number', def: 24, min: 4, max: 128, step: 1 },
+    { key: 'team', label: 'Команда', type: 'text', def: '' },
+    { key: 'color', label: 'Цвет (без картинки)', type: 'color', def: '#cccccc' },
+    { key: 'image', label: 'Картинка', type: 'image', def: '' },
+    { key: 'layer', label: 'Слой', type: 'number', def: 0, min: 0, max: 10, step: 1 },
+    { key: 'rotate', label: 'Поворачивать по направлению', type: 'checkbox', def: false }
+  ];
+  const OBJECT_TURRET_FIELDS = [
+    { key: 'turretColor', label: 'Цвет ствола (без картинки)', type: 'color', def: '#d0d8e8' },
+    {
+      key: 'turretSize', label: 'Размер башни, пикс.', type: 'number', min: 4, max: 256, step: 1,
+      defFor: function (bp) { return bp.size === undefined ? 24 : bp.size; }
+    }
+  ];
+
+  function objectFieldDefs(full) {
+    return hasMechanic(full, 'turret') ? OBJECT_FIELDS.concat(OBJECT_TURRET_FIELDS) : OBJECT_FIELDS;
+  }
+
+  function findObjectField(full, key) {
+    const list = objectFieldDefs(full);
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].key === key) return list[i];
+    }
+    return null;
+  }
+
+  // Переопределения объекта для движка (или null).
+  function entryOverrides(o) {
+    return o && o.overrides && typeof o.overrides === 'object' && !Array.isArray(o.overrides)
+      ? o.overrides : null;
+  }
+
+  // Блюпринт объекта с его переопределениями.
+  function resolveObjectBp(o) {
+    return Shmel.Blueprints.resolve(o.type, project.blueprints, entryOverrides(o));
+  }
+
+  function selectedObject() {
+    if (!selectedObjCell) return null;
+    const cm = curMap();
+    if (!cm) return null;
+    for (let i = 0; i < cm.objects.length; i++) {
+      const o = cm.objects[i];
+      if (o.col === selectedObjCell.col && o.row === selectedObjCell.row) return o;
+    }
+    return null;
+  }
+
+  function selectObjectAt(col, row) {
+    const cm = curMap();
+    let found = null;
+    if (cm) {
+      for (let i = 0; i < cm.objects.length; i++) {
+        const o = cm.objects[i];
+        if (o.col === col && o.row === row) { found = o; break; }
+      }
+    }
+    selectedObjCell = found ? { col: col, row: row } : null;
+    rebuildObjectForm();
+    if (found) {
+      const bp = resolveBp(found.type) || {};
+      setStatus('Выбран объект: ' + (bp.title || found.type));
+    } else {
+      setStatus('В клетке нет объекта');
+    }
+  }
+
+  function clearObjectSelection() {
+    selectedObjCell = null;
+    rebuildObjectForm();
+  }
+
+  function ensureOverrides(o) {
+    if (!o.overrides || typeof o.overrides !== 'object' || Array.isArray(o.overrides)) o.overrides = {};
+    return o.overrides;
+  }
+
+  // Убрать пустые переопределения (механика без параметров, пустой объект).
+  function cleanupOverrides(o) {
+    const ov = o.overrides;
+    if (!ov || typeof ov !== 'object') { delete o.overrides; return; }
+    if (Array.isArray(ov.mechanics)) {
+      ov.mechanics = ov.mechanics.filter(function (m) {
+        if (!m || typeof m.type !== 'string') return false;
+        return Object.keys(m).some(function (k) { return k !== 'type'; });
+      });
+      if (ov.mechanics.length === 0) delete ov.mechanics;
+    }
+    if (Object.keys(ov).length === 0) delete o.overrides;
+  }
+
+  function overrideMechanic(ov, type) {
+    if (!ov || !Array.isArray(ov.mechanics)) return null;
+    for (let i = 0; i < ov.mechanics.length; i++) {
+      if (ov.mechanics[i] && ov.mechanics[i].type === type) return ov.mechanics[i];
+    }
+    return null;
+  }
+
+  // Форма выбранного объекта: поля блюпринта и параметры его механик.
+  // Значения по умолчанию — от блюпринта; правка создаёт переопределение.
+  function rebuildObjectForm() {
+    const o = selectedObject();
+    if (!o || !project.blueprints[o.type]) {
+      objectPanelEl.classList.add('hidden');
+      objectFormEl.innerHTML = '';
+      return;
+    }
+    objectPanelEl.classList.remove('hidden');
+    const base = resolveBp(o.type) || {};
+    const full = resolveObjectBp(o) || base;
+    const ov = entryOverrides(o) || {};
+    const hasAny = Object.keys(ov).length > 0;
+    let html = '';
+    html += '<div class="bp-head"><div><div class="bp-name">' + esc(full.title || o.type) + '</div>' +
+      '<div class="muted">' + esc(o.type) + ' · клетка ' + (o.col + 1) + ', ' + (o.row + 1) + '</div></div></div>';
+    html += '<p class="muted">Настройки только этого объекта на карте. Базовые значения берутся у блюпринта; изменённые поля подсвечены, «Сброс» возвращает значение блюпринта.</p>';
+    html += '<div class="row"><button type="button" data-obj-deselect>Снять выбор</button>' +
+      (hasAny ? '<button type="button" class="danger" data-obj-reset-all>Сбросить всё</button>' : '') + '</div>';
+
+    const fields = objectFieldDefs(full);
+    html += '<div class="mechanic"><div class="mechanic-head"><span class="mechanic-title">Поля блюпринта</span></div>' +
+      '<div class="mechanic-fields">';
+    for (let f = 0; f < fields.length; f++) {
+      const field = fields[f];
+      const isOv = ov[field.key] !== undefined;
+      const value = full[field.key] !== undefined ? full[field.key]
+        : (typeof field.defFor === 'function' ? field.defFor(full) : field.def);
+      html += '<div class="field' + (isOv ? ' overridden' : '') + '"><div class="field-head"><span>' +
+        esc(field.label) + '</span><button type="button" class="' + (isOv ? '' : 'hidden') +
+        '" data-obj-reset="' + esc(field.key) + '" title="Вернуть значение блюпринта">Сброс</button></div>';
+      if (field.type === 'image') {
+        html += '<select data-obj-field="image"><option value="">Без картинки (цвет)</option>';
+        for (const key in project.images) {
+          html += '<option value="' + esc(key) + '"' + (String(value) === key ? ' selected' : '') + '>' +
+            esc(imageLabel(key)) + '</option>';
+        }
+        if (full.image && !project.images[full.image]) {
+          html += '<option value="' + esc(full.image) + '" selected>' + esc(full.image) + ' (нет файла)</option>';
+        }
+        html += '</select>';
+      } else {
+        html += fieldControlHtml(field, value, 'data-obj-field="' + esc(field.key) + '"');
+      }
+      html += '</div>';
+    }
+    html += '</div></div>';
+
+    const list = full.mechanics || [];
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      const def = mechanicDef(m.type);
+      if (!def) continue;
+      const ovm = overrideMechanic(ov, m.type);
+      const hasMechOv = !!ovm && Object.keys(ovm).some(function (k) { return k !== 'type'; });
+      html += '<div class="mechanic"><div class="mechanic-head"><span class="mechanic-title">' +
+        esc(def.title) + '</span>' +
+        (hasMechOv ? '<button type="button" data-obj-reset-mech="' + esc(m.type) +
+          '">Сбросить механику</button>' : '') + '</div><div class="mechanic-fields">';
+      for (let f = 0; f < def.fields.length; f++) {
+        const field = def.fields[f];
+        if (field.when && !field.when(m)) continue;
+        const isOv = !!ovm && ovm[field.key] !== undefined;
+        const value = m[field.key] !== undefined ? m[field.key]
+          : (typeof field.defFor === 'function' ? field.defFor(m) : field.def);
+        html += '<div class="field' + (isOv ? ' overridden' : '') + '"><div class="field-head"><span>' +
+          esc(field.label) + '</span><button type="button" class="' + (isOv ? '' : 'hidden') +
+          '" data-obj-reset-mech="' + esc(m.type) + '" data-obj-key="' + esc(field.key) +
+          '" title="Вернуть значение блюпринта">Сброс</button></div>';
+        html += fieldControlHtml(field, value,
+          'data-obj-mech="' + esc(m.type) + '" data-obj-key="' + esc(field.key) + '"');
+        html += '</div>';
+      }
+      html += '</div></div>';
+    }
+    objectFormEl.innerHTML = html;
+  }
+
+  function objectFieldValue(t, field) {
+    if (t.type === 'checkbox') return t.checked;
+    if (!field) return t.value;
+    if (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound' ||
+        field.type === 'text' || field.type === 'color' || field.type === 'map' ||
+        field.type === 'image') {
+      return t.value;
+    }
+    const v = parseFloat(t.value);
+    return isFinite(v) ? v : undefined;
+  }
+
+  function markOverrideInput(t) {
+    const wrap = t.closest ? t.closest('.field') : null;
+    if (wrap) wrap.classList.add('overridden');
+    const btn = wrap ? wrap.querySelector('button[data-obj-reset], button[data-obj-reset-mech]') : null;
+    if (btn) btn.classList.remove('hidden');
+  }
+
+  function onObjectFormEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset) return;
+    const o = selectedObject();
+    if (!o) return;
+    if (t.dataset.objField !== undefined) {
+      const key = t.dataset.objField;
+      const field = findObjectField(resolveObjectBp(o) || {}, key);
+      const value = objectFieldValue(t, field);
+      if (value === undefined) return;
+      const ov = ensureOverrides(o);
+      ov[key] = value;
+      cleanupOverrides(o);
+      saveProject();
+      rebuildPreview();
+      markOverrideInput(t);
+      if (e.type === 'change') rebuildObjectForm();
+      return;
+    }
+    if (t.dataset.objMech !== undefined && t.dataset.objKey !== undefined) {
+      const mtype = t.dataset.objMech;
+      const key = t.dataset.objKey;
+      const mdef = mechanicDef(mtype);
+      let field = null;
+      if (mdef) {
+        for (let f = 0; f < mdef.fields.length; f++) {
+          if (mdef.fields[f].key === key) field = mdef.fields[f];
+        }
+      }
+      const value = objectFieldValue(t, field);
+      if (value === undefined) return;
+      const ov = ensureOverrides(o);
+      if (!Array.isArray(ov.mechanics)) ov.mechanics = [];
+      let entry = null;
+      for (let i = 0; i < ov.mechanics.length; i++) {
+        if (ov.mechanics[i] && ov.mechanics[i].type === mtype) { entry = ov.mechanics[i]; break; }
+      }
+      if (!entry) { entry = { type: mtype }; ov.mechanics.push(entry); }
+      entry[key] = value;
+      saveProject();
+      rebuildPreview();
+      markOverrideInput(t);
+      if (e.type === 'change') rebuildObjectForm();
+    }
+  }
+
+  objectFormEl.addEventListener('input', onObjectFormEvent);
+  objectFormEl.addEventListener('change', onObjectFormEvent);
+  objectFormEl.addEventListener('click', function (e) {
+    const t = e.target;
+    if (!t) return;
+    if (t.hasAttribute && t.hasAttribute('data-play-sound')) {
+      previewSoundButton(t);
+      return;
+    }
+    const o = selectedObject();
+    if (!o) return;
+    if (t.hasAttribute && t.hasAttribute('data-obj-deselect')) {
+      clearObjectSelection();
+      setStatus('Выбор снят');
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute('data-obj-reset-all')) {
+      delete o.overrides;
+      saveProject();
+      rebuildPreview();
+      rebuildObjectForm();
+      setStatus('Переопределения сброшены');
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute('data-obj-reset')) {
+      const key = t.getAttribute('data-obj-reset');
+      const ov = entryOverrides(o);
+      if (!ov) return;
+      delete ov[key];
+      cleanupOverrides(o);
+      saveProject();
+      rebuildPreview();
+      rebuildObjectForm();
+      return;
+    }
+    if (t.hasAttribute && t.hasAttribute('data-obj-reset-mech')) {
+      const mtype = t.getAttribute('data-obj-reset-mech');
+      const key = t.getAttribute('data-obj-key');
+      const ov = entryOverrides(o);
+      if (!ov || !Array.isArray(ov.mechanics)) return;
+      if (key) {
+        for (let i = 0; i < ov.mechanics.length; i++) {
+          const m = ov.mechanics[i];
+          if (m && m.type === mtype) { delete m[key]; break; }
+        }
+      } else {
+        ov.mechanics = ov.mechanics.filter(function (m) { return !m || m.type !== mtype; });
+      }
+      cleanupOverrides(o);
+      saveProject();
+      rebuildPreview();
+      rebuildObjectForm();
+    }
+  });
 
   function rebuildPlaceSelect() {
     let html = '';
@@ -2135,6 +2544,61 @@
   });
 
   // ===== Форма блюпринта =====
+  // Поле механики: input или select. attrs — атрибуты привязки
+  // (data-mech/data-key или data-obj-mech/data-obj-key).
+  function fieldControlHtml(field, value, attrs) {
+    if (field.type === 'checkbox') {
+      return '<input type="checkbox" ' + attrs + (value ? ' checked' : '') + '>';
+    }
+    if (field.type === 'select') {
+      let html = '<select ' + attrs + '>';
+      for (let o = 0; o < field.options.length; o++) {
+        const opt = field.options[o];
+        html += '<option value="' + esc(opt[0]) + '"' +
+          (String(value) === String(opt[0]) ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
+      }
+      return html + '</select>';
+    }
+    if (field.type === 'blueprint') {
+      let html = '<select ' + attrs + '>';
+      html += '<option value="">— выберите блюпринт —</option>';
+      for (const name in project.blueprints) {
+        const b = project.blueprints[name];
+        html += '<option value="' + esc(name) + '"' +
+          (String(value) === name ? ' selected' : '') + '>' +
+          esc((b.title || name) + ' (' + name + ')') + '</option>';
+      }
+      return html + '</select>';
+    }
+    if (field.type === 'map') {
+      let html = '<select ' + attrs + '>';
+      for (let k = 0; k < project.maps.length; k++) {
+        const mm = project.maps[k];
+        html += '<option value="' + esc(mm.id) + '"' +
+          (String(value) === mm.id ? ' selected' : '') + '>' +
+          esc((mm.title || 'Карта') + ' (' + mm.id + ')') + '</option>';
+      }
+      if (value && !project.maps.some(function (mm) { return mm.id === value; })) {
+        html += '<option value="' + esc(value) + '" selected>' + esc(value) + ' (нет карты)</option>';
+      }
+      return html + '</select>';
+    }
+    if (field.type === 'sound') {
+      return '<span class="inline-row"><select ' + attrs + '>' +
+        soundOptionsHtml(value, 'Без звука') + '</select>' +
+        '<button type="button" data-play-sound title="Прослушать">▶</button></span>';
+    }
+    if (field.type === 'text') {
+      return '<input type="text" ' + attrs + ' value="' + esc(value) + '">';
+    }
+    if (field.type === 'color') {
+      return '<input type="color" ' + attrs + ' value="' + esc(colorValue(value, '#ffffff')) + '">';
+    }
+    return '<input type="number" ' + attrs +
+      ' min="' + field.min + '" max="' + field.max + '" step="' + field.step + '"' +
+      ' value="' + esc(value) + '">';
+  }
+
   // Карточка механики в форме. inherited — механика взята от родителя
   // без своих изменений: тип не меняется, поля при правке создают своё значение.
   function mechanicHtml(m, i, inherited) {
@@ -2164,54 +2628,8 @@
         const value = m[field.key] !== undefined ? m[field.key]
           : (typeof field.defFor === 'function' ? field.defFor(m) : field.def);
         html += '<label class="field"><span>' + esc(field.label) + '</span>';
-        if (field.type === 'checkbox') {
-          html += '<input type="checkbox" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
-            (value ? ' checked' : '') + '>';
-        } else if (field.type === 'select') {
-          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
-          for (let o = 0; o < field.options.length; o++) {
-            const opt = field.options[o];
-            html += '<option value="' + esc(opt[0]) + '"' +
-              (String(value) === String(opt[0]) ? ' selected' : '') + '>' + esc(opt[1]) + '</option>';
-          }
-          html += '</select>';
-        } else if (field.type === 'blueprint') {
-          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
-          html += '<option value="">— выберите блюпринт —</option>';
-          for (const name in project.blueprints) {
-            const b = project.blueprints[name];
-            html += '<option value="' + esc(name) + '"' +
-              (String(value) === name ? ' selected' : '') + '>' +
-              esc((b.title || name) + ' (' + name + ')') + '</option>';
-          }
-          html += '</select>';
-        } else if (field.type === 'map') {
-          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
-          for (let k = 0; k < project.maps.length; k++) {
-            const mm = project.maps[k];
-            html += '<option value="' + esc(mm.id) + '"' +
-              (String(value) === mm.id ? ' selected' : '') + '>' +
-              esc((mm.title || 'Карта') + ' (' + mm.id + ')') + '</option>';
-          }
-          if (value && !project.maps.some(function (mm) { return mm.id === value; })) {
-            html += '<option value="' + esc(value) + '" selected>' + esc(value) + ' (нет карты)</option>';
-          }
-          html += '</select>';
-        } else if (field.type === 'sound') {
-          html += '<span class="inline-row"><select data-mech="' + i + '" data-key="' + esc(field.key) + '">' +
-            soundOptionsHtml(value, 'Без звука') + '</select>' +
-            '<button type="button" data-play-sound title="Прослушать">▶</button></span>';
-        } else if (field.type === 'text') {
-          html += '<input type="text" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
-            ' value="' + esc(value) + '">';
-        } else if (field.type === 'color') {
-          html += '<input type="color" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
-            ' value="' + esc(colorValue(value, '#ffffff')) + '">';
-        } else {
-          html += '<input type="number" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
-            ' min="' + field.min + '" max="' + field.max + '" step="' + field.step + '"' +
-            ' value="' + esc(value) + '">';
-        }
+        html += fieldControlHtml(field, value,
+          'data-mech="' + i + '" data-key="' + esc(field.key) + '"');
         html += '</label>';
       }
       html += '</div>';
@@ -2745,12 +3163,14 @@
     rebuildBlueprintList();
     rebuildForm();
     rebuildPreview();
+    rebuildObjectForm();
   });
 
   // ===== Панель инструментов карты =====
   toolObjectBtn.addEventListener('click', function () { setTool('object'); });
   toolWallBtn.addEventListener('click', function () { setTool('wall'); });
   toolFloorBtn.addEventListener('click', function () { setTool('floor'); });
+  toolSelectBtn.addEventListener('click', function () { setTool('select'); });
 
   placeSelect.addEventListener('change', function () {
     selectedName = placeSelect.value;
@@ -3956,6 +4376,9 @@
     activeMapId = mapsList.length ? mapsList[0].id : 'main';
     selectedName = Object.keys(project.blueprints)[0] || '';
     previewWorld = null;
+    selectedObjCell = null;
+    objectPanelEl.classList.add('hidden');
+    objectFormEl.innerHTML = '';
     resetHistory();
     resetMenuEditor();
     stopSoundPreview();
@@ -3977,6 +4400,7 @@
       rebuildBlueprintList();
       rebuildForm();
       rebuildPreview();
+      rebuildObjectForm();
       rebuildSoundList();
       rebuildRulesForm();
       if (viewMode === 'menu') rebuildMenuEditor();
@@ -3996,6 +4420,9 @@
     getProject: function () { return project; },
     getLibrary: function () { return library; },
     getSelected: function () { return selectedName; },
+    getSelectedObject: selectedObject,
+    selectObjectAt: selectObjectAt,
+    getPreviewWorld: function () { return previewWorld; },
     getTool: function () { return tool; },
     getMapId: function () { return activeMapId; },
     switchMap: switchMap,
