@@ -280,6 +280,8 @@
       <button id="tool-floor" type="button">Пол</button>
       <span class="label">Ставить:</span>
       <select id="place-select"></select>
+      <button id="undo-map" type="button" disabled title="Ctrl+Z">Отменить</button>
+      <button id="redo-map" type="button" disabled title="Ctrl+Y">Повторить</button>
       <span class="spacer"></span>
       <span class="label">Ширина:</span>
       <button id="width-minus" type="button">-</button>
@@ -296,6 +298,7 @@
     <div class="hint">
       «Объект» ставит выбранный блюпринт по клику на клетку. «Стена» и «Пол» рисуются с зажатой кнопкой.
       «Пол» убирает и стену, и объект. Карта сохраняется сама.
+      «Отменить» и «Повторить» (Ctrl+Z и Ctrl+Y) возвращают и повторяют правки карты и объектов.
     </div>
   </section>
 
@@ -951,6 +954,13 @@
   let canvas = null;
   const paintPointers = Object.create(null);
 
+  // История правок карты и объектов: снимки карты до и после действий.
+  const HISTORY_LIMIT = 100;   // сколько шагов помним
+  let undoStack = [];          // прошлые состояния (для «Отменить»)
+  let redoStack = [];          // отменённые состояния (для «Повторить»)
+  let strokeBefore = null;     // снимок до начала штриха мышью или пальцем
+  let strokeChanged = false;   // изменилось ли что-то за этот штрих
+
   // Звук в конструкторе: прослушивание своих звуков и музыки.
   const builderAudio = new Shmel.Audio();
   builderAudio.init();
@@ -1001,6 +1011,8 @@
   const heightPlus = document.getElementById('height-plus');
   const widthValue = document.getElementById('width-value');
   const heightValue = document.getElementById('height-value');
+  const undoMapBtn = document.getElementById('undo-map');
+  const redoMapBtn = document.getElementById('redo-map');
   const blueprintListEl = document.getElementById('blueprint-list');
   const newBlueprintBtn = document.getElementById('new-blueprint');
   const copyBlueprintBtn = document.getElementById('copy-blueprint');
@@ -1112,6 +1124,78 @@
     requestAnimationFrame(loop);
   }
 
+  // ===== Отмена и повтор правок карты =====
+  // Снимок карты и расставленных объектов. Блюпринты в снимок не входят:
+  // их правки не отменяются и не должны затираться отменой карты.
+  function captureMapState() {
+    return {
+      rows: project.map.rows.slice(),
+      objects: project.level.objects.map(function (o) { return Object.assign({}, o); })
+    };
+  }
+
+  function updateHistoryButtons() {
+    undoMapBtn.disabled = undoStack.length === 0;
+    redoMapBtn.disabled = redoStack.length === 0;
+  }
+
+  function resetHistory() {
+    undoStack = [];
+    redoStack = [];
+    strokeBefore = null;
+    strokeChanged = false;
+    updateHistoryButtons();
+  }
+
+  function pushHistory(before) {
+    undoStack.push(before);
+    if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    redoStack = [];
+    updateHistoryButtons();
+  }
+
+  function applyMapState(state) {
+    const valid = Object.create(null);
+    for (const name in project.blueprints) valid[name] = true;
+    project.map.rows = state.rows.slice();
+    project.level.objects = state.objects.filter(function (o) {
+      return valid[o.type];
+    }).map(function (o) { return Object.assign({}, o); });
+    reloadMap();
+    updateSizeButtons();
+    saveProject();
+    rebuildPreview();
+    updateHistoryButtons();
+  }
+
+  function beginStroke() {
+    if (strokeBefore) return;
+    strokeBefore = captureMapState();
+    strokeChanged = false;
+  }
+
+  function commitStroke() {
+    if (strokeBefore && strokeChanged) pushHistory(strokeBefore);
+    strokeBefore = null;
+    strokeChanged = false;
+  }
+
+  function undoMap() {
+    commitStroke();
+    if (undoStack.length === 0) return;
+    redoStack.push(captureMapState());
+    applyMapState(undoStack.pop());
+    setStatus('Правка отменена');
+  }
+
+  function redoMap() {
+    commitStroke();
+    if (redoStack.length === 0) return;
+    undoStack.push(captureMapState());
+    applyMapState(redoStack.pop());
+    setStatus('Правка повторена');
+  }
+
   // ===== Работа с картой =====
   function setCell(row, col, ch) {
     const line = project.map.rows[row];
@@ -1190,6 +1274,7 @@
   }
 
   function handleMapInput() {
+    let activeStroke = false;
     for (const id in input.pointers) {
       const p = input.pointers[id];
       if (!p.down && !p.justDown) {
@@ -1207,15 +1292,19 @@
       const st = paintPointers[id];
       if (!st) {
         if (!p.justDown) continue; // нажали вне карты и привели внутрь
+        beginStroke();
         paintPointers[id] = { col: col, row: row };
-        applyTool(col, row);
+        if (applyTool(col, row)) strokeChanged = true;
       } else if (p.down && (st.col !== col || st.row !== row)) {
-        if (tool !== 'object') paintLine(st.col, st.row, col, row);
+        if (tool !== 'object' && paintLine(st.col, st.row, col, row)) strokeChanged = true;
         st.col = col;
         st.row = row;
       }
       if (!p.down) delete paintPointers[id];
+      else activeStroke = true;
     }
+    // Палец или кнопка мыши отпущены — весь штрих становится одним шагом отмены.
+    if (!activeStroke) commitStroke();
   }
 
   function resizeMap(dc, dr) {
@@ -1224,6 +1313,7 @@
     const newCols = Math.max(MIN_COLS, Math.min(MAX_COLS, oldCols + dc));
     const newRows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, oldRows + dr));
     if (newCols === oldCols && newRows === oldRows) return;
+    const before = captureMapState();
 
     const next = [];
     for (let r = 0; r < newRows; r++) {
@@ -1242,6 +1332,7 @@
     updateSizeButtons();
     saveProject();
     rebuildPreview();
+    pushHistory(before);
   }
 
   function updateSizeButtons() {
@@ -1667,6 +1758,25 @@
   widthPlus.addEventListener('click', function () { resizeMap(1, 0); });
   heightMinus.addEventListener('click', function () { resizeMap(0, -1); });
   heightPlus.addEventListener('click', function () { resizeMap(0, 1); });
+  undoMapBtn.addEventListener('click', undoMap);
+  redoMapBtn.addEventListener('click', redoMap);
+
+  // Горячие клавиши на вкладке «Карта»: Ctrl+Z — отменить, Ctrl+Y или Ctrl+Shift+Z — повторить.
+  // В полях ввода и при открытом окне кода клавиши не перехватываем.
+  window.addEventListener('keydown', function (e) {
+    if (viewMode !== 'map') return;
+    if (!jsonPanel.classList.contains('hidden')) return;
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (!e.ctrlKey && !e.metaKey) return;
+    if (e.code === 'KeyZ' && !e.shiftKey) {
+      e.preventDefault();
+      undoMap();
+    } else if (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey)) {
+      e.preventDefault();
+      redoMap();
+    }
+  });
 
   // ===== Картинки проекта =====
   function loadProjectImages(token) {
@@ -2751,6 +2861,7 @@
     const token = ++loadToken;
     selectedName = Object.keys(project.blueprints)[0] || '';
     previewWorld = null;
+    resetHistory();
     resetMenuEditor();
     stopSoundPreview();
     builderAudio.stopAll();
@@ -2802,6 +2913,9 @@
     selectBlueprint: selectBlueprint,
     setTool: setTool,
     saveProject: saveProject,
+    undo: undoMap,
+    redo: redoMap,
+    getHistory: function () { return { undo: undoStack.length, redo: redoStack.length }; },
     getAudio: function () { return builderAudio; }
   };
 })();
