@@ -427,6 +427,10 @@
         game.switchScene('play');
       } else if (action === 'garage') {
         openGarage(menuId);
+      } else if (action === 'main') {
+        skipMain = false;
+        game.resume();
+        game.switchScene('play');
       } else if (action === 'sound') {
         audio.setMuted(!audio.muted);
         saveSound();

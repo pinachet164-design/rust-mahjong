@@ -17,6 +17,30 @@
 
   const HEADING_Y = 92;   // y центра заголовка меню
   const SCORE_Y = 146;    // y строки «Очки: ...» в окнах победы и поражения
+  const BODY_Y = 124;     // первая строка пояснения под заголовком
+
+  // Разбить текст на строки по ширине экрана (переносы \n сохраняются).
+  function wrapBody(text, maxChars) {
+    const out = [];
+    const parts = String(text || '').split('\n');
+    for (let i = 0; i < parts.length; i++) {
+      const words = parts[i].trim().split(/\s+/);
+      let line = '';
+      for (let j = 0; j < words.length; j++) {
+        const word = words[j];
+        if (!word) continue;
+        const next = line ? line + ' ' + word : word;
+        if (line && next.length > maxChars) {
+          out.push(line);
+          line = word;
+        } else {
+          line = next;
+        }
+      }
+      out.push(line);
+    }
+    return out;
+  }
 
   // Осветлить (amount > 0) или затемнить (amount < 0) цвет #rrggbb.
   // Для других форматов цвета возвращает null.
@@ -306,11 +330,28 @@
           baseline: 'middle'
         });
       }
+      Menus.drawBody(renderer, menu);
       for (let i = 0; i < this.buttons.length; i++) {
         this.buttons[i].render(renderer);
       }
     }
   }
+
+  // Пояснение под заголовком меню: обычный текст, переносится по словам.
+  Menus.drawBody = function (renderer, menu) {
+    const text = menu && typeof menu.text === 'string' ? menu.text : '';
+    if (!text.trim()) return;
+    const w = renderer.width || 640;
+    const lines = wrapBody(text, Math.max(12, Math.floor((w - 80) / 7)));
+    for (let i = 0; i < lines.length; i++) {
+      renderer.text(lines[i], w / 2, BODY_Y + i * 17, {
+        font: '13px monospace',
+        color: menu.textColor || '#c9d4e8',
+        align: 'center',
+        baseline: 'middle'
+      });
+    }
+  };
 
   Menus.HEADING_Y = HEADING_Y;
   Menus.SCORE_Y = SCORE_Y;

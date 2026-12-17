@@ -95,13 +95,14 @@
   button.danger { background: #5a2a2a; border-color: #d97a7a; }
   button.danger:hover { background: #743535; }
   button.active { background: #8a6a18; border-color: #ffe27a; }
-  input, select {
+  input, select, textarea {
     font: 14px monospace;
     color: #e6edf8;
     background: #0f1420;
     border: 1px solid #3a4a63;
     padding: 5px 6px;
   }
+  textarea { width: 100%; resize: vertical; }
   input[type="checkbox"] { width: 16px; height: 16px; vertical-align: middle; }
   input[type="color"] { padding: 0; width: 44px; height: 30px; }
   input[type="file"] { font-size: 12px; padding: 3px; max-width: 100%; }
@@ -315,6 +316,7 @@
   <details class="more">
     <summary>Ещё</summary>
     <div class="more-body">
+      <button id="tanki-project" type="button">Собрать «Танчики»</button>
       <button id="new-project" type="button">+ Новая игра</button>
       <button id="delete-project" class="danger" type="button">Удалить игру</button>
       <button id="save-file" type="button">Сохранить в файл</button>
@@ -1086,6 +1088,81 @@
     };
   }
 
+  // Меню игры «Танчики»: главное, пауза, служебные экраны, победа и поражение.
+  // Кнопки двигаются мышью в редакторе меню, как и в любом проекте движка.
+  function tankiMenus() {
+    function btn(text, action, target, x, y, w, h, color, fontSize) {
+      const b = { text: text, action: action, x: x, y: y, w: w, h: h,
+        color: color || '#244a6e', textColor: '#ffffff', fontSize: fontSize || 18 };
+      if (action === 'open') b.target = target;
+      return b;
+    }
+    function screen(title, heading, text, bg) {
+      return {
+        title: title, heading: heading, text: text, background: bg || '#0c1a2e', image: '',
+        music: '', click: '', headingColor: '#ffdd66', headingSize: 28,
+        buttons: [btn('Назад', 'back', null, 190, 286, 260, 44, '#244a6e', 20)]
+      };
+    }
+    const mainButtons = [
+      btn('Играть', 'start', null, 50, 166, 260, 36, '#2f6b3a', 20),
+      btn('Гараж', 'garage', null, 330, 166, 260, 36, '#2f6b3a', 20),
+      btn('Магазин', 'open', 'shop', 50, 210, 260, 36),
+      btn('Задания', 'open', 'tasks', 330, 210, 260, 36),
+      btn('Инвентарь', 'open', 'inventory', 50, 254, 260, 36),
+      btn('Достижения', 'open', 'achievements', 330, 254, 260, 36),
+      btn('Настройки', 'open', 'settings', 50, 298, 260, 36),
+      btn('Админ', 'open', 'admin', 330, 298, 260, 36, '#5a2a2a')
+    ];
+    return {
+      main: {
+        title: 'Главное меню', heading: '🪖 Танчики', headingSize: 28,
+        text: 'Левый палец — движение, правый — прицел и огонь.\nНа компьютере: WASD, мышь, клик.',
+        background: '#10264a', image: '', music: '', click: '',
+        headingColor: '#ffdd66', buttons: mainButtons
+      },
+      pause: {
+        title: 'Пауза', heading: 'ПАУЗА', headingSize: 30,
+        text: '', background: 'rgba(10, 16, 26, 0.9)', image: '', music: '', click: '',
+        headingColor: '#ffdd66',
+        buttons: [
+          btn('Продолжить', 'resume', null, 190, 124, 260, 38, '#2f6b3a', 20),
+          btn('Настройки', 'open', 'settings', 190, 168, 260, 38),
+          btn('Звук: вкл', 'sound', null, 190, 212, 260, 38),
+          btn('Громкость', 'volume', null, 190, 256, 260, 38, '#244a6e', 14),
+          btn('Выйти в меню', 'main', null, 190, 300, 260, 38, '#5a2a2a')
+        ]
+      },
+      settings: screen('Настройки', 'НАСТРОЙКИ',
+        'Вид сверху, движение и прицел настраиваются в бою.\nЧувствительность хранится на этом устройстве.'),
+      shop: screen('Магазин', '🛒 МАГАЗИН', 'Сундуки, ключи и кристаллы.'),
+      tasks: screen('Задания', '📋 ЗАДАНИЯ', 'Ежедневные задания и награды.'),
+      inventory: screen('Инвентарь', '🎒 ИНВЕНТАРЬ', 'Сундуки, ключи и боеприпасы.'),
+      achievements: screen('Достижения', '🏆 ДОСТИЖЕНИЯ', 'Награды за волны, врагов и боссов.'),
+      admin: screen('Админ', '⚙ АДМИН', 'Настройки танков и блоков.'),
+      win: {
+        title: 'Победа', heading: 'ПОБЕДА', text: '', headingSize: 30,
+        background: 'rgba(10, 16, 26, 0.9)', image: '', music: '', click: '',
+        headingColor: '#7fd68d',
+        buttons: [
+          btn('Играть снова', 'restart', null, 190, 170, 260, 44, '#2f6b3a', 20),
+          btn('В меню', 'main', null, 190, 222, 260, 44),
+          btn('Гараж', 'garage', null, 190, 274, 260, 44)
+        ]
+      },
+      lose: {
+        title: 'Поражение', heading: 'ПОРАЖЕНИЕ', text: '', headingSize: 30,
+        background: 'rgba(10, 16, 26, 0.9)', image: '', music: '', click: '',
+        headingColor: '#ff8a7a',
+        buttons: [
+          btn('Играть снова', 'restart', null, 190, 170, 260, 44, '#2f6b3a', 20),
+          btn('В меню', 'main', null, 190, 222, 260, 44),
+          btn('Гараж', 'garage', null, 190, 274, 260, 44)
+        ]
+      }
+    };
+  }
+
   // Поля экрана гаража (вкладка «Гараж»).
   const GARAGE_FIELDS = [
     { key: 'title', label: 'Название в списке', type: 'text' },
@@ -1420,6 +1497,20 @@
     };
   }
 
+  // Проект-основа «Танчики»: танковое демо движка и полный набор меню игры.
+  function tankiProject() {
+    const p = defaultProject();
+    p.title = 'Танчики';
+    p.menus = tankiMenus();
+    p.garage = Object.assign(Shmel.Garage.defaults(), {
+      heading: 'ПРОКАЧКА', background: '#12150f', headingColor: '#e8a73a', headingSize: 24,
+      textColor: '#eef0e6', mutedColor: '#a9ae9a', rowColor: '#2e3528', borderColor: '#3a4030',
+      buttonColor: '#2f6b3a', buttonTextColor: '#ffffff', buttonText: 'Улучшить',
+      lockedText: 'Закрыто', closeText: 'Назад', pointsLabel: 'Очки прокачки', winPoints: 0
+    });
+    return p;
+  }
+
   // Подходит ли набор строк для карты: размер и только стены/пол.
   function validMapRows(rows) {
     if (!Array.isArray(rows) || rows.length < MIN_ROWS || rows.length > MAX_ROWS) return false;
@@ -1617,6 +1708,7 @@
         if (!Array.isArray(m.buttons)) m.buttons = [];
         if (typeof m.music !== 'string') m.music = '';
         if (typeof m.click !== 'string') m.click = '';
+        if (typeof m.text !== 'string') delete m.text;
         m.buttons = m.buttons.filter(function (b) { return b && typeof b === 'object'; });
         for (let i = 0; i < m.buttons.length; i++) {
           const b = m.buttons[i];
@@ -1736,8 +1828,8 @@
     // Первый запуск или старая одиночная игра в слоте project.
     const old = Shmel.Save.read('project');
     let p = old ? sanitizeProject(old.data) : null;
-    if (!p) p = defaultProject();
-    if (!p.title) p.title = 'Танки';
+    if (!p) p = tankiProject();
+    if (!p.title) p.title = 'Танчики';
     const id = 'p1';
     p.id = id;
     Shmel.Save.write('project:' + id, p);
@@ -1836,6 +1928,7 @@
   const jsonButton = document.getElementById('json-button');
   const projectSelect = document.getElementById('project-select');
   const titleInput = document.getElementById('project-title');
+  const tankiProjectBtn = document.getElementById('tanki-project');
   const newProjectBtn = document.getElementById('new-project');
   const deleteProjectBtn = document.getElementById('delete-project');
   const saveFileBtn = document.getElementById('save-file');
@@ -3778,7 +3871,31 @@
     rebuildProjectSelect();
   });
 
+  // Основа «Танчики»: открыть готовый проект или создать его из шаблона.
+  function openTankiTemplate() {
+    saveProject();
+    for (let i = 0; i < library.projects.length; i++) {
+      if (library.projects[i].title === 'Танчики') {
+        switchProject(library.projects[i].id);
+        setStatus('Открыта основа «Танчики»');
+        return;
+      }
+    }
+    const id = nextProjectId(library);
+    const p = tankiProject();
+    p.id = id;
+    Shmel.Save.write('project:' + id, p);
+    library.projects.push({ id: id, title: p.title });
+    library.activeId = id;
+    activeId = id;
+    project = p;
+    saveProject();
+    startWithProject();
+    setStatus('Создана основа «Танчики»: блок «Меню и кнопки»');
+  }
+
   newProjectBtn.addEventListener('click', createProject);
+  tankiProjectBtn.addEventListener('click', openTankiTemplate);
   deleteProjectBtn.addEventListener('click', deleteProject);
 
   saveFileBtn.addEventListener('click', saveProjectToFile);
@@ -3845,6 +3962,7 @@
     ['resume', 'Продолжить'],
     ['restart', 'Заново'],
     ['garage', 'Открыть гараж'],
+    ['main', 'Выйти в главное меню'],
     ['open', 'Открыть меню…'],
     ['back', 'Назад'],
     ['sound', 'Звук вкл/выкл'],
@@ -3967,6 +4085,8 @@
       '<input data-menu-field="title" type="text" value="' + esc(menu.title || '') + '"></div>';
     html += '<div class="form-row"><label>Заголовок на экране</label>' +
       '<input data-menu-field="heading" type="text" value="' + esc(menu.heading || '') + '"></div>';
+    html += '<div class="form-row"><label>Текст на экране</label>' +
+      '<textarea data-menu-field="text" rows="3">' + esc(menu.text || '') + '</textarea></div>';
     html += '<div class="form-row"><label>Фон (цвет или rgba)</label>' +
       '<input data-menu-field="background" type="text" value="' + esc(menu.background || '') + '" placeholder="#141a26 или rgba(13, 16, 22, 0.72)"></div>';
     html += '<div class="form-row"><label>Картинка фона</label>' +
@@ -4205,7 +4325,11 @@
           setStatus('Кнопка «' + (button ? button.text : '') + '»: звук ' + (previewMuted ? 'выключен' : 'включён'));
           return;
         }
-        const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново', garage: 'откроет гараж' };
+        if (action === 'main') {
+          if (previewMenus) previewMenus.show('main');
+          return;
+        }
+        const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново', garage: 'откроет гараж', main: 'вернёт в главное меню' };
         setStatus('Кнопка «' + (button ? button.text : '') + '»: ' + (texts[action] || 'действие в игре'));
       },
       getText: function (action) {
@@ -4312,6 +4436,7 @@
         baseline: 'middle'
       });
     }
+    Shmel.Menus.drawBody(menuRenderer, menu);
     if (menuId === 'win' || menuId === 'lose') {
       menuRenderer.text('Очки: 0', MENU_W / 2, Shmel.Menus.SCORE_Y, {
         font: '20px monospace', color: '#ffffff', align: 'center', baseline: 'middle'
