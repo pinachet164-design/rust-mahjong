@@ -99,6 +99,21 @@
     return isFinite(v) ? Math.max(0, v) : 14;
   }
 
+  // Точка крепления башни в мире: центр корпуса плюс смещение
+  // (offsetX, offsetY) в осях корпуса (X — вперёд, Y — вправо).
+  // Смещение поворачивается вместе с корпусом (obj.angle).
+  function turretMount(obj, params) {
+    const cx = obj.x + obj.w / 2;
+    const cy = obj.y + obj.h / 2;
+    const ox = Number(params.offsetX) || 0;
+    const oy = Number(params.offsetY) || 0;
+    if (!ox && !oy) return { x: cx, y: cy };
+    const a = obj.angle || 0;
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    return { x: cx + cos * ox - sin * oy, y: cy + sin * ox + cos * oy };
+  }
+
   // --- Мир объектов ---
 
   class World {
@@ -364,10 +379,12 @@
         }
 
         // Башня: своя картинка (turretImage) или ствол цветом (turretColor).
+        // Крепится в точке смещения от центра корпуса (offsetX, offsetY).
         const turret = findMechanic(obj, 'turret');
         if (turret) {
-          const cx = sx + obj.w / 2;
-          const cy = sy + obj.h / 2;
+          const mount = turretMount(obj, turret);
+          const cx = mount.x - camX;
+          const cy = mount.y - camY;
           const ta = obj.turretAngle || 0;
           const timg = bp.turretImage && Shmel.Assets ? Shmel.Assets.get(bp.turretImage) : null;
           if (timg) {
@@ -457,8 +474,11 @@
   // Остальные объекты наводят башню на цель, которую нашла механика shoot
   // (obj.targetAngle). Стрельба из башни идёт по её углу (см. shoot).
   // params:
-  //   turn   — скорость поворота, градусов в секунду (360); 0 — сразу;
-  //   length — длина ствола, пикс. (14): конец ствола и место вылета пули.
+  //   turn    — скорость поворота, градусов в секунду (360); 0 — сразу;
+  //   length  — длина ствола, пикс. (14): конец ствола и место вылета пули;
+  //   offsetX — смещение крепления от центра корпуса вперёд, пикс. (0);
+  //   offsetY — смещение крепления вправо от корпуса, пикс. (0).
+  // Смещение задаётся в осях корпуса и поворачивается вместе с ним.
   // Блюпринт: turretImage — картинка башни (необязательно), turretColor —
   // цвет ствола без картинки ('#d0d8e8'), turretSize — размер башни, пикс.
   Mechanics.define('turret', {
@@ -467,11 +487,10 @@
       obj.m.turret = {};
     },
     update(obj, p, dt, world) {
-      const cx = obj.x + obj.w / 2;
-      const cy = obj.y + obj.h / 2;
+      const mount = turretMount(obj, p);
       let want = null;
       if (obj === world.player && world.aim) {
-        want = Math.atan2(world.aim.y - cy, world.aim.x - cx);
+        want = Math.atan2(world.aim.y - mount.y, world.aim.x - mount.x);
       } else if (typeof obj.targetAngle === 'number') {
         want = obj.targetAngle;
       }
@@ -525,14 +544,19 @@
 
       st.cooldown = p.cooldown === undefined ? 0.6 : p.cooldown;
       const angle = turret ? (obj.turretAngle || 0) : obj.angle;
+      let bx = obj.x + obj.w / 2;
+      let by = obj.y + obj.h / 2;
       let off;
       if (turret) {
+        const mount = turretMount(obj, turret);
+        bx = mount.x;
+        by = mount.y;
         off = Math.max(turretLength(turret), Math.max(obj.w, obj.h) / 2) + 2;
       } else {
         off = Math.max(obj.w, obj.h) / 2 + 4;
       }
-      const cx = obj.x + obj.w / 2 + Math.cos(angle) * off;
-      const cy = obj.y + obj.h / 2 + Math.sin(angle) * off;
+      const cx = bx + Math.cos(angle) * off;
+      const cy = by + Math.sin(angle) * off;
       const overrides = { team: obj.team, angle: angle };
       if (p.damage !== undefined) overrides.damage = p.damage;
       world.spawn(p.bullet, cx, cy, overrides);

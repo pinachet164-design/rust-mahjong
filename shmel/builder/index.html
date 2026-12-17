@@ -486,7 +486,9 @@
     {
       type: 'turret', title: 'Башня и прицел', fields: [
         { key: 'turn', label: 'Скорость поворота, град/сек (0 — сразу)', def: 360, min: 0, max: 1440, step: 10 },
-        { key: 'length', label: 'Длина ствола, пикс.', def: 14, min: 0, max: 128, step: 1 }
+        { key: 'length', label: 'Длина ствола, пикс.', def: 14, min: 0, max: 128, step: 1 },
+        { key: 'offsetX', label: 'Смещение крепления X (вперёд), пикс.', def: 0, min: -128, max: 128, step: 1 },
+        { key: 'offsetY', label: 'Смещение крепления Y (вправо), пикс.', def: 0, min: -128, max: 128, step: 1 }
       ]
     },
     {
