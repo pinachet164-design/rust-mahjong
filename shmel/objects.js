@@ -82,13 +82,31 @@
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   }
 
+  // Параметры механики объекта по типу (или null).
+  function findMechanic(obj, type) {
+    if (!obj || !obj.mechanics) return null;
+    for (let i = 0; i < obj.mechanics.length; i++) {
+      const params = obj.mechanics[i].params;
+      if (params && params.type === type) return params;
+    }
+    return null;
+  }
+
+  // Длина ствола башни в пикселях (по умолчанию 14).
+  function turretLength(params) {
+    if (params.length === undefined) return 14;
+    const v = Number(params.length);
+    return isFinite(v) ? Math.max(0, v) : 14;
+  }
+
   // --- Мир объектов ---
 
   class World {
     // options:
     //   map      — TileMap для стен и столкновений (необязательно);
-    //   input    — Input (нужен механике player);
+    //   input    — Input (нужен механике player и башне);
     //   joystick — Joystick (необязательно, для player);
+    //   camera   — Camera (необязательно, для прицела башни);
     //   onEvent  — функция(name, data, world) для событий:
     //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door'.
     // Объект со свойством solid = true (закрытая дверь) не пропускает другие
@@ -98,12 +116,14 @@
       this.map = o.map || null;
       this.input = o.input || null;
       this.joystick = o.joystick || null;
+      this.camera = o.camera || null;
       this.onEvent = o.onEvent || null;
 
       this.objects = [];       // объекты мира (исчезнувшие убираются в конце шага)
       this.player = null;      // объект с механикой player (ставит она сама)
       this.score = 0;          // очки (прибавляет механика pickup)
       this.fireDown = false;   // нажат ли огонь (ставит сцена перед update)
+      this.aim = null;         // точка прицела в мире {x, y} или null
       this._nextId = 1;
     }
 
@@ -128,6 +148,7 @@
         h: h,
         team: bp.team || '',
         angle: 0,
+        turretAngle: 0,
         alive: true,
         m: {},                 // состояние механик объекта
         mechanics: []          // [{ def, params }]
@@ -198,8 +219,32 @@
       if (typeof this.onEvent === 'function') this.onEvent(name, data, this);
     }
 
+    // Точка прицела в координатах мира: палец на экране (не джойстик) или
+    // курсор мыши. Нет указателя — null.
+    _aimPoint() {
+      const input = this.input;
+      if (!input) return null;
+      let point = null;
+      const pointers = input.pointers;
+      if (pointers) {
+        for (const id in pointers) {
+          if (id === 'mouse') continue;
+          const p = pointers[id];
+          if (!p || !p.down) continue;
+          if (this.joystick && this.joystick.pointerId === id) continue;
+          point = p;
+        }
+      }
+      if (!point && input.mouse && input.mouse.inside) point = input.mouse;
+      if (!point) return null;
+      const camX = this.camera ? this.camera.x : 0;
+      const camY = this.camera ? this.camera.y : 0;
+      return { x: point.x + camX, y: point.y + camY };
+    }
+
     // Шаг логики: обновить механики всех объектов и убрать исчезнувшие.
     update(dt) {
+      this.aim = this._aimPoint();
       const list = this.objects.slice();
       for (let i = 0; i < list.length; i++) {
         const obj = list[i];
@@ -318,6 +363,24 @@
           renderer.rect(sx, sy, obj.w, obj.h, bp.color || '#cccccc');
         }
 
+        // Башня: своя картинка (turretImage) или ствол цветом (turretColor).
+        const turret = findMechanic(obj, 'turret');
+        if (turret) {
+          const cx = sx + obj.w / 2;
+          const cy = sy + obj.h / 2;
+          const ta = obj.turretAngle || 0;
+          const timg = bp.turretImage && Shmel.Assets ? Shmel.Assets.get(bp.turretImage) : null;
+          if (timg) {
+            const ts = Number(bp.turretSize) > 0 ? Number(bp.turretSize) : Math.max(obj.w, obj.h);
+            renderer.imageRotated(timg, cx, cy, ta, ts, ts);
+          } else {
+            const len = turretLength(turret);
+            const lw = Math.max(2, Math.round(Math.min(obj.w, obj.h) * 0.2));
+            renderer.line(cx, cy, cx + Math.cos(ta) * len, cy + Math.sin(ta) * len,
+              lw, bp.turretColor || '#d0d8e8');
+          }
+        }
+
         for (let j = 0; j < obj.mechanics.length; j++) {
           const m = obj.mechanics[j];
           if (typeof m.def.render === 'function') {
@@ -389,6 +452,44 @@
     }
   });
 
+  // Башня и прицел: у объекта свой угол башни obj.turretAngle.
+  // У игрока (world.player) башня целится в курсор мыши или палец (world.aim).
+  // Остальные объекты наводят башню на цель, которую нашла механика shoot
+  // (obj.targetAngle). Стрельба из башни идёт по её углу (см. shoot).
+  // params:
+  //   turn   — скорость поворота, градусов в секунду (360); 0 — сразу;
+  //   length — длина ствола, пикс. (14): конец ствола и место вылета пули.
+  // Блюпринт: turretImage — картинка башни (необязательно), turretColor —
+  // цвет ствола без картинки ('#d0d8e8'), turretSize — размер башни, пикс.
+  Mechanics.define('turret', {
+    init(obj, p) {
+      obj.turretAngle = obj.angle || 0;
+      obj.m.turret = {};
+    },
+    update(obj, p, dt, world) {
+      const cx = obj.x + obj.w / 2;
+      const cy = obj.y + obj.h / 2;
+      let want = null;
+      if (obj === world.player && world.aim) {
+        want = Math.atan2(world.aim.y - cy, world.aim.x - cx);
+      } else if (typeof obj.targetAngle === 'number') {
+        want = obj.targetAngle;
+      }
+      if (want === null) return;
+      let diff = want - obj.turretAngle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      const turn = p.turn === undefined ? 360 : Number(p.turn) || 0;
+      if (turn <= 0) {
+        obj.turretAngle = want;
+        return;
+      }
+      const step = turn * Math.PI / 180 * dt;
+      if (Math.abs(diff) <= step) obj.turretAngle = want;
+      else obj.turretAngle += diff > 0 ? step : -step;
+    }
+  });
+
   // Стрельба пулями.
   // params:
   //   bullet   — имя блюпринта пули (обязательно);
@@ -397,8 +498,10 @@
   //   damage   — урон пули; если не указан, берётся из блюпринта пули;
   //   auto     — true: стреляет сама, когда цель в range (для врагов);
   //              false: стреляет, когда world.fireDown (для игрока);
-  //   aim      — поворачивать объект к цели (true);
+  //   aim      — поворачивать к цели (true); если у объекта есть башня,
+  //              наводится башня, а не корпус;
   //   sound    — имя звука для события 'shoot' (необязательно).
+  // Если у объекта есть механика turret, пуля летит по углу башни.
   Mechanics.define('shoot', {
     init(obj, p) {
       obj.m.shoot = { cooldown: 0 };
@@ -407,22 +510,30 @@
       const st = obj.m.shoot;
       if (st.cooldown > 0) st.cooldown -= dt;
 
+      const turret = findMechanic(obj, 'turret');
       const range = p.range === undefined ? 240 : p.range;
       const target = world.findTarget(obj, range);
       if (target && p.aim !== false) {
         const dx = target.x + target.w / 2 - (obj.x + obj.w / 2);
         const dy = target.y + target.h / 2 - (obj.y + obj.h / 2);
-        obj.angle = Math.atan2(dy, dx);
+        if (turret) obj.targetAngle = Math.atan2(dy, dx);
+        else obj.angle = Math.atan2(dy, dx);
       }
 
       const wantFire = p.auto ? !!target : !!world.fireDown;
       if (!wantFire || st.cooldown > 0) return;
 
       st.cooldown = p.cooldown === undefined ? 0.6 : p.cooldown;
-      const off = Math.max(obj.w, obj.h) / 2 + 4;
-      const cx = obj.x + obj.w / 2 + Math.cos(obj.angle) * off;
-      const cy = obj.y + obj.h / 2 + Math.sin(obj.angle) * off;
-      const overrides = { team: obj.team, angle: obj.angle };
+      const angle = turret ? (obj.turretAngle || 0) : obj.angle;
+      let off;
+      if (turret) {
+        off = Math.max(turretLength(turret), Math.max(obj.w, obj.h) / 2) + 2;
+      } else {
+        off = Math.max(obj.w, obj.h) / 2 + 4;
+      }
+      const cx = obj.x + obj.w / 2 + Math.cos(angle) * off;
+      const cy = obj.y + obj.h / 2 + Math.sin(angle) * off;
+      const overrides = { team: obj.team, angle: angle };
       if (p.damage !== undefined) overrides.damage = p.damage;
       world.spawn(p.bullet, cx, cy, overrides);
       world.emit('shoot', { obj: obj });

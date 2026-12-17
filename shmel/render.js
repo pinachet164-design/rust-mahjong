@@ -72,6 +72,17 @@
       ctx.fill();
     }
 
+    // Отрезок прямой (толщина width, цвет color).
+    line(x1, y1, x2, y2, width, color) {
+      const ctx = this.ctx;
+      ctx.strokeStyle = color || '#ffffff';
+      ctx.lineWidth = width === undefined ? 1 : width;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
     // Картинка. Если w и h не указаны, берётся натуральный размер картинки.
     image(img, x, y, w, h) {
       const ctx = this.ctx;

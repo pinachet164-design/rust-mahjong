@@ -484,6 +484,12 @@
       ]
     },
     {
+      type: 'turret', title: 'Башня и прицел', fields: [
+        { key: 'turn', label: 'Скорость поворота, град/сек (0 — сразу)', def: 360, min: 0, max: 1440, step: 10 },
+        { key: 'length', label: 'Длина ствола, пикс.', def: 14, min: 0, max: 128, step: 1 }
+      ]
+    },
+    {
       type: 'shoot', title: 'Стрельба', fields: [
         { key: 'bullet', label: 'Пуля (блюпринт)', type: 'blueprint', def: '' },
         { key: 'cooldown', label: 'Перезарядка, сек', def: 0.6, min: 0.05, max: 10, step: 0.05 },
@@ -553,7 +559,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'player'];
+  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -707,6 +713,7 @@
           rotate: true,
           mechanics: [
             { type: 'player', speed: 130 },
+            { type: 'turret', turn: 720, length: 16 },
             { type: 'shoot', bullet: 'shell', cooldown: 0.45, range: 320, damage: 25, auto: false },
             { type: 'health', max: 100 }
           ]
@@ -719,6 +726,7 @@
           rotate: true,
           mechanics: [
             { type: 'patrol', speed: 55, distance: 128, pause: 0.7 },
+            { type: 'turret', turn: 180, length: 16 },
             { type: 'shoot', bullet: 'shell', cooldown: 1.4, range: 250, damage: 10, auto: true },
             { type: 'health', max: 50 }
           ]
@@ -1520,6 +1528,32 @@
       '<input data-bp="rotate" type="checkbox"' + (bp.rotate ? ' checked' : '') +
       '> Поворачивать картинку по направлению</label></div>';
 
+    // Поля башни видны, когда у блюпринта есть механика «Башня и прицел».
+    if (hasMechanic(bp, 'turret')) {
+      const turretOptions = ['<option value="">Без картинки (ствол цветом)</option>'];
+      for (const key in project.images) {
+        turretOptions.push('<option value="' + esc(key) + '"' +
+          (bp.turretImage === key ? ' selected' : '') +
+          '>' + esc(imageLabel(key)) + '</option>');
+      }
+      if (bp.turretImage && !project.images[bp.turretImage]) {
+        turretOptions.push('<option value="' + esc(bp.turretImage) + '" selected>' +
+          esc(bp.turretImage) + ' (нет файла)</option>');
+      }
+      html += '<div class="section-title">Башня</div>';
+      html += '<div class="form-row"><label>Картинка башни</label>' +
+        '<select data-bp="turretImage">' + turretOptions.join('') + '</select></div>';
+      html += '<div class="form-row"><label>Своя картинка башни (PNG, JPG…)</label>' +
+        '<input id="turret-upload" type="file" accept="image/*"></div>';
+      html += '<div class="form-row two">' +
+        '<div><label>Цвет ствола (без картинки)</label>' +
+        '<input data-bp="turretColor" type="color" value="' +
+        esc(colorValue(bp.turretColor, '#d0d8e8')) + '"></div>' +
+        '<div><label>Размер башни, пикс.</label>' +
+        '<input data-bp="turretSize" type="number" min="4" max="256" step="1" value="' +
+        esc(bp.turretSize === undefined ? (bp.size === undefined ? 24 : bp.size) : bp.turretSize) + '"></div></div>';
+    }
+
     html += '<div class="section-title">Механики</div>';
     const list = bp.mechanics || [];
     if (list.length === 0) {
@@ -1532,12 +1566,14 @@
     formEl.innerHTML = html;
   }
 
-  // Загрузить свою картинку и привязать её к выбранному блюпринту.
-  function uploadImage(fileInput) {
+  // Загрузить свою картинку и привязать её к выбранному блюпринту:
+  // field — поле блюпринта: 'image' (корпус) или 'turretImage' (башня).
+  function uploadImage(fileInput, field) {
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
     const bp = project.blueprints[selectedName];
     if (!bp) return;
+    const target = field || 'image';
     if (file.size > 1024 * 1024) {
       setStatus('Картинка больше 1 МБ — может не сохраниться в браузере', true);
     }
@@ -1550,7 +1586,7 @@
       Shmel.Assets.loadImage(dataUrl).then(function (img) {
         project.images[key] = dataUrl;
         Shmel.Assets.images[key] = img;
-        bp.image = key;
+        bp[target] = key;
         saveProject();
         rebuildBlueprintList();
         rebuildForm();
@@ -1571,6 +1607,10 @@
 
     if (t.id === 'image-upload') {
       if (e.type === 'change') uploadImage(t);
+      return;
+    }
+    if (t.id === 'turret-upload') {
+      if (e.type === 'change') uploadImage(t, 'turretImage');
       return;
     }
 
@@ -1603,6 +1643,17 @@
         if (isFinite(v)) bp.layer = Math.max(0, Math.min(10, v));
       } else if (field === 'rotate') {
         bp.rotate = t.checked;
+      } else if (field === 'turretImage') {
+        bp.turretImage = t.value;
+        saveProject();
+        rebuildForm();
+        rebuildPreview();
+        return;
+      } else if (field === 'turretColor') {
+        bp.turretColor = t.value;
+      } else if (field === 'turretSize') {
+        const v = parseFloat(t.value);
+        if (isFinite(v)) bp.turretSize = Math.max(4, Math.min(256, v));
       }
       saveProject();
       rebuildPreview();

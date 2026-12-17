@@ -351,6 +351,7 @@
           map: map,
           input: input,
           joystick: joystick,
+          camera: camera,
           onEvent: function (name, data) {
             self.onEvent(name, data);
           }
@@ -389,12 +390,18 @@
         }
 
         const player = this.world.player;
+        this.hasTurret = false;
         if (player) {
           // Цели для победы: объекты чужой команды с механикой health.
           for (let i = 0; i < this.world.objects.length; i++) {
             const o = this.world.objects[i];
             if (o !== player && o.hp !== undefined && o.team && player.team && o.team !== player.team) {
               this.enemyTotal++;
+            }
+          }
+          for (let j = 0; j < player.mechanics.length; j++) {
+            if (player.mechanics[j].params && player.mechanics[j].params.type === 'turret') {
+              this.hasTurret = true;
             }
           }
           camera.follow(player.x + player.w / 2, player.y + player.h / 2, map.width, map.height);
@@ -552,6 +559,14 @@
         r.clear('#141a26');
         map.render(r, camera);
         this.world.render(r, camera);
+
+        // Прицел игрока: перекрестие в точке наведения (курсор или палец).
+        if (this.hasTurret && this.world.aim) {
+          const ax = Math.round(this.world.aim.x - camera.x);
+          const ay = Math.round(this.world.aim.y - camera.y);
+          r.line(ax - 8, ay, ax + 8, ay, 1, 'rgba(255, 255, 255, 0.6)');
+          r.line(ax, ay - 8, ax, ay + 8, 1, 'rgba(255, 255, 255, 0.6)');
+        }
 
         const w = this.world;
         const p = w.player;
