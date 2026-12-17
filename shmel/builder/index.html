@@ -435,14 +435,16 @@
     pickup: 'Подбор',
     pause: 'Пауза',
     door: 'Открытие двери',
-    timeout: 'Конец времени'
+    timeout: 'Конец времени',
+    hit: 'Попадание'
   };
   const DEFAULT_SOUNDS = {
     shoot: '../sounds/shoot.wav',
     pickup: '../sounds/pickup.wav',
     pause: '../sounds/pause.wav',
     door: '../sounds/door.wav',
-    timeout: '../sounds/timeout.wav'
+    timeout: '../sounds/timeout.wav',
+    hit: '../sounds/hit.wav'
   };
 
   // Условия победы для вкладки «Правила».
@@ -493,6 +495,7 @@
     {
       type: 'health', title: 'Здоровье', fields: [
         { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 },
+        { key: 'hitSound', label: 'Звук попадания', type: 'sound', def: 'hit' },
         { key: 'sound', label: 'Звук при уничтожении', type: 'sound', def: '' }
       ]
     },

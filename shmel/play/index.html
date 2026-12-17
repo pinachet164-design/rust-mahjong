@@ -97,13 +97,15 @@
 
   // Звук механики из проекта: поле sound у механики (имя звука из project.sounds).
   // undefined — звук по умолчанию, пустая строка — без звука.
-  function mechanicSound(obj, type, fallback) {
+  // field — имя поля звука (по умолчанию 'sound').
+  function mechanicSound(obj, type, fallback, field) {
     if (!obj || !Array.isArray(obj.mechanics)) return fallback;
+    const key = field || 'sound';
     for (let i = 0; i < obj.mechanics.length; i++) {
       const m = obj.mechanics[i];
       if (m.params && m.params.type === type) {
-        if (m.params.sound === undefined) return fallback;
-        return m.params.sound === '' ? '' : String(m.params.sound);
+        if (m.params[key] === undefined) return fallback;
+        return m.params[key] === '' ? '' : String(m.params[key]);
       }
     }
     return fallback;
@@ -148,7 +150,8 @@
       pickup: '../sounds/pickup.wav',
       pause: '../sounds/pause.wav',
       door: '../sounds/door.wav',
-      timeout: '../sounds/timeout.wav'
+      timeout: '../sounds/timeout.wav',
+      hit: '../sounds/hit.wav'
     };
     if (project.sounds && typeof project.sounds === 'object') {
       for (const key in project.sounds) {
@@ -422,6 +425,9 @@
           if (data.score) text += '+' + data.score + ' очков';
           if (data.heal) text += (text ? ', ' : '') + '+' + data.heal + ' жизней';
           if (text) this.toast = { text: text, time: 1.4 };
+        } else if (name === 'damage') {
+          const key = mechanicSound(data.target, 'health', 'hit', 'hitSound');
+          if (key && sounds[key]) audio.play(key, { volume: 0.7 });
         } else if (name === 'destroyed') {
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
