@@ -212,6 +212,41 @@
   .field input, .field select { width: 100%; }
   .field .stat-values input { width: 68px; }
   .wide { width: 100%; }
+  /* Скрытые второстепенные настройки: открываются по нажатию на «Ещё» или «Карта и размер». */
+  details.more > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: 14px monospace;
+    color: #ffffff;
+    background: #2b4a6f;
+    border: 2px solid #6fa8dc;
+    padding: 6px 12px;
+  }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary::after { content: '▾'; font-size: 11px; }
+  details.more[open] > summary::after { content: '▴'; }
+  details.more > summary:hover { background: #375e8a; }
+  details.more > .more-body {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding: 8px;
+    background: #141b28;
+    border: 1px solid #2a3448;
+  }
+  .projectbar details.more[open], .toolbar details.more[open] { flex-basis: 100%; }
+  details.group { border: 1px solid #2a3448; background: #141b28; padding: 8px; }
+  details.group > summary { cursor: pointer; color: #dbe3f4; }
+  details.group > .form-grid { margin-top: 8px; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .form-grid .form-row { min-width: 0; }
+  @media (max-width: 700px) { .form-grid { grid-template-columns: 1fr; } }
   .overlay {
     position: fixed;
     left: 0;
@@ -276,23 +311,21 @@
   <select id="project-select" title="Список игр"></select>
   <span class="label">Название:</span>
   <input id="project-title" type="text" maxlength="60" title="Название игры">
-  <button id="new-project" type="button">+ Новая игра</button>
-  <button id="delete-project" class="danger" type="button">Удалить игру</button>
   <span class="spacer"></span>
-  <button id="save-file" type="button">Сохранить в файл</button>
-  <button id="load-file" type="button">Загрузить из файла</button>
-  <input id="project-file" type="file" accept=".json,application/json" class="hidden-file">
+  <details class="more">
+    <summary>Ещё</summary>
+    <div class="more-body">
+      <button id="new-project" type="button">+ Новая игра</button>
+      <button id="delete-project" class="danger" type="button">Удалить игру</button>
+      <button id="save-file" type="button">Сохранить в файл</button>
+      <button id="load-file" type="button">Загрузить из файла</button>
+      <input id="project-file" type="file" accept=".json,application/json" class="hidden-file">
+    </div>
+  </details>
 </div>
 
 <main id="map-view" class="layout">
   <section class="map-panel">
-    <div class="toolbar">
-      <span class="label">Карта:</span>
-      <select id="map-select" title="Карта для правки"></select>
-      <input id="map-title" type="text" maxlength="40" title="Название карты" placeholder="Название карты">
-      <button id="new-map" type="button">+ Карта</button>
-      <button id="delete-map" class="danger" type="button">Удалить карту</button>
-    </div>
     <div class="toolbar">
       <span class="label">Кисть:</span>
       <button id="tool-object" class="active" type="button">Объект</button>
@@ -304,23 +337,31 @@
       <button id="undo-map" type="button" disabled title="Ctrl+Z">Отменить</button>
       <button id="redo-map" type="button" disabled title="Ctrl+Y">Повторить</button>
       <span class="spacer"></span>
-      <span class="label">Ширина:</span>
-      <button id="width-minus" type="button">-</button>
-      <span id="width-value" class="size-value">24</span>
-      <button id="width-plus" type="button">+</button>
-      <span class="label">Высота:</span>
-      <button id="height-minus" type="button">-</button>
-      <span id="height-value" class="size-value">14</span>
-      <button id="height-plus" type="button">+</button>
+      <details class="more">
+        <summary>Карта и размер</summary>
+        <div class="more-body">
+          <span class="label">Карта:</span>
+          <select id="map-select" title="Карта для правки"></select>
+          <input id="map-title" type="text" maxlength="40" title="Название карты" placeholder="Название карты">
+          <button id="new-map" type="button">+ Карта</button>
+          <button id="delete-map" class="danger" type="button">Удалить карту</button>
+          <span class="label">Ширина:</span>
+          <button id="width-minus" type="button">-</button>
+          <span id="width-value" class="size-value">24</span>
+          <button id="width-plus" type="button">+</button>
+          <span class="label">Высота:</span>
+          <button id="height-minus" type="button">-</button>
+          <span id="height-value" class="size-value">14</span>
+          <button id="height-plus" type="button">+</button>
+        </div>
+      </details>
     </div>
     <div class="canvas-wrap">
       <canvas id="map-canvas"></canvas>
     </div>
     <div class="hint">
-      «Объект» ставит выбранный блюпринт по клику на клетку. «Стена» и «Пол» рисуются с зажатой кнопкой.
-      «Пол» убирает и стену, и объект. «Выбрать» показывает настройки объекта под кликом: их можно
-      поменять только для этого объекта на карте, не меняя блюпринт. Карта сохраняется сама.
-      «Отменить» и «Повторить» (Ctrl+Z и Ctrl+Y) возвращают и повторяют правки карты и объектов.
+      «Объект» ставит выбранный блюпринт, «Стена» и «Пол» рисуют, «Выбрать» настраивает объект на карте.
+      Ctrl+Z и Ctrl+Y — отмена и повтор. Карта сохраняется сама.
     </div>
   </section>
 
@@ -4724,21 +4765,30 @@
     if (!project.garage) project.garage = defaultGarage();
     const g = project.garage;
     let html = '';
+    // Сначала главные поля, затем оформление в свёрнутом блоке: так вкладка короче и понятнее.
+    const mainFields = [];
+    const lookFields = [];
     for (let i = 0; i < GARAGE_FIELDS.length; i++) {
       const f = GARAGE_FIELDS[i];
+      (f.type === 'color' || f.key === 'background' ? lookFields : mainFields).push(f);
+    }
+    function garageFieldHtml(f) {
       const value = g[f.key] === undefined ? '' : g[f.key];
-      html += '<div class="form-row"><label>' + esc(f.label) + '</label>';
+      let h = '<div class="form-row"><label>' + esc(f.label) + '</label>';
       if (f.type === 'color') {
-        html += '<input data-garage="' + esc(f.key) + '" type="color" value="' +
+        h += '<input data-garage="' + esc(f.key) + '" type="color" value="' +
           esc(colorValue(value, '#ffffff')) + '">';
       } else if (f.type === 'number') {
-        html += '<input data-garage="' + esc(f.key) + '" type="number" min="' + f.min + '" max="' + f.max +
+        h += '<input data-garage="' + esc(f.key) + '" type="number" min="' + f.min + '" max="' + f.max +
           '" step="' + f.step + '" value="' + esc(value) + '">';
       } else {
-        html += '<input data-garage="' + esc(f.key) + '" type="text" value="' + esc(value) + '">';
+        h += '<input data-garage="' + esc(f.key) + '" type="text" value="' + esc(value) + '">';
       }
-      html += '</div>';
+      return h + '</div>';
     }
+    html += '<div class="form-grid">' + mainFields.map(garageFieldHtml).join('') + '</div>';
+    html += '<details class="group"><summary>Цвета и оформление</summary>' +
+      '<div class="form-grid">' + lookFields.map(garageFieldHtml).join('') + '</div></details>';
     const stats = Shmel.Garage.collect(project.blueprints);
     html += '<div class="section-title">Характеристики в гараже</div>';
     if (stats.length === 0) {
