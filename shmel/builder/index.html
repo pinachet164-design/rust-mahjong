@@ -384,8 +384,8 @@
     </div>
     <div id="rules-form" class="form"></div>
     <div class="hint">
-      Условие победы выбирается здесь. Таймер, дверь и счётчик очков на экране — это механики объектов:
-      добавьте их блюпринту на вкладке «Карта» и поставьте объект на карту.
+      Условия победы и поражения выбираются здесь, в том числе на событиях игры (убит враг, собран предмет, сработал триггер, прошло время).
+      Таймер, дверь и счётчик очков на экране — это механики объектов: добавьте их блюпринту на вкладке «Карта» и поставьте объект на карту.
     </div>
   </section>
 </main>
@@ -410,7 +410,7 @@
   Вкладка «Меню»: слева экран игры 640×360 с кнопками меню, справа список
   меню и кнопок, их текст, действие, цвета и фон.
   Вкладка «Звуки»: список звуков игры, загрузка своих звуков и музыки.
-  Вкладка «Правила»: условие победы (враги, очки, предметы, таймер, без победы).
+  Вкладка «Правила»: условия победы и поражения (враги, очки, предметы, таймер, события).
   Кнопка «Играть» открывает универсальную страницу игры (../play/index.html)
   с этим проектом. Проект хранится в браузере (localStorage, слот project).
 -->
@@ -472,7 +472,28 @@
     ['pickups', 'Собрать все предметы'],
     ['timer', 'Дожить до конца таймера'],
     ['waves', 'Пройти все волны'],
+    ['event', 'Наступит событие'],
     ['none', 'Без победы']
+  ];
+
+  // Условия поражения для вкладки «Правила».
+  const LOSE_RULES = [
+    ['player', 'Игрок уничтожен или таймер вышел'],
+    ['event', 'Игрок уничтожен или наступит событие'],
+    ['none', 'Без поражения']
+  ];
+
+  // События игры для правил победы и поражения.
+  const RULE_EVENTS = [
+    ['enemyKilled', 'убит враг'],
+    ['pickup', 'собран предмет'],
+    ['trigger', 'сработал триггер'],
+    ['shoot', 'игрок выстрелил'],
+    ['waveclear', 'волна очищена'],
+    ['destroyed', 'уничтожен объект'],
+    ['door', 'открыта дверь'],
+    ['timeout', 'таймер дошёл до нуля'],
+    ['time', 'прошло время']
   ];
 
   // Описание механик для формы: какие поля показывать и что писать в подсказках.
@@ -789,9 +810,16 @@
     };
   }
 
-  // Правила игры по умолчанию: победа — уничтожить всех врагов.
+  // Правила игры по умолчанию: победа — уничтожить всех врагов,
+  // поражение — игрок уничтожен или таймер вышел.
   function defaultRules() {
-    return { win: 'enemies', score: 30, waves: 3, winSound: 'win', loseSound: 'lose' };
+    return {
+      win: 'enemies', score: 30, waves: 3,
+      lose: 'player',
+      winEvent: 'enemyKilled', winCount: 1, winAfter: 10,
+      loseEvent: 'destroyed', loseCount: 1, loseAfter: 10,
+      winSound: 'win', loseSound: 'lose'
+    };
   }
 
   // ===== Проект по умолчанию (танковое демо) =====
@@ -1072,17 +1100,39 @@
     p.map = { rows: maps[0].rows.slice() };
     p.level = { objects: maps[0].objects.map(function (o) { return Object.assign({}, o); }) };
 
-    // Правила игры: старым играм — победа «уничтожить всех врагов».
+    // Правила игры: старым играм — победа «уничтожить всех врагов»,
+    // поражение — игрок уничтожен или таймер вышел.
     if (!p.rules || typeof p.rules !== 'object' || Array.isArray(p.rules)) p.rules = defaultRules();
     let winOk = false;
     for (let i = 0; i < WIN_RULES.length; i++) {
       if (WIN_RULES[i][0] === p.rules.win) winOk = true;
     }
     if (!winOk) p.rules.win = 'enemies';
+    let loseOk = false;
+    for (let i = 0; i < LOSE_RULES.length; i++) {
+      if (LOSE_RULES[i][0] === p.rules.lose) loseOk = true;
+    }
+    if (!loseOk) p.rules.lose = 'player';
+    let winEventOk = false;
+    let loseEventOk = false;
+    for (let i = 0; i < RULE_EVENTS.length; i++) {
+      if (RULE_EVENTS[i][0] === p.rules.winEvent) winEventOk = true;
+      if (RULE_EVENTS[i][0] === p.rules.loseEvent) loseEventOk = true;
+    }
+    if (!winEventOk) p.rules.winEvent = 'enemyKilled';
+    if (!loseEventOk) p.rules.loseEvent = 'destroyed';
     const scoreTarget = Math.floor(Number(p.rules.score));
     p.rules.score = isFinite(scoreTarget) ? Math.max(1, Math.min(1000000, scoreTarget)) : 30;
     const waveTarget = Math.floor(Number(p.rules.waves));
     p.rules.waves = isFinite(waveTarget) ? Math.max(1, Math.min(1000000, waveTarget)) : 3;
+    const winCount = Math.floor(Number(p.rules.winCount));
+    p.rules.winCount = isFinite(winCount) ? Math.max(1, Math.min(1000000, winCount)) : 1;
+    const loseCount = Math.floor(Number(p.rules.loseCount));
+    p.rules.loseCount = isFinite(loseCount) ? Math.max(1, Math.min(1000000, loseCount)) : 1;
+    const winAfter = Number(p.rules.winAfter);
+    p.rules.winAfter = isFinite(winAfter) ? Math.max(0.1, Math.min(3600, winAfter)) : 10;
+    const loseAfter = Number(p.rules.loseAfter);
+    p.rules.loseAfter = isFinite(loseAfter) ? Math.max(0.1, Math.min(3600, loseAfter)) : 10;
     // Звуки победы и поражения: старым играм — встроенные, пустая строка — тишина.
     if (typeof p.rules.winSound !== 'string') p.rules.winSound = 'win';
     if (typeof p.rules.loseSound !== 'string') p.rules.loseSound = 'lose';
@@ -3279,6 +3329,15 @@
   });
 
   // ===== Правила игры =====
+  function eventOptionsHtml(selected) {
+    let html = '';
+    for (let i = 0; i < RULE_EVENTS.length; i++) {
+      html += '<option value="' + RULE_EVENTS[i][0] + '"' +
+        (selected === RULE_EVENTS[i][0] ? ' selected' : '') + '>' + RULE_EVENTS[i][1] + '</option>';
+    }
+    return html;
+  }
+
   function rebuildRulesForm() {
     const rules = project.rules;
     if (!rules) { rulesFormEl.innerHTML = ''; return; }
@@ -3286,6 +3345,11 @@
     for (let i = 0; i < WIN_RULES.length; i++) {
       winOptions += '<option value="' + WIN_RULES[i][0] + '"' +
         (rules.win === WIN_RULES[i][0] ? ' selected' : '') + '>' + WIN_RULES[i][1] + '</option>';
+    }
+    let loseOptions = '';
+    for (let i = 0; i < LOSE_RULES.length; i++) {
+      loseOptions += '<option value="' + LOSE_RULES[i][0] + '"' +
+        (rules.lose === LOSE_RULES[i][0] ? ' selected' : '') + '>' + LOSE_RULES[i][1] + '</option>';
     }
     let html = '';
     html += '<div class="form-row"><label>Условие победы</label>' +
@@ -3298,6 +3362,30 @@
       html += '<div class="form-row"><label>Сколько волн</label>' +
         '<input data-rule="waves" type="number" min="1" max="1000000" step="1" value="' + esc(rules.waves) + '"></div>';
     }
+    if (rules.win === 'event') {
+      html += '<div class="form-row"><label>Событие победы</label>' +
+        '<select data-rule="winEvent">' + eventOptionsHtml(rules.winEvent) + '</select></div>';
+      if (rules.winEvent === 'time') {
+        html += '<div class="form-row"><label>Через сколько секунд</label>' +
+          '<input data-rule="winAfter" type="number" min="0.1" max="3600" step="0.5" value="' + esc(rules.winAfter) + '"></div>';
+      } else {
+        html += '<div class="form-row"><label>Сколько раз</label>' +
+          '<input data-rule="winCount" type="number" min="1" max="1000000" step="1" value="' + esc(rules.winCount) + '"></div>';
+      }
+    }
+    html += '<div class="form-row"><label>Условие поражения</label>' +
+      '<select data-rule="lose">' + loseOptions + '</select></div>';
+    if (rules.lose === 'event') {
+      html += '<div class="form-row"><label>Событие поражения</label>' +
+        '<select data-rule="loseEvent">' + eventOptionsHtml(rules.loseEvent) + '</select></div>';
+      if (rules.loseEvent === 'time') {
+        html += '<div class="form-row"><label>Через сколько секунд</label>' +
+          '<input data-rule="loseAfter" type="number" min="0.1" max="3600" step="0.5" value="' + esc(rules.loseAfter) + '"></div>';
+      } else {
+        html += '<div class="form-row"><label>Сколько раз</label>' +
+          '<input data-rule="loseCount" type="number" min="1" max="1000000" step="1" value="' + esc(rules.loseCount) + '"></div>';
+      }
+    }
     html += '<div class="form-row"><label>Звук победы</label>' +
       '<span class="inline-row"><select data-rule="winSound">' +
       soundOptionsHtml(rules.winSound, 'Без звука') + '</select>' +
@@ -3306,7 +3394,14 @@
       '<span class="inline-row"><select data-rule="loseSound">' +
       soundOptionsHtml(rules.loseSound, 'Без звука') + '</select>' +
       '<button type="button" data-play-sound title="Прослушать">▶</button></span></div>';
-    let info = 'Игрок проигрывает, когда уничтожен объект с механикой «Игрок (управление)».';
+    let info = '';
+    if (rules.lose === 'player') {
+      info += 'Поражение — когда уничтожен объект с механикой «Игрок (управление)».';
+    } else if (rules.lose === 'event') {
+      info += 'Поражение — когда уничтожен объект с механикой «Игрок (управление)» или наступило событие поражения.';
+    } else {
+      info += ' Поражения нет — игра идёт, пока её не закончит условие победы.';
+    }
     if (rules.win === 'enemies') {
       info += ' Победа — когда уничтожены все объекты чужой команды с механикой «Здоровье».';
     } else if (rules.win === 'score') {
@@ -3317,10 +3412,19 @@
       info += ' Победа — когда таймер с обратным отсчётом («Таймер», режим «до нуля») дойдёт до нуля. Без такого таймера победы не будет.';
     } else if (rules.win === 'waves') {
       info += ' Победа — когда уничтожены все враги последней волны механики «Волны врагов». Без такой механики победы не будет.';
+    } else if (rules.win === 'event') {
+      if (rules.winEvent === 'time') {
+        info += ' Победа — когда пройдёт указанное время.';
+      } else {
+        info += ' Победа — когда событие победы наступит указанное число раз.';
+      }
     } else if (rules.win === 'none') {
-      info += ' Победы нет — игра идёт, пока игрок жив.';
+      info += ' Победы нет.';
     }
-    if (rules.win !== 'timer') {
+    if (rules.lose === 'event' && rules.loseEvent === 'time') {
+      info += ' Поражение — когда пройдёт указанное время.';
+    }
+    if (rules.lose === 'player' && rules.win !== 'timer') {
       info += ' Таймер с обратным отсчётом в конце даёт поражение.';
     }
     html += '<p class="muted">' + info + '</p>';
@@ -3332,8 +3436,8 @@
     if (!t || !t.dataset || !t.dataset.rule) return;
     if (!project.rules) project.rules = defaultRules();
     const field = t.dataset.rule;
-    if (field === 'win') {
-      project.rules.win = t.value;
+    if (field === 'win' || field === 'lose' || field === 'winEvent' || field === 'loseEvent') {
+      project.rules[field] = t.value;
       saveProject();
       rebuildRulesForm();
       return;
@@ -3345,6 +3449,14 @@
     if (field === 'waves') {
       const v = parseFloat(t.value);
       if (isFinite(v)) project.rules.waves = Math.max(1, Math.min(1000000, Math.floor(v)));
+    }
+    if (field === 'winCount' || field === 'loseCount') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) project.rules[field] = Math.max(1, Math.min(1000000, Math.floor(v)));
+    }
+    if (field === 'winAfter' || field === 'loseAfter') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) project.rules[field] = Math.max(0.1, Math.min(3600, v));
     }
     if (field === 'winSound' || field === 'loseSound') {
       project.rules[field] = t.value;

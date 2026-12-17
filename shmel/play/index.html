@@ -72,8 +72,14 @@
   const HEIGHT = 360;
   const TILE = 32;
 
-  // Условия победы из правил игры (project.rules.win).
-  const WIN_MODES = ['enemies', 'score', 'pickups', 'timer', 'waves', 'none'];
+  // Условия победы и поражения из правил игры (project.rules).
+  const WIN_MODES = ['enemies', 'score', 'pickups', 'timer', 'waves', 'event', 'none'];
+  const LOSE_MODES = ['player', 'event', 'none'];
+  // События игры для правил победы и поражения.
+  const RULE_EVENTS = [
+    'enemyKilled', 'pickup', 'trigger', 'shoot', 'waveclear',
+    'destroyed', 'door', 'timeout', 'time'
+  ];
 
   const messageEl = document.getElementById('message');
 
@@ -206,15 +212,33 @@
     const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
     const camera = new Shmel.Camera(WIDTH, HEIGHT);
 
-    // Правила игры: условие победы и звуки конца игры. Старые проекты — как раньше, враги.
+    // Правила игры: условия победы и поражения, звуки конца игры.
+    // Старые проекты — как раньше: победа «уничтожить всех врагов», поражение от игрока.
     // Звук конца игры: имя из project.sounds, пустая строка — без звука.
-    const rules = { win: 'enemies', score: 30, waves: 3, winSound: 'win', loseSound: 'lose' };
+    const rules = {
+      win: 'enemies', score: 30, waves: 3,
+      lose: 'player',
+      winEvent: 'enemyKilled', winCount: 1, winAfter: 10,
+      loseEvent: 'destroyed', loseCount: 1, loseAfter: 10,
+      winSound: 'win', loseSound: 'lose'
+    };
     if (project.rules && typeof project.rules === 'object') {
       if (WIN_MODES.indexOf(project.rules.win) !== -1) rules.win = project.rules.win;
+      if (LOSE_MODES.indexOf(project.rules.lose) !== -1) rules.lose = project.rules.lose;
       const target = Number(project.rules.score);
       if (isFinite(target) && target >= 1) rules.score = target;
       const waveTarget = Math.floor(Number(project.rules.waves));
       if (isFinite(waveTarget) && waveTarget >= 1) rules.waves = waveTarget;
+      if (RULE_EVENTS.indexOf(project.rules.winEvent) !== -1) rules.winEvent = project.rules.winEvent;
+      if (RULE_EVENTS.indexOf(project.rules.loseEvent) !== -1) rules.loseEvent = project.rules.loseEvent;
+      const winCount = Math.floor(Number(project.rules.winCount));
+      if (isFinite(winCount) && winCount >= 1) rules.winCount = winCount;
+      const loseCount = Math.floor(Number(project.rules.loseCount));
+      if (isFinite(loseCount) && loseCount >= 1) rules.loseCount = loseCount;
+      const winAfter = Number(project.rules.winAfter);
+      if (isFinite(winAfter) && winAfter >= 0.1) rules.winAfter = winAfter;
+      const loseAfter = Number(project.rules.loseAfter);
+      if (isFinite(loseAfter) && loseAfter >= 0.1) rules.loseAfter = loseAfter;
       if (typeof project.rules.winSound === 'string') rules.winSound = project.rules.winSound;
       if (typeof project.rules.loseSound === 'string') rules.loseSound = project.rules.loseSound;
     }
@@ -477,6 +501,10 @@
         this.result = '';
         this.toast = null;
         this.pendingMap = '';
+        this.ruleWinCount = 0;
+        this.ruleLoseCount = 0;
+        this.ruleWinTime = 0;
+        this.ruleLoseTime = 0;
         this.started = skipMain || !(menus && menus.has('main'));
         skipMain = false;
         if (menus) menus.close();
@@ -495,6 +523,10 @@
       },
 
       onEvent: function (name, data) {
+        if (this.started && !this.over) {
+          this.checkRuleEvents(name, data || {});
+          if (this.over) return;
+        }
         if (name === 'shoot') {
           const own = data.obj && data.obj === this.world.player;
           const key = mechanicSound(data.obj, 'shoot', 'shoot');
@@ -544,9 +576,51 @@
           if (!this.started || this.over) return;
           const key = mechanicSound(data.obj, 'timer', 'timeout');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
-          // Таймер вышел: «дожить до конца таймера» — победа, иначе поражение.
-          this.finish(rules.win === 'timer' ? 'win' : 'lose');
+          // Таймер вышел: «дожить до конца таймера» — победа. Иначе поражение,
+          // если правило поражения — «игрок уничтожен или таймер вышел».
+          if (rules.win === 'timer') this.finish('win');
+          else if (rules.lose === 'player') this.finish('lose');
         }
+      },
+
+      // Проверить событие для правил победы и поражения на событиях.
+      checkRuleEvents: function (name, data) {
+        if (rules.win === 'event' && rules.winEvent !== 'time' &&
+            this.matchRuleEvent(rules.winEvent, name, data)) {
+          this.ruleWinCount++;
+          if (this.ruleWinCount >= rules.winCount) {
+            this.finish('win');
+            return;
+          }
+        }
+        if (rules.lose === 'event' && rules.loseEvent !== 'time' &&
+            this.matchRuleEvent(rules.loseEvent, name, data)) {
+          this.ruleLoseCount++;
+          if (this.ruleLoseCount >= rules.loseCount) {
+            this.finish('lose');
+          }
+        }
+      },
+
+      // Подходит ли событие мира под событие правила.
+      matchRuleEvent: function (event, name, data) {
+        if (event === 'enemyKilled') {
+          if (name !== 'destroyed' || !data.obj) return false;
+          const o = data.obj;
+          if (o.hp === undefined) return false;
+          const p = this.world.player;
+          if (p && o === p) return false;
+          if (p && p.team && o.team && o.team === p.team) return false;
+          return true;
+        }
+        if (event === 'shoot') {
+          return name === 'shoot' && !!data.obj && data.obj === this.world.player;
+        }
+        if (event === 'trigger') {
+          // Триггеры с действиями «победа» и «поражение» сами кончают игру.
+          return name === 'trigger' && data.action !== 'win' && data.action !== 'lose';
+        }
+        return name === event;
       },
 
       finish: function (result) {
@@ -615,6 +689,22 @@
         }
         if (this.over) return;
 
+        // Правила на времени: «прошло время» для победы или поражения.
+        if (rules.win === 'event' && rules.winEvent === 'time') {
+          this.ruleWinTime += dt;
+          if (this.ruleWinTime >= rules.winAfter) {
+            this.finish('win');
+            return;
+          }
+        }
+        if (rules.lose === 'event' && rules.loseEvent === 'time') {
+          this.ruleLoseTime += dt;
+          if (this.ruleLoseTime >= rules.loseAfter) {
+            this.finish('lose');
+            return;
+          }
+        }
+
         const p = this.world.player;
         if (p) {
           camera.follow(p.x + p.w / 2, p.y + p.h / 2, map.width, map.height);
@@ -626,7 +716,7 @@
         }
 
         if (p && !p.alive) {
-          this.finish('lose');
+          if (rules.lose !== 'none') this.finish('lose');
           return;
         }
 
@@ -712,6 +802,12 @@
         }
         if (rules.win === 'waves' && !this.hasWaves) {
           r.text('Условие победы — пройти волны, но механики «Волны врагов» на карте нет.', 8, warnY, {
+            font: '12px monospace',
+            color: '#ffb0a0'
+          });
+        }
+        if (rules.win === 'event' && rules.winEvent === 'timeout' && !this.hasCountdown) {
+          r.text('Условие победы — событие «таймер дошёл до нуля», но таймера с обратным отсчётом на карте нет.', 8, warnY, {
             font: '12px monospace',
             color: '#ffb0a0'
           });
