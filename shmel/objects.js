@@ -72,18 +72,26 @@
         if (bp.data && typeof bp.data === 'object' && !Array.isArray(bp.data)) {
           for (const k in bp.data) out.data[k] = bp.data[k];
         }
+        // Механики одного типа из разных блюпринтов цепочки сливаются
+        // (вариант правит родителя). Две механики одного типа в одном
+        // блюпринте остаются отдельными (например, две способности).
         const ms = Array.isArray(bp.mechanics) ? bp.mechanics : [];
+        const used = Object.create(null);
         for (let j = 0; j < ms.length; j++) {
           const m = ms[j];
           if (!m || !m.type) continue;
-          let found = null;
+          let foundIdx = -1;
           for (let k = 0; k < out.mechanics.length; k++) {
-            if (out.mechanics[k].type === m.type) { found = out.mechanics[k]; break; }
+            if (used[k]) continue;
+            if (out.mechanics[k].type === m.type) { foundIdx = k; break; }
           }
-          if (found) {
+          if (foundIdx !== -1) {
+            used[foundIdx] = true;
+            const found = out.mechanics[foundIdx];
             for (const key in m) found[key] = m[key];
           } else {
             out.mechanics.push(Object.assign({}, m));
+            used[out.mechanics.length - 1] = true;
           }
         }
       }
@@ -110,6 +118,115 @@
     // Имена всех блюпринтов.
     names() {
       return Object.keys(this.list);
+    },
+
+    // Найти характеристику по id среди блюпринтов (с учётом наследования).
+    findStat(id) {
+      if (!id) return null;
+      for (const name in this.list) {
+        const bp = this.resolve(name);
+        const stats = Stats.clean(bp ? bp.stats : null);
+        for (let i = 0; i < stats.length; i++) {
+          if (stats[i].id === id) return stats[i];
+        }
+      }
+      return null;
+    }
+  };
+
+  // --- Характеристики (модули и навыки) ---
+  // Запись характеристики блюпринта:
+  //   { id, title, kind, target, values, start }.
+  // id — имя характеристики (ключ прогресса); kind — 'module' (модуль) или
+  // 'skill' (навык); target — 'механика.поле' (например 'player.speed');
+  // values — значения по уровням 1..N; start — стартовый уровень (1).
+  // Уровни характеристики меняют поле механики у объекта при spawn.
+  const Stats = {
+    // Очистить список характеристик блюпринта (после чтения файла).
+    clean(list) {
+      const out = [];
+      if (!Array.isArray(list)) return out;
+      const seen = Object.create(null);
+      for (let i = 0; i < list.length; i++) {
+        const raw = list[i];
+        if (!raw || typeof raw !== 'object') continue;
+        const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+        if (!id || seen[id]) continue;
+        const values = [];
+        if (Array.isArray(raw.values)) {
+          for (let j = 0; j < raw.values.length; j++) {
+            const v = Number(raw.values[j]);
+            if (isFinite(v)) values.push(v);
+          }
+        }
+        if (values.length === 0) continue;
+        seen[id] = true;
+        let start = Math.floor(Number(raw.start));
+        if (!isFinite(start)) start = 1;
+        start = Math.max(1, Math.min(values.length, start));
+        out.push({
+          id: id,
+          title: typeof raw.title === 'string' && raw.title ? raw.title : id,
+          kind: raw.kind === 'skill' ? 'skill' : 'module',
+          target: typeof raw.target === 'string' ? raw.target.trim() : '',
+          values: values,
+          start: start
+        });
+      }
+      return out;
+    },
+
+    // Уровень характеристики из карты уровней с учётом границ значений.
+    levelFor(stat, levels) {
+      const max = stat.values.length;
+      let level = stat.start === undefined ? 1 : stat.start;
+      if (levels && stat.id && levels[stat.id] !== undefined) {
+        const v = Math.floor(Number(levels[stat.id]));
+        if (isFinite(v)) level = v;
+      }
+      return Math.max(1, Math.min(max, level));
+    },
+
+    // Значение характеристики на текущем уровне.
+    valueFor(stat, levels) {
+      return stat.values[this.levelFor(stat, levels) - 1];
+    },
+
+    // Применить уровни характеристик к параметрам механик объекта.
+    // target 'тип.поле' меняет поле первой механики этого типа.
+    apply(obj, stats, levels) {
+      const list = this.clean(stats);
+      obj.stats = {};
+      obj.levels = {};
+      for (let i = 0; i < list.length; i++) {
+        const stat = list[i];
+        const level = this.levelFor(stat, levels);
+        const value = stat.values[level - 1];
+        obj.levels[stat.id] = level;
+        obj.stats[stat.id] = { stat: stat, level: level, value: value };
+        const dot = stat.target.indexOf('.');
+        if (dot <= 0 || dot === stat.target.length - 1) continue;
+        let type = stat.target.slice(0, dot);
+        const key = stat.target.slice(dot + 1);
+        // Тип может уточнить номер механики: 'ability#2.cooldown'.
+        let index = -1;
+        const hash = type.indexOf('#');
+        if (hash > 0) {
+          const n = parseInt(type.slice(hash + 1), 10);
+          if (isFinite(n) && n >= 1) index = n;
+          type = type.slice(0, hash);
+        }
+        let seen = 0;
+        for (let j = 0; j < obj.mechanics.length; j++) {
+          const m = obj.mechanics[j];
+          if (!m.params || m.params.type !== type) continue;
+          seen++;
+          if (index === -1 ? seen === 1 : seen === index) {
+            m.params[key] = value;
+            break;
+          }
+        }
+      }
     }
   };
 
@@ -228,9 +345,10 @@
     //   input    — Input (нужен механике player и башне);
     //   joystick — Joystick (необязательно, для player);
     //   camera   — Camera (необязательно, для прицела башни);
+    //   levels   — карта уровней характеристик { id: уровень } (необязательно);
     //   onEvent  — функция(name, data, world) для событий:
     //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door',
-    //              'wave', 'waveclear', 'goto', 'trigger'.
+    //              'wave', 'waveclear', 'goto', 'trigger', 'levelup', 'ability'.
     // Объект со свойством solid = true (закрытая дверь) не пропускает другие
     // объекты и пули. Объект со свойством hidden = true не рисуется.
     constructor(options) {
@@ -240,6 +358,8 @@
       this.joystick = o.joystick || null;
       this.camera = o.camera || null;
       this.onEvent = o.onEvent || null;
+      this.levels = o.levels && typeof o.levels === 'object' && !Array.isArray(o.levels)
+        ? o.levels : {};
 
       this.objects = [];       // объекты мира (исчезнувшие убираются в конце шага)
       this.fx = [];            // временные эффекты боя (вспышки, взрывы, следы)
@@ -294,6 +414,9 @@
         obj.mechanics.push({ def: def, params: params });
       }
 
+      // Характеристики блюпринта меняют параметры механик до их запуска.
+      Stats.apply(obj, bp.stats, this.levels);
+
       this.objects.push(obj);
       for (let i = 0; i < obj.mechanics.length; i++) {
         const m = obj.mechanics[i];
@@ -325,6 +448,23 @@
         target.hp = 0;
         this.remove(target);
       }
+    }
+
+    // Повысить характеристику statId на step уровней (по умолчанию 1).
+    // Уровни лежат в world.levels; новые значения применяются к объектам
+    // при следующем spawn (новая карта или новая игра).
+    // Событие: 'levelup' { stat, title, level, max }.
+    upgrade(statId, step) {
+      const stat = Blueprints.findStat(statId);
+      if (!stat) return 0;
+      const cur = Stats.levelFor(stat, this.levels);
+      const max = stat.values.length;
+      const add = step === undefined ? 1 : Math.floor(Number(step) || 0);
+      const next = Math.max(1, Math.min(max, cur + add));
+      if (next === cur) return cur;
+      this.levels[statId] = next;
+      this.emit('levelup', { stat: statId, title: stat.title, level: next, max: max });
+      return next;
     }
 
     // Ближайшая живая цель другой команды с запасом здоровья в радиусе maxDist.
@@ -1041,6 +1181,100 @@
     }
   });
 
+  // Полоса брони на экране (HUD): здоровье игрока (механика health) полосой.
+  // params:
+  //   show — показывать (true); label — подпись ('Броня');
+  //   x, y — место на экране (8, 120); width, height — размер полосы, пикс. (160, 14);
+  //   color — цвет заполнения ('#5fd35f'); backColor — фон ('#3a2020');
+  //   borderColor — рамка ('#10141c'); showText — писать подпись и числа (true);
+  //   size — размер текста (12); textColor — цвет текста ('#ffffff').
+  Mechanics.define('armorbar', {
+    render(obj, p, r, camera, world) {
+      if (!camera || p.show === false) return;
+      const player = world ? world.player : null;
+      if (!player || player.hp === undefined) return;
+      const x = p.x === undefined ? 8 : Number(p.x) || 0;
+      const y = p.y === undefined ? 120 : Number(p.y) || 0;
+      const width = p.width === undefined ? 160 : Math.max(8, Number(p.width) || 160);
+      const height = p.height === undefined ? 14 : Math.max(2, Number(p.height) || 14);
+      const max = player.maxHp > 0 ? player.maxHp : 1;
+      const ratio = Math.max(0, Math.min(1, player.hp / max));
+      r.rect(x - 2, y - 2, width + 4, height + 4, p.borderColor || '#10141c');
+      r.rect(x, y, width, height, p.backColor || '#3a2020');
+      r.rect(x, y, Math.round(width * ratio), height, p.color || '#5fd35f');
+      if (p.showText !== false) {
+        const label = p.label === undefined ? 'Броня' : String(p.label);
+        const size = Number(p.size) > 0 ? Number(p.size) : 12;
+        const text = (label ? label + ': ' : '') + Math.ceil(player.hp) + '/' + Math.ceil(player.maxHp);
+        r.text(text, x, y - size - 2, {
+          font: size + 'px monospace',
+          color: p.textColor || '#ffffff'
+        });
+      }
+    }
+  });
+
+  // Снаряды на экране (HUD): слоты боекомплекта игрока (механика ammo).
+  // params:
+  //   x, y — место на экране (8, 148); slotSize — размер слота, пикс. (36);
+  //   gap — промежуток между слотами (6); backColor ('#141b28');
+  //   borderColor ('#3a4a63'); selectedColor ('#ffdd66');
+  //   color — цвет чисел ('#ffffff'); size — размер текста (12);
+  //   showTitle — подпись выбранного снаряда (true); titleColor ('#ffffff').
+  Mechanics.define('hudammo', {
+    render(obj, p, r, camera, world) {
+      if (!camera) return;
+      const player = world ? world.player : null;
+      if (!player) return;
+      const ap = findMechanic(player, 'ammo');
+      if (!ap) return;
+      const st = player.m.ammo;
+      if (!st) return;
+      const slots = ammoSlots(ap);
+      const max = ammoMax(ap);
+      const reload = ammoReloadTime(ap);
+      const x = p.x === undefined ? 8 : Number(p.x) || 0;
+      const y = p.y === undefined ? 148 : Number(p.y) || 0;
+      const size = p.slotSize === undefined ? 36 : Math.max(16, Number(p.slotSize) || 36);
+      const gap = p.gap === undefined ? 6 : Math.max(0, Number(p.gap) || 0);
+      const fontSize = Number(p.size) > 0 ? Number(p.size) : 12;
+      const selected = slots[st.index] ? st.index : -1;
+      let shown = 0;
+      for (let i = 0; i < 3; i++) {
+        if (!slots[i]) continue;
+        const bx = x + shown * (size + gap);
+        shown++;
+        const isSel = i === selected;
+        const border = isSel ? (p.selectedColor || '#ffdd66') : (p.borderColor || '#3a4a63');
+        r.rect(bx - 2, y - 2, size + 4, size + 4, border);
+        r.rect(bx, y, size, size, p.backColor || '#141b28');
+        r.text(String(i + 1), bx + 3, y + 2, {
+          font: Math.max(8, fontSize - 2) + 'px monospace',
+          color: p.color || '#ffffff'
+        });
+        r.text(String(st.counts[i] || 0), bx + size / 2, y + size / 2, {
+          font: (fontSize + 4) + 'px monospace',
+          color: p.color || '#ffffff',
+          align: 'center',
+          baseline: 'middle'
+        });
+        if (reload > 0) {
+          const k = Math.max(0, Math.min(1, st.timer / reload));
+          r.rect(bx, y + size - 3, Math.round(size * k), 3, p.selectedColor || '#ffdd66');
+        }
+        if (isSel && p.showTitle !== false) {
+          const name = slots[i];
+          const bp = name ? Blueprints.get(name) : null;
+          const title = bp && bp.title ? bp.title : name;
+          r.text(title + ' ' + (st.counts[i] || 0) + '/' + max, x, y + size + 6, {
+            font: fontSize + 'px monospace',
+            color: p.titleColor || p.color || '#ffffff'
+          });
+        }
+      }
+    }
+  });
+
   // Взять один снаряд выбранного типа из боекомплекта.
   // Возвращает имя блюпринта снаряда или null, если снарядов нет.
   function ammoTake(obj, p) {
@@ -1564,6 +1798,117 @@
     }
   });
 
+  // Состояние способности (перезарядка) у объекта. У объекта может быть
+  // несколько механик ability — состояние хранится для каждой отдельно.
+  function abilityState(obj, p) {
+    if (!obj.m.abilities) obj.m.abilities = [];
+    const list = obj.m.abilities;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].params === p) return list[i];
+    }
+    const st = { params: p, timer: 0 };
+    list.push(st);
+    return st;
+  }
+
+  // Способность по клавише: игрок нажимает key — объект лечится на amount
+  // или создаёт объект blueprint, потом способность уходит на перезарядку.
+  // params:
+  //   name — название («Ремонт»);
+  //   key — код клавиши (как в Input.wasPressed), например 'KeyF';
+  //   cooldown — перезарядка, сек (10);
+  //   effect — 'heal' (лечить игрока на amount), 'spawn' (создать объект
+  //            blueprint в центре объекта), 'none' (только событие 'ability');
+  //   amount — лечение (20); blueprint — блюпринт для effect 'spawn'.
+  // Событие: 'ability' { obj, name, key, effect, amount, healed, blueprint }.
+  Mechanics.define('ability', {
+    init(obj, p) {
+      abilityState(obj, p);
+    },
+    update(obj, p, dt, world) {
+      const st = abilityState(obj, p);
+      if (st.timer > 0) st.timer -= dt;
+      if (obj !== world.player) return;
+      const input = world.input;
+      if (!input || !p.key || !input.wasPressed(p.key)) return;
+      if (st.timer > 0) return;
+      const effect = p.effect === 'spawn' || p.effect === 'none' ? p.effect : 'heal';
+      const amount = p.amount === undefined ? 20 : Math.max(0, Number(p.amount) || 0);
+      let healed = 0;
+      if (effect === 'heal' && obj.hp !== undefined && amount > 0) {
+        const before = obj.hp;
+        obj.hp = Math.min(obj.maxHp, obj.hp + amount);
+        healed = obj.hp - before;
+      } else if (effect === 'spawn' && p.blueprint && Blueprints.has(p.blueprint)) {
+        world.spawn(p.blueprint, obj.x + obj.w / 2, obj.y + obj.h / 2,
+          { team: obj.team, angle: obj.angle || 0 });
+      }
+      const cd = p.cooldown === undefined ? 10 : Math.max(0, Number(p.cooldown) || 0);
+      st.timer = cd;
+      world.emit('ability', {
+        obj: obj, name: p.name === undefined ? 'Способность' : String(p.name),
+        key: p.key, effect: effect, amount: amount, healed: healed,
+        blueprint: p.blueprint || ''
+      });
+    }
+  });
+
+  // Способности на экране (HUD): слоты способностей игрока (механика ability)
+  // с названием, клавишей и перезарядкой.
+  // params:
+  //   x, y — место на экране (8, 212); slotSize — размер слота (44);
+  //   gap — промежуток (6); size — размер текста (10);
+  //   readyColor ('#2f6b3a'), waitColor ('#3a2020'), borderColor ('#6fa8dc');
+  //   color — цвет текста ('#ffffff'); showKeys — показывать клавишу (true).
+  Mechanics.define('abilities', {
+    render(obj, p, r, camera, world) {
+      if (!camera) return;
+      const player = world ? world.player : null;
+      if (!player || !Array.isArray(player.mechanics)) return;
+      const x = p.x === undefined ? 8 : Number(p.x) || 0;
+      const y = p.y === undefined ? 212 : Number(p.y) || 0;
+      const size = p.slotSize === undefined ? 44 : Math.max(20, Number(p.slotSize) || 44);
+      const gap = p.gap === undefined ? 6 : Math.max(0, Number(p.gap) || 0);
+      const fontSize = Number(p.size) > 0 ? Number(p.size) : 10;
+      let n = 0;
+      for (let i = 0; i < player.mechanics.length; i++) {
+        const m = player.mechanics[i];
+        const ap = m.params;
+        if (!ap || ap.type !== 'ability') continue;
+        const st = abilityState(player, ap);
+        const bx = x + n * (size + gap);
+        n++;
+        const ready = st.timer <= 0;
+        r.rect(bx - 2, y - 2, size + 4, size + 4, p.borderColor || '#6fa8dc');
+        r.rect(bx, y, size, size, ready ? (p.readyColor || '#2f6b3a') : (p.waitColor || '#3a2020'));
+        const label = ap.name === undefined ? 'Способность' : String(ap.name);
+        if (!ready) {
+          const cd = ap.cooldown === undefined ? 10 : Math.max(0, Number(ap.cooldown) || 0);
+          const k = cd > 0 ? Math.max(0, Math.min(1, 1 - st.timer / cd)) : 1;
+          r.rect(bx, y + size - 4, Math.round(size * k), 4, p.borderColor || '#6fa8dc');
+          r.text(String(Math.ceil(st.timer)), bx + size / 2, y + size / 2, {
+            font: (fontSize + 6) + 'px monospace',
+            color: p.color || '#ffffff',
+            align: 'center',
+            baseline: 'middle'
+          });
+        } else if (p.showKeys !== false && ap.key) {
+          r.text(String(ap.key).replace(/^Key/, ''), bx + size / 2, y + size / 2, {
+            font: (fontSize + 6) + 'px monospace',
+            color: p.color || '#ffffff',
+            align: 'center',
+            baseline: 'middle'
+          });
+        }
+        r.text(label, bx + size / 2, y + size + 4, {
+          font: fontSize + 'px monospace',
+          color: p.color || '#ffffff',
+          align: 'center'
+        });
+      }
+    }
+  });
+
   // Начать следующую волну: в очередь ставится count врагов.
   // false — блюпринт врага не задан или не найден.
   function startWave(obj, p, world) {
@@ -1774,6 +2119,8 @@
     const score = Number(p.score) || 0;
     const heal = Number(p.heal) || 0;
     const map = p.map === undefined ? '' : String(p.map);
+    const stat = p.stat === undefined ? '' : String(p.stat);
+    let level = 0;
     if (action === 'spawn') {
       if (p.blueprint && Blueprints.has(p.blueprint)) {
         world.spawn(p.blueprint, obj.x + obj.w / 2, obj.y + obj.h / 2);
@@ -1782,10 +2129,12 @@
       world.score += score;
     } else if (action === 'heal' && heal > 0 && player && player.hp !== undefined) {
       player.hp = Math.min(player.maxHp, player.hp + heal);
+    } else if (action === 'upgrade' && stat) {
+      level = world.upgrade(stat, 1);
     }
     world.emit('trigger', {
       obj: obj, action: action, map: map, text: text,
-      score: score, heal: heal, player: player
+      score: score, heal: heal, player: player, stat: stat, level: level
     });
     if (action === 'map' && map) {
       world.emit('goto', { obj: obj, map: map, player: player });
@@ -1802,12 +2151,15 @@
   //   after     — через сколько секунд (для event 'time', 5);
   //   hidden    — скрыть объект в игре (false);
   //   action    — действие: 'map' (перейти на карту), 'spawn' (создать
-  //               объект), 'score' (дать очки), 'heal' (вылечить), 'message'
-  //               (показать текст), 'win' (победа), 'lose' (поражение);
+  //               объект), 'score' (дать очки), 'heal' (вылечить), 'upgrade'
+  //               (повысить характеристику stat), 'message' (показать текст),
+  //               'win' (победа), 'lose' (поражение);
   //   map       — карта для action 'map';
   //   blueprint — блюпринт для action 'spawn';
+  //   stat      — id характеристики для action 'upgrade';
   //   score, heal, text — числа и текст для действий.
-  // Событие мира: 'trigger' { obj, action, map, text, score, heal, player }.
+  // Событие мира: 'trigger' { obj, action, map, text, score, heal, player, stat, level }.
+  // Действие 'upgrade' повышает уровень на 1 и посылает событие 'levelup'.
   Mechanics.define('trigger', {
     init(obj, p, world) {
       if (p.hidden) obj.hidden = true;
@@ -1856,6 +2208,7 @@
 
   Shmel.Blueprints = Blueprints;
   Shmel.Mechanics = Mechanics;
+  Shmel.Stats = Stats;
   Shmel.World = World;
 })();
 

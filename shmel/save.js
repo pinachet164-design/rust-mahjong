@@ -86,4 +86,74 @@
   };
 
   Shmel.Save = Save;
+
+  // Прогресс игры: уровни характеристик (модулей и навыков) и итоги запусков.
+  // Хранится в слоте progress:<id игры>, чтобы разные игры не смешивались.
+  // Данные: { levels: { id: уровень }, bestScore, wins, losses }.
+  const Progress = {
+    defaults() {
+      return { levels: {}, bestScore: 0, wins: 0, losses: 0 };
+    },
+
+    // Полный ключ слота прогресса игры.
+    slot(projectKey) {
+      return 'progress:' + (projectKey || 'game');
+    },
+
+    // Прочитать прогресс игры. Нет записи или она повреждена — значения по умолчанию.
+    load(projectKey) {
+      const out = this.defaults();
+      const rec = Save.read(this.slot(projectKey));
+      if (!rec || !rec.data || typeof rec.data !== 'object') return out;
+      const d = rec.data;
+      if (d.levels && typeof d.levels === 'object' && !Array.isArray(d.levels)) {
+        for (const id in d.levels) {
+          const v = Math.floor(Number(d.levels[id]));
+          if (isFinite(v) && v >= 1) out.levels[id] = v;
+        }
+      }
+      const best = Number(d.bestScore);
+      if (isFinite(best) && best > 0) out.bestScore = best;
+      const wins = Math.floor(Number(d.wins));
+      if (isFinite(wins) && wins > 0) out.wins = wins;
+      const losses = Math.floor(Number(d.losses));
+      if (isFinite(losses) && losses > 0) out.losses = losses;
+      return out;
+    },
+
+    // Записать прогресс игры. Каждая запись увеличивает номер ревизии.
+    save(projectKey, progress) {
+      const slot = this.slot(projectKey);
+      const old = Save.read(slot);
+      const rev = (old ? old.rev : 0) + 1;
+      return Save.write(slot, progress || this.defaults(), rev);
+    },
+
+    // Уровень характеристики из прогресса (не меньше min и не больше max).
+    getLevel(progress, statId, start, max) {
+      let level = start === undefined ? 1 : start;
+      if (progress && progress.levels && progress.levels[statId] !== undefined) {
+        const v = Math.floor(Number(progress.levels[statId]));
+        if (isFinite(v)) level = v;
+      }
+      if (max > 0) level = Math.min(max, level);
+      return Math.max(1, level);
+    },
+
+    // Записать уровень характеристики в прогресс.
+    setLevel(progress, statId, level) {
+      if (!progress || !statId) return;
+      if (!progress.levels || typeof progress.levels !== 'object') progress.levels = {};
+      const v = Math.floor(Number(level));
+      if (!isFinite(v) || v < 1) return;
+      progress.levels[statId] = v;
+    },
+
+    // Удалить прогресс игры.
+    reset(projectKey) {
+      return Save.remove(this.slot(projectKey));
+    }
+  };
+
+  Shmel.Progress = Progress;
 })();

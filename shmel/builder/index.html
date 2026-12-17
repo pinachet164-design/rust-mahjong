@@ -205,8 +205,12 @@
   .mechanic-head { display: flex; gap: 6px; }
   .mechanic-head select { flex: 1; min-width: 0; }
   .mechanic-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .stat-values { display: flex; flex-wrap: wrap; gap: 4px; }
+  .stat-values label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #9fb0cc; }
+  .stat-values input { width: 68px; }
   .field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .field input, .field select { width: 100%; }
+  .field .stat-values input { width: 68px; }
   .wide { width: 100%; }
   .overlay {
     position: fixed;
@@ -754,6 +758,79 @@
       ]
     },
     {
+      type: 'armorbar', title: 'Полоса брони на экране (HUD)', fields: [
+        { key: 'show', label: 'Показывать', type: 'checkbox', def: true },
+        { key: 'label', label: 'Подпись', type: 'text', def: 'Броня' },
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 120, min: 0, max: 360, step: 1 },
+        { key: 'width', label: 'Ширина, пикс.', def: 160, min: 8, max: 640, step: 4 },
+        { key: 'height', label: 'Высота, пикс.', def: 14, min: 2, max: 64, step: 1 },
+        { key: 'color', label: 'Цвет полосы', type: 'color', def: '#5fd35f' },
+        { key: 'backColor', label: 'Цвет фона', type: 'color', def: '#3a2020' },
+        { key: 'borderColor', label: 'Цвет рамки', type: 'color', def: '#10141c' },
+        { key: 'showText', label: 'Писать подпись и числа', type: 'checkbox', def: true },
+        {
+          key: 'size', label: 'Размер текста', def: 12, min: 8, max: 48, step: 1,
+          when: function (m) { return m.showText !== false; }
+        },
+        {
+          key: 'textColor', label: 'Цвет текста', type: 'color', def: '#ffffff',
+          when: function (m) { return m.showText !== false; }
+        }
+      ]
+    },
+    {
+      type: 'hudammo', title: 'Снаряды на экране (HUD)', fields: [
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 148, min: 0, max: 360, step: 1 },
+        { key: 'slotSize', label: 'Размер слота, пикс.', def: 36, min: 16, max: 120, step: 2 },
+        { key: 'gap', label: 'Промежуток, пикс.', def: 6, min: 0, max: 32, step: 1 },
+        { key: 'backColor', label: 'Цвет фона', type: 'color', def: '#141b28' },
+        { key: 'borderColor', label: 'Цвет рамки', type: 'color', def: '#3a4a63' },
+        { key: 'selectedColor', label: 'Цвет выбранного', type: 'color', def: '#ffdd66' },
+        { key: 'color', label: 'Цвет чисел', type: 'color', def: '#ffffff' },
+        { key: 'size', label: 'Размер текста', def: 12, min: 8, max: 32, step: 1 },
+        { key: 'showTitle', label: 'Подпись выбранного снаряда', type: 'checkbox', def: true },
+        {
+          key: 'titleColor', label: 'Цвет подписи', type: 'color', def: '#ffffff',
+          when: function (m) { return m.showTitle !== false; }
+        }
+      ]
+    },
+    {
+      type: 'ability', title: 'Способность (клавиша)', fields: [
+        { key: 'name', label: 'Название', type: 'text', def: 'Способность' },
+        { key: 'key', label: 'Клавиша (KeyF, KeyR, ...)', type: 'text', def: 'KeyF' },
+        { key: 'cooldown', label: 'Перезарядка, сек', def: 10, min: 0, max: 600, step: 0.5 },
+        {
+          key: 'effect', label: 'Действие', type: 'select', def: 'heal',
+          options: [['heal', 'лечить игрока'], ['spawn', 'создать объект'], ['none', 'только событие']]
+        },
+        {
+          key: 'amount', label: 'Сколько лечить', def: 20, min: 0, max: 100000, step: 1,
+          when: function (m) { return (m.effect || 'heal') === 'heal'; }
+        },
+        {
+          key: 'blueprint', label: 'Объект (блюпринт)', type: 'blueprint', def: '',
+          when: function (m) { return (m.effect || 'heal') === 'spawn'; }
+        }
+      ]
+    },
+    {
+      type: 'abilities', title: 'Способности на экране (HUD)', fields: [
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 212, min: 0, max: 360, step: 1 },
+        { key: 'slotSize', label: 'Размер слота, пикс.', def: 44, min: 20, max: 128, step: 2 },
+        { key: 'gap', label: 'Промежуток, пикс.', def: 6, min: 0, max: 32, step: 1 },
+        { key: 'size', label: 'Размер текста', def: 10, min: 8, max: 24, step: 1 },
+        { key: 'readyColor', label: 'Цвет готовой', type: 'color', def: '#2f6b3a' },
+        { key: 'waitColor', label: 'Цвет перезарядки', type: 'color', def: '#3a2020' },
+        { key: 'borderColor', label: 'Цвет рамки', type: 'color', def: '#6fa8dc' },
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' },
+        { key: 'showKeys', label: 'Показывать клавишу', type: 'checkbox', def: true }
+      ]
+    },
+    {
       type: 'waves', title: 'Волны врагов', fields: [
         { key: 'enemy', label: 'Враг (блюпринт)', type: 'blueprint', def: '' },
         { key: 'count', label: 'Врагов в волне', def: 3, min: 1, max: 100, step: 1 },
@@ -803,6 +880,7 @@
             ['spawn', 'создать объект'],
             ['score', 'дать очки'],
             ['heal', 'вылечить игрока'],
+            ['upgrade', 'повысить характеристику'],
             ['message', 'показать текст'],
             ['win', 'победа'],
             ['lose', 'поражение']
@@ -825,6 +903,10 @@
           when: function (m) { return (m.action || 'message') === 'heal'; }
         },
         {
+          key: 'stat', label: 'Характеристика (id)', type: 'text', def: '',
+          when: function (m) { return (m.action || 'message') === 'upgrade'; }
+        },
+        {
           key: 'text', label: 'Текст сообщения', type: 'text', def: '',
           when: function (m) { return (m.action || 'message') === 'message'; }
         }
@@ -833,7 +915,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'armor', 'ram', 'fx', 'crate', 'obstacle', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'armor', 'ram', 'fx', 'crate', 'obstacle', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player', 'armorbar', 'hudammo', 'abilities', 'ability'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -1332,6 +1414,7 @@
   function sanitizeProject(p) {
     if (!isValidProject(p)) return null;
     if (!p.title) p.title = 'Без названия';
+    if (typeof p.id !== 'string' || !p.id) delete p.id;
 
     // Карты игры: список p.maps [{ id, title, rows, objects }]. Старые проекты
     // с одной картой (p.map и p.level) переводятся в список из одной карты.
@@ -1484,6 +1567,11 @@
           }
         }
       }
+      // Характеристики (модули и навыки): только известные поля и числа.
+      if (bp.stats !== undefined) {
+        if (!Array.isArray(bp.stats)) delete bp.stats;
+        else bp.stats = Shmel.Stats.clean(bp.stats);
+      }
     }
     // Убрать петли наследования (A → B → A): у первого в петле родитель снимается.
     for (const name in p.blueprints) {
@@ -1560,6 +1648,7 @@
     if (!p) p = defaultProject();
     if (!p.title) p.title = 'Танки';
     const id = 'p1';
+    p.id = id;
     Shmel.Save.write('project:' + id, p);
     Shmel.Save.write('project', p);
     const lib = { activeId: id, projects: [{ id: id, title: p.title }] };
@@ -1570,8 +1659,12 @@
   function loadActiveProject() {
     const rec = Shmel.Save.read('project:' + activeId);
     const p = rec ? sanitizeProject(rec.data) : null;
-    if (p) return p;
+    if (p) {
+      p.id = activeId;
+      return p;
+    }
     const fresh = makeNewProject('Новая игра');
+    fresh.id = activeId;
     Shmel.Save.write('project:' + activeId, fresh);
     return fresh;
   }
@@ -1715,6 +1808,7 @@
   }
 
   function saveProject() {
+    project.id = activeId;
     mirrorMainMap();
     const ok1 = Shmel.Save.write('project:' + activeId, project);
     const ok2 = Shmel.Save.write('project', project);
@@ -2638,6 +2732,47 @@
     return html;
   }
 
+  // Свои характеристики блюпринта (копия унаследованных при первой правке).
+  function ensureBpStats(bp, full) {
+    if (!Array.isArray(bp.stats)) {
+      bp.stats = JSON.parse(JSON.stringify(Array.isArray(full.stats) ? full.stats : []));
+    }
+    return bp.stats;
+  }
+
+  // Подсказки для поля «Что меняет»: числовые поля механик блюпринта.
+  // Если механик одного типа несколько, номер уточняется через #:
+  // ability#2.cooldown.
+  function numericTargetOptions(full) {
+    let html = '';
+    const seen = {};
+    const totals = {};
+    const list = full && Array.isArray(full.mechanics) ? full.mechanics : [];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i] && list[i].type;
+      if (t) totals[t] = (totals[t] || 0) + 1;
+    }
+    const nums = {};
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
+      const def = mechanicDef(m.type);
+      if (!def) continue;
+      nums[m.type] = (nums[m.type] || 0) + 1;
+      const base = totals[m.type] > 1 ? m.type + '#' + nums[m.type] : m.type;
+      for (let f = 0; f < def.fields.length; f++) {
+        const field = def.fields[f];
+        if (field.type === 'checkbox' || field.type === 'select' || field.type === 'blueprint' ||
+            field.type === 'sound' || field.type === 'text' || field.type === 'color' ||
+            field.type === 'map' || field.type === 'image') continue;
+        const value = base + '.' + field.key;
+        if (seen[value]) continue;
+        seen[value] = true;
+        html += '<option value="' + esc(value) + '">' + esc(def.title + ' — ' + field.label) + '</option>';
+      }
+    }
+    return html;
+  }
+
   function rebuildForm() {
     const raw = project.blueprints[selectedName];
     if (!raw) {
@@ -2774,6 +2909,45 @@
     }
     html += '<button type="button" class="wide" data-add-data>+ Добавить данные</button>';
 
+    // Характеристики (модули и навыки): уровни меняют поля механик объекта.
+    html += '<div class="section-title">Характеристики (модули и навыки)</div>';
+    const stats = Shmel.Stats.clean(bp.stats);
+    if (stats.length === 0) {
+      html += '<p class="muted">Характеристик нет. Добавьте модуль или навык и задайте значения по уровням.</p>';
+    } else {
+      html += '<datalist id="stat-targets">' + numericTargetOptions(bp) + '</datalist>';
+      html += '<p class="muted">Характеристика меняет поле механики («механика.поле», например player.speed) ' +
+        'на значении своего уровня. Уровни хранятся в прогрессе игры.</p>';
+      for (let i = 0; i < stats.length; i++) {
+        const st = stats[i];
+        html += '<div class="mechanic stat-card">';
+        html += '<div class="mechanic-head">' +
+          '<input data-stat="' + i + '" data-stat-field="id" type="text" value="' + esc(st.id) + '" placeholder="id">' +
+          '<button type="button" class="danger" data-remove-stat="' + i + '">Удалить</button></div>';
+        html += '<div class="mechanic-fields">' +
+          '<label class="field"><span>Название</span><input data-stat="' + i + '" data-stat-field="title" type="text" value="' + esc(st.title) + '"></label>' +
+          '<label class="field"><span>Вид</span><select data-stat="' + i + '" data-stat-field="kind">' +
+          '<option value="module"' + (st.kind === 'module' ? ' selected' : '') + '>Модуль</option>' +
+          '<option value="skill"' + (st.kind === 'skill' ? ' selected' : '') + '>Навык</option></select></label></div>';
+        html += '<label class="field"><span>Что меняет (механика.поле)</span>' +
+          '<input data-stat="' + i + '" data-stat-field="target" type="text" list="stat-targets" value="' + esc(st.target) + '" placeholder="player.speed"></label>';
+        html += '<div class="field"><span>Значения по уровням</span><div class="stat-values">';
+        for (let v = 0; v < st.values.length; v++) {
+          html += '<label><span>Ур. ' + (v + 1) + '</span><input type="number" step="any" data-stat="' + i +
+            '" data-stat-value="' + v + '" value="' + esc(st.values[v]) + '"></label>';
+        }
+        html += '</div></div>';
+        html += '<div class="row">' +
+          '<button type="button" data-add-stat-level="' + i + '">+ Уровень</button>' +
+          '<button type="button" data-remove-stat-level="' + i + '"' + (st.values.length <= 1 ? ' disabled' : '') + '>− Уровень</button></div>';
+        html += '<div class="form-row"><label>Стартовый уровень</label>' +
+          '<input data-stat="' + i + '" data-stat-field="start" type="number" min="1" max="' + st.values.length +
+          '" step="1" value="' + esc(st.start) + '"></div>';
+        html += '</div>';
+      }
+    }
+    html += '<button type="button" class="wide" data-add-stat>+ Добавить характеристику</button>';
+
     html += '<div class="section-title">Механики</div>';
     const list = bp.mechanics || [];
     if (list.length === 0) {
@@ -2798,7 +2972,9 @@
           '<button type="button" data-enable-mech="' + i + '">Вернуть</button></div></div>';
       }
     }
-    html += '<button type="button" id="add-mechanic" class="wide">+ Добавить механику</button>';
+    html += '<div class="row">' +
+      '<button type="button" id="add-mechanic">+ Добавить механику</button>' +
+      '<button type="button" id="add-ability">+ Добавить способность</button></div>';
     formEl.innerHTML = html;
   }
 
@@ -2852,6 +3028,49 @@
 
     const bp = project.blueprints[selectedName];
     if (!bp) return;
+
+    // Характеристики блюпринта: id, название, вид, цель, значения уровней, старт.
+    if (t.dataset && t.dataset.stat !== undefined) {
+      const i = parseInt(t.dataset.stat, 10);
+      const res = resolveBp(selectedName) || {};
+      const stats = ensureBpStats(bp, res);
+      const st = stats[i];
+      if (!st) return;
+      if (t.dataset.statValue !== undefined) {
+        const vi = parseInt(t.dataset.statValue, 10);
+        const v = parseFloat(t.value);
+        if (!isFinite(v) || !Array.isArray(st.values) || vi < 0 || vi >= st.values.length) return;
+        st.values[vi] = v;
+      } else {
+        const field = t.dataset.statField;
+        if (field === 'id') {
+          const id = t.value.trim();
+          if (!id) return;
+          st.id = id;
+          if (e.type === 'change') {
+            saveProject();
+            rebuildForm();
+            rebuildPreview();
+            return;
+          }
+        } else if (field === 'title') {
+          st.title = t.value;
+          if (e.type === 'change') rebuildBlueprintList();
+        } else if (field === 'kind') {
+          st.kind = t.value === 'skill' ? 'skill' : 'module';
+        } else if (field === 'target') {
+          st.target = t.value.trim();
+        } else if (field === 'start') {
+          const n = parseInt(t.value, 10);
+          if (!isFinite(n)) return;
+          const max = Array.isArray(st.values) ? st.values.length : 1;
+          st.start = Math.max(1, Math.min(max, n));
+        }
+      }
+      saveProject();
+      rebuildPreview();
+      return;
+    }
 
     if (t.dataset && t.dataset.bp) {
       const field = t.dataset.bp;
@@ -3002,6 +3221,8 @@
       if (m.type === 'bullet' && (key === 'kind' || key === 'fragments')) rebuildForm();
       // У боевых эффектов поля вспышки, взрыва и следов зависят от галочек.
       if (m.type === 'fx' && (key === 'muzzle' || key === 'explosion' || key === 'trail')) rebuildForm();
+      // У способности поле лечения или объекта видно только для своего действия.
+      if (m.type === 'ability' && key === 'effect') rebuildForm();
       // Своя правка механики у варианта — форма обновляет пометки «от родителя».
       if (hasParent && e.type === 'change') rebuildForm();
     }
@@ -3049,6 +3270,72 @@
       saveProject();
       rebuildBlueprintList();
       rebuildForm();
+      return;
+    }
+
+    if (t.hasAttribute && t.hasAttribute('data-add-stat')) {
+      const res = resolveBp(selectedName) || {};
+      const stats = ensureBpStats(bp, res);
+      let n = 1;
+      while (stats.some(function (s) { return s && s.id === 'stat' + n; })) n++;
+      stats.push({
+        id: 'stat' + n, title: 'Характеристика ' + n, kind: 'module',
+        target: '', values: [0, 10], start: 1
+      });
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.hasAttribute && t.hasAttribute('data-remove-stat')) {
+      const i = parseInt(t.getAttribute('data-remove-stat'), 10);
+      const res = resolveBp(selectedName) || {};
+      const stats = ensureBpStats(bp, res);
+      if (i < 0 || i >= stats.length) return;
+      stats.splice(i, 1);
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.hasAttribute && t.hasAttribute('data-add-stat-level')) {
+      const i = parseInt(t.getAttribute('data-add-stat-level'), 10);
+      const res = resolveBp(selectedName) || {};
+      const stats = ensureBpStats(bp, res);
+      const st = stats[i];
+      if (!st) return;
+      if (!Array.isArray(st.values)) st.values = [0];
+      const last = st.values.length ? st.values[st.values.length - 1] : 0;
+      st.values.push(last);
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.hasAttribute && t.hasAttribute('data-remove-stat-level')) {
+      const i = parseInt(t.getAttribute('data-remove-stat-level'), 10);
+      const res = resolveBp(selectedName) || {};
+      const stats = ensureBpStats(bp, res);
+      const st = stats[i];
+      if (!st || !Array.isArray(st.values) || st.values.length <= 1) return;
+      st.values.pop();
+      const start = Math.floor(Number(st.start));
+      st.start = Math.max(1, Math.min(st.values.length, isFinite(start) ? start : 1));
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
+      return;
+    }
+
+    if (t.id === 'add-ability') {
+      const list = bp.mechanics || (bp.mechanics = []);
+      list.push({ type: 'ability', name: 'Способность', key: '', cooldown: 10, effect: 'heal', amount: 20 });
+      saveProject();
+      rebuildForm();
+      rebuildPreview();
       return;
     }
 
@@ -3258,6 +3545,7 @@
     activeId = id;
     library.activeId = id;
     project = p;
+    p.id = id;
     saveProject();
     startWithProject();
     setStatus('Открыта игра: ' + (p.title || 'Без названия'));

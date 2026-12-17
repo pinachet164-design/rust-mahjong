@@ -243,6 +243,15 @@
       if (typeof project.rules.loseSound === 'string') rules.loseSound = project.rules.loseSound;
     }
 
+    // Прогресс игры: уровни характеристик и итоги запусков между запусками.
+    // Слот progress:<id игры>; старые проекты без id используют название.
+    const progressKey = typeof project.id === 'string' && project.id
+      ? project.id : (project.title || 'game');
+    const progress = Shmel.Progress.load(progressKey);
+    function saveProgress() {
+      Shmel.Progress.save(progressKey, progress);
+    }
+
     const fireButton = new Shmel.Button({
       x: WIDTH - 116,
       y: HEIGHT - 190,
@@ -415,6 +424,7 @@
         input: input,
         joystick: joystick,
         camera: camera,
+        levels: progress.levels,
         onEvent: function (name, data) {
           playScene.onEvent(name, data);
         }
@@ -551,6 +561,15 @@
         } else if (name === 'destroyed') {
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
+        } else if (name === 'levelup') {
+          // Характеристика повышена (триггер с действием «повысить»): сохраняем прогресс.
+          this.toast = { text: 'Улучшено: ' + (data.title || data.stat) + ' — уровень ' + data.level, time: 1.8 };
+          saveProgress();
+        } else if (name === 'ability') {
+          // Способность игрока сработала: короткое сообщение на экране.
+          const label = data.name || 'Способность';
+          const add = data.healed ? ' +' + Math.ceil(data.healed) : '';
+          this.toast = { text: label + add, time: 1.2 };
         } else if (name === 'door') {
           const key = mechanicSound(data.obj, 'door', 'door');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
@@ -632,6 +651,15 @@
         if (this.over) return;
         this.over = true;
         this.result = result;
+        // Итоги запуска в прогрессе игры: победы, поражения и лучший счёт.
+        if (result === 'win') {
+          progress.wins = (progress.wins || 0) + 1;
+          const score = this.world ? this.world.score : 0;
+          if (score > progress.bestScore) progress.bestScore = score;
+        } else if (result === 'lose') {
+          progress.losses = (progress.losses || 0) + 1;
+        }
+        saveProgress();
         // Звук победы или поражения из правил игры.
         const key = result === 'win' ? rules.winSound : result === 'lose' ? rules.loseSound : '';
         if (key && sounds[key]) audio.play(key, { volume: 0.9 });
@@ -901,6 +929,9 @@
       menus: menus,
       audio: audio,
       project: project,
+      progress: progress,
+      progressKey: progressKey,
+      saveProgress: saveProgress,
       getMapId: function () { return currentMapId; },
       getMaps: function () { return maps; }
     };
