@@ -537,11 +537,14 @@
   //              false: стреляет, когда world.fireDown (для игрока);
   //   aim      — поворачивать к цели (true); если у объекта есть башня,
   //              наводится башня, а не корпус;
+  //   aimTime  — сколько секунд целиться перед выстрелом (0 — сразу);
+  //   burst    — сколько выстрелов подряд в очереди (1 — одиночные);
+  //   burstGap — пауза между выстрелами очереди, секунд (0.2);
   //   sound    — имя звука для события 'shoot' (необязательно).
   // Если у объекта есть механика turret, пуля летит по углу башни.
   Mechanics.define('shoot', {
     init(obj, p) {
-      obj.m.shoot = { cooldown: 0 };
+      obj.m.shoot = { cooldown: 0, aim: 0, left: 0 };
     },
     update(obj, p, dt, world) {
       const st = obj.m.shoot;
@@ -558,9 +561,23 @@
       }
 
       const wantFire = p.auto ? !!target : !!world.fireDown;
-      if (!wantFire || st.cooldown > 0) return;
+      if (!wantFire) {
+        st.aim = 0;
+        st.left = 0;
+        return;
+      }
+      // Прицеливание: перед первым выстрелом очереди нужно навестись.
+      if (st.left <= 0) {
+        const aimTime = p.aimTime === undefined ? 0 : Math.max(0, Number(p.aimTime) || 0);
+        if (aimTime > 0) {
+          st.aim += dt;
+          if (st.aim < aimTime) return;
+        }
+      }
+      if (st.cooldown > 0) return;
 
-      st.cooldown = p.cooldown === undefined ? 0.6 : p.cooldown;
+      const burst = p.burst === undefined ? 1 : Math.max(1, Math.floor(Number(p.burst) || 1));
+      if (st.left <= 0) st.left = burst;
       const angle = turret ? (obj.turretAngle || 0) : obj.angle;
       let bx = obj.x + obj.w / 2;
       let by = obj.y + obj.h / 2;
@@ -579,6 +596,14 @@
       if (p.damage !== undefined) overrides.damage = p.damage;
       world.spawn(p.bullet, cx, cy, overrides);
       world.emit('shoot', { obj: obj });
+      // Следующий выстрел очереди — через короткую паузу, иначе — перезарядка.
+      st.left--;
+      if (st.left > 0) {
+        st.cooldown = p.burstGap === undefined ? 0.2 : Math.max(0.01, Number(p.burstGap) || 0.2);
+      } else {
+        st.cooldown = p.cooldown === undefined ? 0.6 : p.cooldown;
+        st.aim = 0;
+      }
     }
   });
 
@@ -691,6 +716,174 @@
         st.dir = -st.dir;
         st.pause = pauseTime;
       }
+    }
+  });
+
+  // Погоня: объект едет к ближайшей цели другой команды (игроку) и держит
+  // дистанцию. Если цель не найдена, стоит на месте. Стена: объект обходит
+  // её боком, потом меняет бок.
+  // params:
+  //   speed    — скорость движения, пикселей в секунду (70);
+  //   distance — какую дистанцию держать, пикс. (100; 0 — вплотную);
+  //   detect   — радиус, в котором объект замечает цель, пикс. (320; 0 — всегда).
+  // Цель ищется через world.findTarget (объекты чужой команды с health).
+  Mechanics.define('chase', {
+    init(obj) {
+      obj.m.chase = { side: 1, stuck: 0, sideTime: 0 };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.chase;
+      const speed = p.speed === undefined ? 70 : Math.max(0, Number(p.speed) || 0);
+      const keep = p.distance === undefined ? 100 : Math.max(0, Number(p.distance) || 0);
+      const detect = p.detect === undefined ? 320 : Math.max(0, Number(p.detect) || 0);
+      const target = world.findTarget(obj, detect > 0 ? detect : undefined);
+      if (!target) {
+        st.stuck = 0;
+        st.sideTime = 0;
+        return;
+      }
+      const tx = target.x + target.w / 2;
+      const ty = target.y + target.h / 2;
+      const dx = tx - (obj.x + obj.w / 2);
+      const dy = ty - (obj.y + obj.h / 2);
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      if (dist <= keep) {
+        // Дистанция выдержана: стоим и смотрим на цель.
+        st.stuck = 0;
+        st.sideTime = 0;
+        obj.angle = Math.atan2(dy, dx);
+        return;
+      }
+      let mx = dx / dist;
+      let my = dy / dist;
+      if (st.sideTime > 0) {
+        // Обход стены: едем боком, пока не освободится путь вперёд.
+        st.sideTime -= dt;
+        const sx = -my * st.side;
+        const sy = mx * st.side;
+        mx = sx;
+        my = sy;
+      }
+      const step = speed * dt;
+      const beforeX = obj.x;
+      const beforeY = obj.y;
+      world.moveBox(obj, mx * step, my * step);
+      const movedX = obj.x - beforeX;
+      const movedY = obj.y - beforeY;
+      const moved = Math.sqrt(movedX * movedX + movedY * movedY);
+      if (st.sideTime > 0) return;
+      obj.angle = Math.atan2(my, mx);
+      if (moved < Math.abs(step) * 0.5) {
+        st.stuck += dt;
+        if (st.stuck >= 0.3) {
+          st.stuck = 0;
+          st.side = -st.side;
+          st.sideTime = 0.5;
+        }
+      } else {
+        st.stuck = 0;
+      }
+    }
+  });
+
+  // Ремонт союзников: лечит ближайшего раненого объекта своей команды.
+  // params:
+  //   range    — радиус ремонта, пикс. (140);
+  //   heal     — сколько здоровья восстановить за раз (10);
+  //   interval — пауза между ремонтами, секунд (1).
+  // Событие: 'heal' { obj, target, amount } — объект вылечен.
+  Mechanics.define('repair', {
+    init(obj) {
+      obj.m.repair = { timer: 0 };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.repair;
+      if (st.timer > 0) {
+        st.timer -= dt;
+        if (st.timer > 0) return;
+      }
+      const range = p.range === undefined ? 140 : Math.max(0, Number(p.range) || 0);
+      const heal = p.heal === undefined ? 10 : Math.max(0, Number(p.heal) || 0);
+      if (heal <= 0) return;
+      let best = null;
+      let bestD = range;
+      const ox = obj.x + obj.w / 2;
+      const oy = obj.y + obj.h / 2;
+      for (let i = 0; i < world.objects.length; i++) {
+        const o = world.objects[i];
+        if (!o.alive || o === obj) continue;
+        if (o.hp === undefined || o.hp >= o.maxHp) continue;
+        if (!o.team || o.team !== obj.team) continue;
+        const dx = o.x + o.w / 2 - ox;
+        const dy = o.y + o.h / 2 - oy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= bestD) {
+          bestD = d;
+          best = o;
+        }
+      }
+      if (!best) return;
+      const amount = Math.min(heal, best.maxHp - best.hp);
+      best.hp += amount;
+      st.timer = p.interval === undefined ? 1 : Math.max(0.05, Number(p.interval) || 1);
+      world.emit('heal', { obj: obj, target: best, amount: amount });
+    }
+  });
+
+  // Мина: взрывается, когда её касается объект чужой команды с health.
+  // Урон получают все чужие объекты в радиусе взрыва, мина исчезает.
+  // params:
+  //   damage — урон взрыва (25);
+  //   radius — радиус взрыва, пикс. (24).
+  Mechanics.define('mine', {
+    update(obj, p, dt, world) {
+      const dmg = p.damage === undefined ? 25 : Math.max(0, Number(p.damage) || 0);
+      const radius = p.radius === undefined ? 24 : Math.max(0, Number(p.radius) || 0);
+      const zone = {
+        x: obj.x - radius,
+        y: obj.y - radius,
+        w: obj.w + radius * 2,
+        h: obj.h + radius * 2
+      };
+      const hit = [];
+      for (let i = 0; i < world.objects.length; i++) {
+        const o = world.objects[i];
+        if (!o.alive || o === obj) continue;
+        if (o.hp === undefined) continue;
+        if (!o.team || !obj.team || o.team === obj.team) continue;
+        if (boxesOverlap(zone, o)) hit.push(o);
+      }
+      if (hit.length === 0) return;
+      for (let i = 0; i < hit.length; i++) world.damage(hit[i], dmg, obj);
+      world.remove(obj);
+    }
+  });
+
+  // Ставит мины: время от времени создаёт объект-мину рядом с собой.
+  // params:
+  //   blueprint — имя блюпринта мины (обязательно);
+  //   interval  — пауза между минами, секунд (3);
+  //   limit     — сколько мин может стоять одновременно (3).
+  // Живые мины считаются по объектам мира с блюпринтом blueprint.
+  Mechanics.define('miner', {
+    init(obj, p, world) {
+      obj.m.miner = { timer: p.interval === undefined ? 3 : Math.max(0.1, Number(p.interval) || 3) };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.miner;
+      st.timer -= dt;
+      if (st.timer > 0) return;
+      const interval = p.interval === undefined ? 3 : Math.max(0.1, Number(p.interval) || 3);
+      const limit = p.limit === undefined ? 3 : Math.max(1, Math.floor(Number(p.limit) || 1));
+      st.timer = interval;
+      if (!p.blueprint || !Blueprints.has(p.blueprint)) return;
+      let count = 0;
+      for (let i = 0; i < world.objects.length; i++) {
+        const o = world.objects[i];
+        if (o.alive && o.type === p.blueprint) count++;
+      }
+      if (count >= limit) return;
+      world.spawn(p.blueprint, obj.x + obj.w / 2, obj.y + obj.h / 2, { team: obj.team });
     }
   });
 

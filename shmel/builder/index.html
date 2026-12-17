@@ -509,7 +509,40 @@
         { key: 'damage', label: 'Урон', def: 10, min: 0, max: 1000, step: 1 },
         { key: 'auto', label: 'Стрелять самой', type: 'checkbox', def: false },
         { key: 'aim', label: 'Целиться в цель', type: 'checkbox', def: true },
+        { key: 'aimTime', label: 'Прицеливание, сек', def: 0, min: 0, max: 10, step: 0.1 },
+        { key: 'burst', label: 'Выстрелов в очереди', def: 1, min: 1, max: 20, step: 1 },
+        {
+          key: 'burstGap', label: 'Пауза в очереди, сек', def: 0.2, min: 0.05, max: 5, step: 0.05,
+          when: function (m) { return (Number(m.burst) || 1) > 1; }
+        },
         { key: 'sound', label: 'Звук выстрела', type: 'sound', def: 'shoot' }
+      ]
+    },
+    {
+      type: 'chase', title: 'Погоня (ИИ)', fields: [
+        { key: 'speed', label: 'Скорость', def: 70, min: 0, max: 600, step: 5 },
+        { key: 'distance', label: 'Держать дистанцию, пикс. (0 — вплотную)', def: 100, min: 0, max: 1000, step: 10 },
+        { key: 'detect', label: 'Замечает цель в радиусе, пикс. (0 — всегда)', def: 320, min: 0, max: 2000, step: 10 }
+      ]
+    },
+    {
+      type: 'repair', title: 'Ремонт союзников', fields: [
+        { key: 'range', label: 'Радиус ремонта, пикс.', def: 140, min: 16, max: 1000, step: 10 },
+        { key: 'heal', label: 'Лечение за раз', def: 10, min: 1, max: 1000, step: 1 },
+        { key: 'interval', label: 'Пауза между ремонтами, сек', def: 1, min: 0.1, max: 60, step: 0.1 }
+      ]
+    },
+    {
+      type: 'mine', title: 'Мина (взрыв при касании)', fields: [
+        { key: 'damage', label: 'Урон', def: 25, min: 0, max: 10000, step: 1 },
+        { key: 'radius', label: 'Радиус взрыва, пикс.', def: 24, min: 0, max: 500, step: 1 }
+      ]
+    },
+    {
+      type: 'miner', title: 'Ставит мины', fields: [
+        { key: 'blueprint', label: 'Мина (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'interval', label: 'Пауза между минами, сек', def: 3, min: 0.1, max: 120, step: 0.1 },
+        { key: 'limit', label: 'Сколько мин сразу', def: 3, min: 1, max: 100, step: 1 }
       ]
     },
     {
@@ -648,7 +681,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'patrol', 'chase', 'turret', 'shoot', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -911,6 +944,54 @@
           size: 24,
           mechanics: [
             { type: 'trigger', event: 'touch', once: true, action: 'message', text: 'Сработало!' }
+          ]
+        },
+        enemySniper: {
+          title: 'Враг-снайпер',
+          image: 'tankEnemy',
+          size: 24,
+          team: 'enemy',
+          rotate: true,
+          mechanics: [
+            { type: 'chase', speed: 55, distance: 240, detect: 480 },
+            { type: 'turret', turn: 240, length: 16 },
+            { type: 'shoot', bullet: 'shell', cooldown: 1.8, range: 480, damage: 25, auto: true, aimTime: 1.2 },
+            { type: 'health', max: 30 }
+          ]
+        },
+        enemyRepairer: {
+          title: 'Враг-ремонтник',
+          image: 'tankEnemy',
+          size: 24,
+          team: 'enemy',
+          rotate: true,
+          mechanics: [
+            { type: 'chase', speed: 80, distance: 140, detect: 420 },
+            { type: 'shoot', bullet: 'shell', cooldown: 2, range: 220, damage: 8, auto: true },
+            { type: 'repair', range: 140, heal: 12, interval: 1 },
+            { type: 'health', max: 60 }
+          ]
+        },
+        enemyMiner: {
+          title: 'Враг-минёр',
+          image: 'tankEnemy',
+          size: 24,
+          team: 'enemy',
+          rotate: true,
+          mechanics: [
+            { type: 'chase', speed: 80, distance: 160, detect: 420 },
+            { type: 'miner', blueprint: 'mine', interval: 3, limit: 3 },
+            { type: 'health', max: 45 }
+          ]
+        },
+        mine: {
+          title: 'Мина',
+          image: '',
+          color: '#ff5a4a',
+          size: 12,
+          team: 'enemy',
+          mechanics: [
+            { type: 'mine', damage: 25, radius: 28 }
           ]
         }
       }
@@ -2040,6 +2121,8 @@
       rebuildPreview();
       // У триггера поля зависят от события и действия — форма пересобирается.
       if (m.type === 'trigger' && (key === 'event' || key === 'action')) rebuildForm();
+      // У стрельбы поле паузы очереди видно, только когда выстрелов больше одного.
+      if (m.type === 'shoot' && key === 'burst') rebuildForm();
     }
   }
 
