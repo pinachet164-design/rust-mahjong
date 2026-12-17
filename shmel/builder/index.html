@@ -567,10 +567,51 @@
       ]
     },
     {
-      type: 'bullet', title: 'Пуля', fields: [
+      type: 'bullet', title: 'Снаряд (полёт)', fields: [
+        {
+          key: 'kind', label: 'Тип снаряда', type: 'select', def: 'normal',
+          options: [['normal', 'обычный'], ['ap', 'бронебойный'], ['he', 'фугасный']]
+        },
         { key: 'speed', label: 'Скорость', def: 240, min: 10, max: 1200, step: 10 },
         { key: 'damage', label: 'Урон', def: 10, min: 0, max: 1000, step: 1 },
-        { key: 'lifetime', label: 'Время жизни, сек', def: 2, min: 0.1, max: 20, step: 0.1 }
+        { key: 'lifetime', label: 'Время жизни, сек', def: 2, min: 0.1, max: 20, step: 0.1 },
+        {
+          key: 'pierce', label: 'Игнорирует броню, %', def: 0, min: 0, max: 100, step: 5,
+          defFor: function (m) { return (m.kind || 'normal') === 'ap' ? 100 : 0; }
+        },
+        {
+          key: 'splash', label: 'Радиус взрыва, пикс. (0 — без взрыва)', def: 60, min: 0, max: 500, step: 5,
+          when: function (m) { return m.kind === 'he'; }
+        },
+        {
+          key: 'splashDamage', label: 'Урон взрыва в центре', def: 15, min: 0, max: 1000, step: 1,
+          when: function (m) { return m.kind === 'he'; }
+        },
+        {
+          key: 'fragments', label: 'Осколков при взрыве', def: 4, min: 0, max: 36, step: 1,
+          when: function (m) { return m.kind === 'he'; }
+        },
+        {
+          key: 'fragDamage', label: 'Урон осколка', def: 6, min: 0, max: 1000, step: 1,
+          when: function (m) { return m.kind === 'he' && (Number(m.fragments === undefined ? 4 : m.fragments) || 0) > 0; }
+        },
+        {
+          key: 'fragment', label: 'Осколок (блюпринт; пусто — эта же пуля)', type: 'blueprint', def: '',
+          when: function (m) { return m.kind === 'he' && (Number(m.fragments === undefined ? 4 : m.fragments) || 0) > 0; }
+        }
+      ]
+    },
+    {
+      type: 'armor', title: 'Броня по зонам', fields: [
+        { key: 'front', label: 'Броня лба, % урона (гасит)', def: 50, min: 0, max: 100, step: 5 },
+        { key: 'side', label: 'Броня борта, % урона (гасит)', def: 20, min: 0, max: 100, step: 5 },
+        { key: 'rear', label: 'Броня кормы, % урона (гасит)', def: 0, min: 0, max: 100, step: 5 }
+      ]
+    },
+    {
+      type: 'ram', title: 'Таран', fields: [
+        { key: 'damage', label: 'Урон при ударе', def: 25, min: 0, max: 1000, step: 1 },
+        { key: 'cooldown', label: 'Пауза между ударами, сек', def: 0.8, min: 0, max: 10, step: 0.1 }
       ]
     },
     {
@@ -702,7 +743,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'chase', 'turret', 'shoot', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'armor', 'ram', 'patrol', 'chase', 'turret', 'shoot', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -921,6 +962,30 @@
             { type: 'bullet', speed: 280, damage: 10, lifetime: 2 }
           ]
         },
+        shellAP: {
+          parent: 'shell',
+          title: 'Бронебойный снаряд',
+          size: 8,
+          mechanics: [
+            { type: 'bullet', kind: 'ap', speed: 360, damage: 20, lifetime: 2, pierce: 100 }
+          ]
+        },
+        shellHE: {
+          parent: 'shell',
+          title: 'Фугасный снаряд',
+          size: 10,
+          mechanics: [
+            { type: 'bullet', kind: 'he', speed: 200, damage: 12, lifetime: 2, splash: 56, splashDamage: 14, fragments: 4, fragDamage: 6, fragment: 'shard' }
+          ]
+        },
+        shard: {
+          parent: 'shell',
+          title: 'Осколок',
+          size: 5,
+          mechanics: [
+            { type: 'bullet', kind: 'normal', speed: 280, damage: 6, lifetime: 0.35 }
+          ]
+        },
         star: {
           title: 'Звезда',
           image: 'star',
@@ -1020,6 +1085,18 @@
           team: 'enemy',
           mechanics: [
             { type: 'mine', damage: 25, radius: 28 }
+          ]
+        },
+        enemyHeavy: {
+          parent: 'enemyTank',
+          title: 'Тяжёлый враг (броня и таран)',
+          size: 28,
+          mechanics: [
+            { type: 'patrol', disabled: true },
+            { type: 'chase', speed: 50, distance: 0, detect: 400 },
+            { type: 'armor', front: 60, side: 30, rear: 10 },
+            { type: 'ram', damage: 20, cooldown: 0.8 },
+            { type: 'health', max: 90 }
           ]
         },
         enemyElite: {
@@ -1959,7 +2036,8 @@
       for (let f = 0; f < def.fields.length; f++) {
         const field = def.fields[f];
         if (field.when && !field.when(m)) continue;
-        const value = m[field.key] !== undefined ? m[field.key] : field.def;
+        const value = m[field.key] !== undefined ? m[field.key]
+          : (typeof field.defFor === 'function' ? field.defFor(m) : field.def);
         html += '<label class="field"><span>' + esc(field.label) + '</span>';
         if (field.type === 'checkbox') {
           html += '<input type="checkbox" data-mech="' + i + '" data-key="' + esc(field.key) + '"' +
@@ -2377,6 +2455,8 @@
       if (m.type === 'trigger' && (key === 'event' || key === 'action')) rebuildForm();
       // У стрельбы поле паузы очереди видно, только когда выстрелов больше одного.
       if (m.type === 'shoot' && key === 'burst') rebuildForm();
+      // У снаряда поля взрыва и осколков зависят от типа и числа осколков.
+      if (m.type === 'bullet' && (key === 'kind' || key === 'fragments')) rebuildForm();
       // Своя правка механики у варианта — форма обновляет пометки «от родителя».
       if (hasParent && e.type === 'change') rebuildForm();
     }

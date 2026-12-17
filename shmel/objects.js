@@ -171,6 +171,49 @@
     return { x: cx + cos * ox - sin * oy, y: cy + sin * ox + cos * oy };
   }
 
+  // Зона попадания по корпусу цели: 'front' (лоб), 'side' (борт), 'rear' (корма).
+  // Цель смотрит по углу obj.angle. Лоб — в пределах ±60° от взгляда,
+  // корма — дальше 120°, остальное — борт.
+  function hitZone(target, px, py) {
+    const dx = px - (target.x + target.w / 2);
+    const dy = py - (target.y + target.h / 2);
+    if (!dx && !dy) return 'front';
+    let diff = Math.atan2(dy, dx) - (target.angle || 0);
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    diff = Math.abs(diff);
+    if (diff <= Math.PI / 3) return 'front';
+    if (diff >= Math.PI * 2 / 3) return 'rear';
+    return 'side';
+  }
+
+  // Урон с учётом брони по зонам (механика armor: front, side, rear — % урона,
+  // которое броня гасит). opts: pierce — сколько % брони игнорировать;
+  // x, y — точка удара (по умолчанию центр source). Без направления урона
+  // броня не работает.
+  function armorDamage(target, amount, source, opts) {
+    const armor = findMechanic(target, 'armor');
+    if (!armor) return amount;
+    const o = opts || {};
+    let px;
+    let py;
+    if (typeof o.x === 'number' && typeof o.y === 'number') {
+      px = o.x;
+      py = o.y;
+    } else if (source && typeof source.x === 'number' && typeof source.y === 'number') {
+      px = source.x + (source.w || 0) / 2;
+      py = source.y + (source.h || 0) / 2;
+    } else {
+      return amount;
+    }
+    const zone = typeof o.zone === 'string' ? o.zone : hitZone(target, px, py);
+    const value = Math.max(0, Math.min(100, Number(armor[zone]) || 0));
+    if (value <= 0) return amount;
+    const pierce = Math.max(0, Math.min(100, Number(o.pierce) || 0));
+    const reduce = value * (1 - pierce / 100);
+    return amount * (1 - reduce / 100);
+  }
+
   // --- Мир объектов ---
 
   class World {
@@ -255,11 +298,14 @@
       this.emit('destroyed', { obj: obj });
     }
 
-    // Нанести урон объекту с механикой health.
-    damage(target, amount, source) {
+    // Нанести урон объекту с механикой health. Броня (механика armor)
+    // уменьшает урон по зоне попадания. opts: pierce — сколько % брони
+    // игнорировать; x, y — точка удара (по умолчанию центр source).
+    damage(target, amount, source, opts) {
       if (!target || !target.alive || target.hp === undefined) return;
-      target.hp -= amount;
-      this.emit('damage', { target: target, amount: amount, source: source || null });
+      const dealt = armorDamage(target, amount, source, opts);
+      target.hp -= dealt;
+      this.emit('damage', { target: target, amount: dealt, source: source || null });
       if (target.hp <= 0) {
         target.hp = 0;
         this.remove(target);
@@ -585,6 +631,45 @@
     }
   });
 
+  // Броня по зонам: уменьшает входящий урон по зонам корпуса.
+  // params:
+  //   front — броня лба, % урона, которое она гасит (0..100);
+  //   side  — броня борта, %;
+  //   rear  — броня кормы, %.
+  // Зону считает hitZone по направлению удара и углу корпуса obj.angle.
+  // Урон с учётом брони наносит world.damage(target, amount, source, opts).
+  Mechanics.define('armor', {});
+
+  // Таран: при касании объекта чужой команды с health наносит ему урон.
+  // params:
+  //   damage   — урон при ударе (25);
+  //   cooldown — пауза между ударами, секунд (0.8).
+  // Урон идёт через world.damage, поэтому броня цели работает.
+  Mechanics.define('ram', {
+    init(obj) {
+      obj.m.ram = { cooldown: 0 };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.ram;
+      if (st.cooldown > 0) {
+        st.cooldown -= dt;
+        if (st.cooldown > 0) return;
+      }
+      const dmg = p.damage === undefined ? 25 : Math.max(0, Number(p.damage) || 0);
+      if (dmg <= 0) return;
+      for (let i = 0; i < world.objects.length; i++) {
+        const other = world.objects[i];
+        if (!other.alive || other === obj) continue;
+        if (other.hp === undefined) continue;
+        if (!other.team || !obj.team || other.team === obj.team) continue;
+        if (!boxesOverlap(obj, other)) continue;
+        world.damage(other, dmg, obj);
+        st.cooldown = p.cooldown === undefined ? 0.8 : Math.max(0, Number(p.cooldown) || 0);
+        break;
+      }
+    }
+  });
+
   // Стрельба пулями.
   // params:
   //   bullet   — имя блюпринта пули (обязательно);
@@ -665,11 +750,52 @@
     }
   });
 
+  // Взрыв фугасного снаряда в точке (x, y): урон по площади чужим объектам
+  // с health (с падением урона к краю радиуса) и разлёт осколков.
+  // skip — цель прямого попадания (её уже ранили).
+  function explodeShell(obj, p, world, x, y, skip) {
+    const radius = p.splash === undefined ? 60 : Math.max(0, Number(p.splash) || 0);
+    const splashDamage = p.splashDamage === undefined ? 15 : Math.max(0, Number(p.splashDamage) || 0);
+    if (radius > 0 && splashDamage > 0) {
+      for (let i = 0; i < world.objects.length; i++) {
+        const other = world.objects[i];
+        if (!other.alive || other === obj || other === skip) continue;
+        if (other.hp === undefined) continue;
+        if (!other.team || !obj.team || other.team === obj.team) continue;
+        const dx = other.x + other.w / 2 - x;
+        const dy = other.y + other.h / 2 - y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > radius) continue;
+        const factor = 1 - dist / radius;
+        world.damage(other, splashDamage * factor, obj, { x: x, y: y });
+      }
+    }
+    const count = p.fragments === undefined ? 4 : Math.max(0, Math.floor(Number(p.fragments) || 0));
+    if (count <= 0 || obj.noSplash) return;
+    const fragBp = p.fragment && Blueprints.has(p.fragment) ? p.fragment : obj.type;
+    const fragDamage = p.fragDamage === undefined ? 6 : Math.max(0, Number(p.fragDamage) || 0);
+    for (let i = 0; i < count; i++) {
+      const angle = Math.PI * 2 * (i + 0.5) / count;
+      world.spawn(fragBp, x + Math.cos(angle) * 3, y + Math.sin(angle) * 3,
+        { team: obj.team, angle: angle, damage: fragDamage, noSplash: true });
+    }
+  }
+
   // Полёт пули: стены её останавливают, объекты другой команды получают урон.
   // params:
   //   speed    — скорость полёта, пикселей в секунду (240);
   //   damage   — урон при попадании (10), если не передан из shoot;
-  //   lifetime — сколько секунд живёт пуля (2).
+  //   lifetime — сколько секунд живёт пуля (2);
+  //   kind     — тип снаряда: 'normal' (обычный), 'ap' (бронебойный),
+  //              'he' (фугасный);
+  //   pierce   — сколько % брони игнорировать (для 'ap' по умолчанию 100,
+  //              иначе 0);
+  //   splash, splashDamage — радиус взрыва 'he' (60) и урон в центре (15);
+  //   fragments — сколько осколков разлетается при взрыве 'he' (4);
+  //   fragDamage — урон осколка (6);
+  //   fragment — блюпринт осколка (пусто — эта же пуля, без взрыва).
+  // Осколок — такая же пуля с флагом noSplash: он не взрывается и не
+  // плодит новые осколки.
   Mechanics.define('bullet', {
     init(obj, p) {
       const speed = p.speed === undefined ? 240 : p.speed;
@@ -692,6 +818,11 @@
       const steps = Math.max(1, Math.ceil(speed * dt / 8));
       const dmg = obj.damage !== undefined ? obj.damage
         : (p.damage === undefined ? 10 : p.damage);
+      const kind = p.kind === 'ap' || p.kind === 'he' ? p.kind : 'normal';
+      const pierce = p.pierce === undefined
+        ? (kind === 'ap' ? 100 : 0)
+        : Math.max(0, Math.min(100, Number(p.pierce) || 0));
+      const splash = kind === 'he' && !obj.noSplash ? 1 : 0;
 
       for (let s = 0; s < steps; s++) {
         obj.x += st.vx * dt / steps;
@@ -700,6 +831,7 @@
         const cx = obj.x + obj.w / 2;
         const cy = obj.y + obj.h / 2;
         if (world.isSolidAt(cx, cy)) {
+          if (splash) explodeShell(obj, p, world, cx, cy, null);
           world.remove(obj);
           return;
         }
@@ -710,7 +842,8 @@
           if (other.hp === undefined) continue;
           if (!other.team || !obj.team || other.team === obj.team) continue;
           if (boxesOverlap(obj, other)) {
-            world.damage(other, dmg, obj);
+            world.damage(other, dmg, obj, { pierce: pierce });
+            if (splash) explodeShell(obj, p, world, cx, cy, other);
             world.remove(obj);
             return;
           }
