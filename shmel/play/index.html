@@ -423,6 +423,9 @@
         } else if (name === 'destroyed') {
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
+        } else if (name === 'door') {
+          const key = mechanicSound(data.obj, 'door', '');
+          if (key && sounds[key]) audio.play(key, { volume: 0.8 });
         } else if (name === 'timeout') {
           if (!this.started || this.over) return;
           // Таймер вышел: «дожить до конца таймера» — победа, иначе поражение.
