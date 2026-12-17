@@ -262,6 +262,7 @@
     <button id="tab-map" class="active" type="button">Карта</button>
     <button id="tab-menu" type="button">Меню</button>
     <button id="tab-sound" type="button">Звуки</button>
+    <button id="tab-garage" type="button">Гараж</button>
     <button id="tab-rules" type="button">Правила</button>
   </div>
   <div class="top-actions">
@@ -393,6 +394,21 @@
   </section>
 </main>
 
+<main id="garage-view" class="layout hidden-view">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Экран гаража</span>
+    </div>
+    <div id="garage-form" class="form"></div>
+    <div class="hint">
+      Гараж открывается кнопкой меню с действием «Открыть гараж»: вкладка «Меню», выберите кнопку и действие.
+      Модули и навыки берутся из блюпринтов (вкладка «Карта», раздел «Характеристики (модули и навыки)»).
+      Там же задаётся цена следующего уровня. Игрок тратит очки прокачки в гараже; очки даются за победу
+      (поле «Очков за победу») и триггером с действием «дать очки прокачки». Уровни и очки сохраняются в прогрессе игры.
+    </div>
+  </section>
+</main>
+
 <main id="rules-view" class="layout hidden-view">
   <section class="map-panel">
     <div class="toolbar">
@@ -438,6 +454,7 @@
 <script src="../ui.js"></script>
 <script src="../menus.js"></script>
 <script src="../save.js"></script>
+<script src="../garage.js"></script>
 <script src="../audio.js"></script>
 <script>
 (function () {
@@ -881,6 +898,7 @@
             ['score', 'дать очки'],
             ['heal', 'вылечить игрока'],
             ['upgrade', 'повысить характеристику'],
+            ['points', 'дать очки прокачки'],
             ['message', 'показать текст'],
             ['win', 'победа'],
             ['lose', 'поражение']
@@ -905,6 +923,10 @@
         {
           key: 'stat', label: 'Характеристика (id)', type: 'text', def: '',
           when: function (m) { return (m.action || 'message') === 'upgrade'; }
+        },
+        {
+          key: 'points', label: 'Очки прокачки', def: 10, min: 0, max: 1000000, step: 1,
+          when: function (m) { return (m.action || 'message') === 'points'; }
         },
         {
           key: 'text', label: 'Текст сообщения', type: 'text', def: '',
@@ -1023,6 +1045,30 @@
     };
   }
 
+  // Поля экрана гаража (вкладка «Гараж»).
+  const GARAGE_FIELDS = [
+    { key: 'title', label: 'Название в списке', type: 'text' },
+    { key: 'heading', label: 'Заголовок на экране', type: 'text' },
+    { key: 'background', label: 'Фон (цвет или rgba)', type: 'text' },
+    { key: 'headingColor', label: 'Цвет заголовка', type: 'color' },
+    { key: 'headingSize', label: 'Размер заголовка', type: 'number', min: 8, max: 48, step: 1 },
+    { key: 'textColor', label: 'Цвет текста', type: 'color' },
+    { key: 'mutedColor', label: 'Цвет подписей', type: 'color' },
+    { key: 'rowColor', label: 'Цвет строки', type: 'color' },
+    { key: 'borderColor', label: 'Цвет рамок', type: 'color' },
+    { key: 'buttonColor', label: 'Цвет кнопки', type: 'color' },
+    { key: 'buttonTextColor', label: 'Цвет текста кнопки', type: 'color' },
+    { key: 'buttonText', label: 'Текст кнопки', type: 'text' },
+    { key: 'closeText', label: 'Текст кнопки «Назад»', type: 'text' },
+    { key: 'pointsLabel', label: 'Подпись очков', type: 'text' },
+    { key: 'winPoints', label: 'Очков за победу', type: 'number', min: 0, max: 1000000, step: 1 }
+  ];
+
+  // Настройки гаража по умолчанию (поля экрана прокачки).
+  function defaultGarage() {
+    return Shmel.Garage.defaults();
+  }
+
   // Правила игры по умолчанию: победа — уничтожить всех врагов,
   // поражение — игрок уничтожен или таймер вышел.
   function defaultRules() {
@@ -1087,6 +1133,7 @@
       version: 1,
       title: 'Танки',
       rules: defaultRules(),
+      garage: defaultGarage(),
       menus: defaultMenus(),
       images: {
         tankPlayer: '../tanks/tank-player.png',
@@ -1504,6 +1551,9 @@
     if (typeof p.rules.winSound !== 'string') p.rules.winSound = 'win';
     if (typeof p.rules.loseSound !== 'string') p.rules.loseSound = 'lose';
 
+    // Гараж: окно прокачки модулей и навыков; старым играм — настройки по умолчанию.
+    p.garage = Shmel.Garage.normalize(p.garage);
+
     // Звуки: встроенные есть всегда, свои — по желанию.
     if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
     for (const key in p.sounds) {
@@ -1753,10 +1803,13 @@
   const tabMapBtn = document.getElementById('tab-map');
   const tabMenuBtn = document.getElementById('tab-menu');
   const tabSoundBtn = document.getElementById('tab-sound');
+  const tabGarageBtn = document.getElementById('tab-garage');
   const tabRulesBtn = document.getElementById('tab-rules');
   const mapViewEl = document.getElementById('map-view');
   const menuViewEl = document.getElementById('menu-view');
   const soundViewEl = document.getElementById('sound-view');
+  const garageViewEl = document.getElementById('garage-view');
+  const garageFormEl = document.getElementById('garage-form');
   const rulesViewEl = document.getElementById('rules-view');
   const rulesFormEl = document.getElementById('rules-form');
   const soundListEl = document.getElementById('sound-list');
@@ -2943,6 +2996,9 @@
         html += '<div class="form-row"><label>Стартовый уровень</label>' +
           '<input data-stat="' + i + '" data-stat-field="start" type="number" min="1" max="' + st.values.length +
           '" step="1" value="' + esc(st.start) + '"></div>';
+        html += '<div class="form-row"><label>Цена следующего уровня (очки прокачки)</label>' +
+          '<input data-stat="' + i + '" data-stat-field="cost" type="number" min="0" max="1000000" step="1" value="' +
+          esc(st.cost === undefined ? 50 : st.cost) + '"></div>';
         html += '</div>';
       }
     }
@@ -3065,6 +3121,10 @@
           if (!isFinite(n)) return;
           const max = Array.isArray(st.values) ? st.values.length : 1;
           st.start = Math.max(1, Math.min(max, n));
+        } else if (field === 'cost') {
+          const n = parseInt(t.value, 10);
+          if (!isFinite(n)) return;
+          st.cost = Math.max(0, Math.min(1000000, n));
         }
       }
       saveProject();
@@ -3280,7 +3340,7 @@
       while (stats.some(function (s) { return s && s.id === 'stat' + n; })) n++;
       stats.push({
         id: 'stat' + n, title: 'Характеристика ' + n, kind: 'module',
-        target: '', values: [0, 10], start: 1
+        target: '', values: [0, 10], start: 1, cost: 50
       });
       saveProject();
       rebuildForm();
@@ -3743,13 +3803,14 @@
     ['start', 'Начать игру'],
     ['resume', 'Продолжить'],
     ['restart', 'Заново'],
+    ['garage', 'Открыть гараж'],
     ['open', 'Открыть меню…'],
     ['back', 'Назад'],
     ['sound', 'Звук вкл/выкл'],
     ['volume', 'Громкость (ползунок)']
   ];
 
-  let viewMode = 'map';          // 'map' | 'menu'
+  let viewMode = 'map';          // 'map' | 'menu' | 'sound' | 'garage' | 'rules'
   let menuId = '';               // выбранное меню в редакторе
   let menuButtonIndex = -1;      // выбранная кнопка или -1
   let menuPreview = false;       // режим «Проверка»
@@ -3809,10 +3870,12 @@
     mapViewEl.classList.toggle('hidden-view', mode !== 'map');
     menuViewEl.classList.toggle('hidden-view', mode !== 'menu');
     soundViewEl.classList.toggle('hidden-view', mode !== 'sound');
+    garageViewEl.classList.toggle('hidden-view', mode !== 'garage');
     rulesViewEl.classList.toggle('hidden-view', mode !== 'rules');
     tabMapBtn.className = mode === 'map' ? 'active' : '';
     tabMenuBtn.className = mode === 'menu' ? 'active' : '';
     tabSoundBtn.className = mode === 'sound' ? 'active' : '';
+    tabGarageBtn.className = mode === 'garage' ? 'active' : '';
     tabRulesBtn.className = mode === 'rules' ? 'active' : '';
     if (prev === 'sound' && mode !== 'sound') stopSoundPreview();
     if (mode === 'menu') {
@@ -3820,6 +3883,8 @@
       rebuildMenuEditor();
     } else if (mode === 'sound') {
       rebuildSoundList();
+    } else if (mode === 'garage') {
+      rebuildGarageForm();
     } else if (mode === 'rules') {
       rebuildRulesForm();
     }
@@ -4099,7 +4164,7 @@
           setStatus('Кнопка «' + (button ? button.text : '') + '»: звук ' + (previewMuted ? 'выключен' : 'включён'));
           return;
         }
-        const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново' };
+        const texts = { start: 'начнёт игру', resume: 'продолжит игру', restart: 'начнёт игру заново', garage: 'откроет гараж' };
         setStatus('Кнопка «' + (button ? button.text : '') + '»: ' + (texts[action] || 'действие в игре'));
       },
       getText: function (action) {
@@ -4654,6 +4719,66 @@
     if (t && t.hasAttribute && t.hasAttribute('data-play-sound')) previewSoundButton(t);
   });
 
+  // ===== Гараж =====
+  function rebuildGarageForm() {
+    if (!project.garage) project.garage = defaultGarage();
+    const g = project.garage;
+    let html = '';
+    for (let i = 0; i < GARAGE_FIELDS.length; i++) {
+      const f = GARAGE_FIELDS[i];
+      const value = g[f.key] === undefined ? '' : g[f.key];
+      html += '<div class="form-row"><label>' + esc(f.label) + '</label>';
+      if (f.type === 'color') {
+        html += '<input data-garage="' + esc(f.key) + '" type="color" value="' +
+          esc(colorValue(value, '#ffffff')) + '">';
+      } else if (f.type === 'number') {
+        html += '<input data-garage="' + esc(f.key) + '" type="number" min="' + f.min + '" max="' + f.max +
+          '" step="' + f.step + '" value="' + esc(value) + '">';
+      } else {
+        html += '<input data-garage="' + esc(f.key) + '" type="text" value="' + esc(value) + '">';
+      }
+      html += '</div>';
+    }
+    const stats = Shmel.Garage.collect(project.blueprints);
+    html += '<div class="section-title">Характеристики в гараже</div>';
+    if (stats.length === 0) {
+      html += '<p class="muted">Характеристик нет. Добавьте их блюпринту в разделе ' +
+        '«Характеристики (модули и навыки)» на вкладке «Карта».</p>';
+    } else {
+      for (let i = 0; i < stats.length; i++) {
+        const st = stats[i];
+        html += '<p class="muted">' + esc(st.title || st.id) + ' (' +
+          (st.kind === 'skill' ? 'навык' : 'модуль') + '): уровней ' + st.values.length +
+          ', цена уровня ' + st.cost + '</p>';
+      }
+    }
+    garageFormEl.innerHTML = html;
+  }
+
+  function onGarageEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset || !t.dataset.garage) return;
+    if (!project.garage) project.garage = defaultGarage();
+    const key = t.dataset.garage;
+    let def = null;
+    for (let i = 0; i < GARAGE_FIELDS.length; i++) {
+      if (GARAGE_FIELDS[i].key === key) def = GARAGE_FIELDS[i];
+    }
+    if (!def) return;
+    if (def.type === 'number') {
+      const v = parseFloat(t.value);
+      if (!isFinite(v)) return;
+      project.garage[key] = Math.max(def.min, Math.min(def.max, Math.floor(v)));
+    } else {
+      project.garage[key] = t.value;
+    }
+    saveProject();
+  }
+
+  tabGarageBtn.addEventListener('click', function () { setView('garage'); });
+  garageFormEl.addEventListener('input', onGarageEvent);
+  garageFormEl.addEventListener('change', onGarageEvent);
+
   // ===== Запуск и смена игры =====
   let loopStarted = false;
   let loadToken = 0;
@@ -4692,6 +4817,7 @@
       rebuildSoundList();
       rebuildRulesForm();
       if (viewMode === 'menu') rebuildMenuEditor();
+      if (viewMode === 'garage') rebuildGarageForm();
       if (!loopStarted) {
         loopStarted = true;
         requestAnimationFrame(loop);

@@ -136,10 +136,11 @@
 
   // --- Характеристики (модули и навыки) ---
   // Запись характеристики блюпринта:
-  //   { id, title, kind, target, values, start }.
+  //   { id, title, kind, target, values, start, cost }.
   // id — имя характеристики (ключ прогресса); kind — 'module' (модуль) или
   // 'skill' (навык); target — 'механика.поле' (например 'player.speed');
-  // values — значения по уровням 1..N; start — стартовый уровень (1).
+  // values — значения по уровням 1..N; start — стартовый уровень (1);
+  // cost — цена следующего уровня в очках прокачки (50).
   // Уровни характеристики меняют поле механики у объекта при spawn.
   const Stats = {
     // Очистить список характеристик блюпринта (после чтения файла).
@@ -164,13 +165,17 @@
         let start = Math.floor(Number(raw.start));
         if (!isFinite(start)) start = 1;
         start = Math.max(1, Math.min(values.length, start));
+        // Цена следующего уровня в очках прокачки (по умолчанию 50).
+        let cost = Math.floor(Number(raw.cost));
+        if (!isFinite(cost) || cost < 0) cost = 50;
         out.push({
           id: id,
           title: typeof raw.title === 'string' && raw.title ? raw.title : id,
           kind: raw.kind === 'skill' ? 'skill' : 'module',
           target: typeof raw.target === 'string' ? raw.target.trim() : '',
           values: values,
-          start: start
+          start: start,
+          cost: cost
         });
       }
       return out;
@@ -2120,6 +2125,7 @@
     const heal = Number(p.heal) || 0;
     const map = p.map === undefined ? '' : String(p.map);
     const stat = p.stat === undefined ? '' : String(p.stat);
+    const points = Math.max(0, Math.floor(Number(p.points) || 0));
     let level = 0;
     if (action === 'spawn') {
       if (p.blueprint && Blueprints.has(p.blueprint)) {
@@ -2134,7 +2140,8 @@
     }
     world.emit('trigger', {
       obj: obj, action: action, map: map, text: text,
-      score: score, heal: heal, player: player, stat: stat, level: level
+      score: score, heal: heal, player: player, stat: stat, level: level,
+      points: points
     });
     if (action === 'map' && map) {
       world.emit('goto', { obj: obj, map: map, player: player });
@@ -2152,13 +2159,15 @@
   //   hidden    — скрыть объект в игре (false);
   //   action    — действие: 'map' (перейти на карту), 'spawn' (создать
   //               объект), 'score' (дать очки), 'heal' (вылечить), 'upgrade'
-  //               (повысить характеристику stat), 'message' (показать текст),
+  //               (повысить характеристику stat), 'points' (дать очки
+  //               прокачки в гараж), 'message' (показать текст),
   //               'win' (победа), 'lose' (поражение);
   //   map       — карта для action 'map';
   //   blueprint — блюпринт для action 'spawn';
   //   stat      — id характеристики для action 'upgrade';
+  //   points    — сколько очков прокачки дать (для action 'points', решает игра);
   //   score, heal, text — числа и текст для действий.
-  // Событие мира: 'trigger' { obj, action, map, text, score, heal, player, stat, level }.
+  // Событие мира: 'trigger' { obj, action, map, text, score, heal, player, stat, level, points }.
   // Действие 'upgrade' повышает уровень на 1 и посылает событие 'levelup'.
   Mechanics.define('trigger', {
     init(obj, p, world) {

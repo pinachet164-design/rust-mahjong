@@ -63,6 +63,7 @@
 <script src="../audio.js"></script>
 <script src="../objects.js"></script>
 <script src="../save.js"></script>
+<script src="../garage.js"></script>
 <script>
 (function () {
   'use strict';
@@ -252,6 +253,23 @@
       Shmel.Progress.save(progressKey, progress);
     }
 
+    // Гараж: прокачка модулей и навыков за очки прогресса.
+    let garage = null;
+    let garageReturnMenu = '';
+    function openGarage(menuId) {
+      if (!garage) return;
+      garageReturnMenu = menuId || '';
+      if (menus) menus.close();
+      garage.open();
+    }
+    function closeGarage() {
+      const back = garageReturnMenu;
+      garageReturnMenu = '';
+      if (menus && menus.has(back)) menus.show(back);
+      else if (menus && !playScene.started && menus.has('main')) menus.show('main');
+      else if (menus && game.paused && menus.has('pause')) menus.show('pause');
+    }
+
     const fireButton = new Shmel.Button({
       x: WIDTH - 116,
       y: HEIGHT - 190,
@@ -370,6 +388,13 @@
       })
       : null;
 
+    garage = new Shmel.Garage(project.garage, {
+      progress: progress,
+      stats: Shmel.Garage.collect(Shmel.Blueprints.list),
+      onUpgrade: function () { saveProgress(); },
+      onClose: function () { closeGarage(); }
+    });
+
     let skipMain = false; // «Заново» запускает игру сразу, без главного меню
 
     function pauseGame() {
@@ -400,6 +425,8 @@
         skipMain = true;
         game.resume();
         game.switchScene('play');
+      } else if (action === 'garage') {
+        openGarage(menuId);
       } else if (action === 'sound') {
         audio.setMuted(!audio.muted);
         saveSound();
@@ -590,6 +617,10 @@
             this.toast = { text: '+' + data.score + ' очков', time: 1.4 };
           } else if (data.action === 'heal' && data.heal) {
             this.toast = { text: '+' + data.heal + ' жизней', time: 1.4 };
+          } else if (data.action === 'points' && data.points) {
+            Shmel.Progress.addPoints(progress, data.points);
+            saveProgress();
+            this.toast = { text: '+' + data.points + ' ' + (garage.config.pointsLabel || 'очков'), time: 1.4 };
           } else if (data.action === 'win') {
             this.finish('win');
           } else if (data.action === 'lose') {
@@ -656,6 +687,8 @@
           progress.wins = (progress.wins || 0) + 1;
           const score = this.world ? this.world.score : 0;
           if (score > progress.bestScore) progress.bestScore = score;
+          const winPoints = garage ? Math.max(0, Math.floor(Number(garage.config.winPoints) || 0)) : 0;
+          if (winPoints > 0) Shmel.Progress.addPoints(progress, winPoints);
         } else if (result === 'lose') {
           progress.losses = (progress.losses || 0) + 1;
         }
@@ -671,9 +704,14 @@
         }
       },
 
-      onFrame: function () {
+      onFrame: function (dt) {
         // Музыка меню: пробуем снова, пока браузер не разрешил звук или файл не загрузился.
         if (menuMusicKey && !menuMusicVoice) startMenuMusic();
+        // Гараж обновляется каждый кадр: он работает и на паузе.
+        if (garage && garage.visible) {
+          garage.update(input, dt);
+          return;
+        }
         if (this.over) return;
         if (this.started && input.wasPressed('KeyP')) {
           if (game.paused) resumeGame();
@@ -686,6 +724,7 @@
       },
 
       update: function (dt) {
+        if (garage && garage.visible) return;
         if (this.over) {
           if (menus && menus.current) menus.update(input);
           else overMenu.update(input);
@@ -785,6 +824,11 @@
       },
 
       render: function (r) {
+        if (garage && garage.visible) {
+          r.clear('#141a26');
+          garage.render(r);
+          return;
+        }
         r.clear('#141a26');
         map.render(r, camera);
         this.world.render(r, camera);
@@ -931,6 +975,9 @@
       project: project,
       progress: progress,
       progressKey: progressKey,
+      garage: garage,
+      openGarage: openGarage,
+      closeGarage: closeGarage,
       saveProgress: saveProgress,
       getMapId: function () { return currentMapId; },
       getMaps: function () { return maps; }

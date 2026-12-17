@@ -87,12 +87,12 @@
 
   Shmel.Save = Save;
 
-  // Прогресс игры: уровни характеристик (модулей и навыков) и итоги запусков.
-  // Хранится в слоте progress:<id игры>, чтобы разные игры не смешивались.
-  // Данные: { levels: { id: уровень }, bestScore, wins, losses }.
+  // Прогресс игры: уровни характеристик (модулей и навыков), очки прокачки
+  // и итоги запусков. Хранится в слоте progress:<id игры>.
+  // Данные: { levels: { id: уровень }, points, bestScore, wins, losses }.
   const Progress = {
     defaults() {
-      return { levels: {}, bestScore: 0, wins: 0, losses: 0 };
+      return { levels: {}, points: 0, bestScore: 0, wins: 0, losses: 0 };
     },
 
     // Полный ключ слота прогресса игры.
@@ -112,6 +112,8 @@
           if (isFinite(v) && v >= 1) out.levels[id] = v;
         }
       }
+      const points = Math.floor(Number(d.points));
+      if (isFinite(points) && points > 0) out.points = points;
       const best = Number(d.bestScore);
       if (isFinite(best) && best > 0) out.bestScore = best;
       const wins = Math.floor(Number(d.wins));
@@ -147,6 +149,24 @@
       const v = Math.floor(Number(level));
       if (!isFinite(v) || v < 1) return;
       progress.levels[statId] = v;
+    },
+
+    // Прибавить очки прокачки (отрицательное число не прибавляем).
+    addPoints(progress, amount) {
+      if (!progress) return 0;
+      const add = Math.floor(Number(amount) || 0);
+      if (add > 0) progress.points = Math.max(0, Math.floor(Number(progress.points) || 0)) + add;
+      return Math.max(0, Math.floor(Number(progress.points) || 0));
+    },
+
+    // Списать очки, если их хватает. Возвращает true при успехе.
+    spendPoints(progress, amount) {
+      if (!progress) return false;
+      const cost = Math.max(0, Math.floor(Number(amount) || 0));
+      const have = Math.max(0, Math.floor(Number(progress.points) || 0));
+      if (have < cost) return false;
+      progress.points = have - cost;
+      return true;
     },
 
     // Удалить прогресс игры.
