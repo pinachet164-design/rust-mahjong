@@ -462,6 +462,7 @@
     ['score', 'Набрать очки'],
     ['pickups', 'Собрать все предметы'],
     ['timer', 'Дожить до конца таймера'],
+    ['waves', 'Пройти все волны'],
     ['none', 'Без победы']
   ];
 
@@ -688,7 +689,7 @@
 
   // Правила игры по умолчанию: победа — уничтожить всех врагов.
   function defaultRules() {
-    return { win: 'enemies', score: 30, winSound: 'win', loseSound: 'lose' };
+    return { win: 'enemies', score: 30, waves: 3, winSound: 'win', loseSound: 'lose' };
   }
 
   // ===== Проект по умолчанию (танковое демо) =====
@@ -836,6 +837,8 @@
     if (!winOk) p.rules.win = 'enemies';
     const scoreTarget = Math.floor(Number(p.rules.score));
     p.rules.score = isFinite(scoreTarget) ? Math.max(1, Math.min(1000000, scoreTarget)) : 30;
+    const waveTarget = Math.floor(Number(p.rules.waves));
+    p.rules.waves = isFinite(waveTarget) ? Math.max(1, Math.min(1000000, waveTarget)) : 3;
     // Звуки победы и поражения: старым играм — встроенные, пустая строка — тишина.
     if (typeof p.rules.winSound !== 'string') p.rules.winSound = 'win';
     if (typeof p.rules.loseSound !== 'string') p.rules.loseSound = 'lose';
@@ -2887,6 +2890,10 @@
       html += '<div class="form-row"><label>Нужно очков</label>' +
         '<input data-rule="score" type="number" min="1" max="1000000" step="1" value="' + esc(rules.score) + '"></div>';
     }
+    if (rules.win === 'waves') {
+      html += '<div class="form-row"><label>Сколько волн</label>' +
+        '<input data-rule="waves" type="number" min="1" max="1000000" step="1" value="' + esc(rules.waves) + '"></div>';
+    }
     html += '<div class="form-row"><label>Звук победы</label>' +
       '<span class="inline-row"><select data-rule="winSound">' +
       soundOptionsHtml(rules.winSound, 'Без звука') + '</select>' +
@@ -2904,6 +2911,8 @@
       info += ' Победа — когда на карте не останется объектов с механикой «Подбор предмета».';
     } else if (rules.win === 'timer') {
       info += ' Победа — когда таймер с обратным отсчётом («Таймер», режим «до нуля») дойдёт до нуля. Без такого таймера победы не будет.';
+    } else if (rules.win === 'waves') {
+      info += ' Победа — когда уничтожены все враги последней волны механики «Волны врагов». Без такой механики победы не будет.';
     } else if (rules.win === 'none') {
       info += ' Победы нет — игра идёт, пока игрок жив.';
     }
@@ -2928,6 +2937,10 @@
     if (field === 'score') {
       const v = parseFloat(t.value);
       if (isFinite(v)) project.rules.score = Math.max(1, Math.min(1000000, Math.floor(v)));
+    }
+    if (field === 'waves') {
+      const v = parseFloat(t.value);
+      if (isFinite(v)) project.rules.waves = Math.max(1, Math.min(1000000, Math.floor(v)));
     }
     if (field === 'winSound' || field === 'loseSound') {
       project.rules[field] = t.value;

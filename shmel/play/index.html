@@ -73,7 +73,7 @@
   const TILE = 32;
 
   // Условия победы из правил игры (project.rules.win).
-  const WIN_MODES = ['enemies', 'score', 'pickups', 'timer', 'none'];
+  const WIN_MODES = ['enemies', 'score', 'pickups', 'timer', 'waves', 'none'];
 
   const messageEl = document.getElementById('message');
 
@@ -172,11 +172,13 @@
 
     // Правила игры: условие победы и звуки конца игры. Старые проекты — как раньше, враги.
     // Звук конца игры: имя из project.sounds, пустая строка — без звука.
-    const rules = { win: 'enemies', score: 30, winSound: 'win', loseSound: 'lose' };
+    const rules = { win: 'enemies', score: 30, waves: 3, winSound: 'win', loseSound: 'lose' };
     if (project.rules && typeof project.rules === 'object') {
       if (WIN_MODES.indexOf(project.rules.win) !== -1) rules.win = project.rules.win;
       const target = Number(project.rules.score);
       if (isFinite(target) && target >= 1) rules.score = target;
+      const waveTarget = Math.floor(Number(project.rules.waves));
+      if (isFinite(waveTarget) && waveTarget >= 1) rules.waves = waveTarget;
       if (typeof project.rules.winSound === 'string') rules.winSound = project.rules.winSound;
       if (typeof project.rules.loseSound === 'string') rules.loseSound = project.rules.loseSound;
     }
@@ -448,6 +450,10 @@
         } else if (name === 'door') {
           const key = mechanicSound(data.obj, 'door', 'door');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
+        } else if (name === 'waveclear') {
+          // «Пройти N волн»: после последней волны игра заканчивается победой.
+          if (!this.started || this.over) return;
+          if (rules.win === 'waves' && data.wave >= rules.waves) this.finish('win');
         } else if (name === 'timeout') {
           if (!this.started || this.over) return;
           const key = mechanicSound(data.obj, 'timer', 'timeout');
@@ -603,6 +609,12 @@
         }
         if (rules.win === 'timer' && !this.hasCountdown) {
           r.text('Условие победы — дожить до конца таймера, но таймера с обратным отсчётом на карте нет.', 8, warnY, {
+            font: '12px monospace',
+            color: '#ffb0a0'
+          });
+        }
+        if (rules.win === 'waves' && !this.hasWaves) {
+          r.text('Условие победы — пройти волны, но механики «Волны врагов» на карте нет.', 8, warnY, {
             font: '12px monospace',
             color: '#ffb0a0'
           });
