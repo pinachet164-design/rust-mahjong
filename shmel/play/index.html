@@ -146,7 +146,8 @@
     const sounds = {
       shoot: '../sounds/shoot.wav',
       pickup: '../sounds/pickup.wav',
-      pause: '../sounds/pause.wav'
+      pause: '../sounds/pause.wav',
+      door: '../sounds/door.wav'
     };
     if (project.sounds && typeof project.sounds === 'object') {
       for (const key in project.sounds) {
@@ -424,7 +425,7 @@
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
         } else if (name === 'door') {
-          const key = mechanicSound(data.obj, 'door', '');
+          const key = mechanicSound(data.obj, 'door', 'door');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
         } else if (name === 'timeout') {
           if (!this.started || this.over) return;
