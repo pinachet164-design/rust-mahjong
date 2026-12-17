@@ -374,6 +374,7 @@
         this.enemyTotal = 0;
         this.pickupTotal = 0;
         this.hasCountdown = false;
+        this.hasWaves = false;
         this.started = skipMain || !(menus && menus.has('main'));
         skipMain = false;
         if (menus) menus.close();
@@ -386,6 +387,7 @@
             const params = ms[j].params || {};
             if (params.type === 'pickup') this.pickupTotal++;
             if (params.type === 'timer' && params.mode !== 'up') this.hasCountdown = true;
+            if (params.type === 'waves') this.hasWaves = true;
           }
         }
 
@@ -527,7 +529,8 @@
 
         // Победа по условию из правил игры (project.rules.win).
         if (p) {
-          if (rules.win === 'enemies' && this.enemyTotal > 0) {
+          // С волнами победа «уничтожить всех врагов» не срабатывает между волнами.
+          if (rules.win === 'enemies' && this.enemyTotal > 0 && !this.hasWaves) {
             let alive = 0;
             for (let i = 0; i < this.world.objects.length; i++) {
               const o = this.world.objects[i];

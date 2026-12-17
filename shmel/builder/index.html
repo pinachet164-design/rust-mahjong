@@ -557,11 +557,28 @@
         { key: 'size', label: 'Размер текста', def: 16, min: 8, max: 48, step: 1 },
         { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
       ]
+    },
+    {
+      type: 'waves', title: 'Волны врагов', fields: [
+        { key: 'enemy', label: 'Враг (блюпринт)', type: 'blueprint', def: '' },
+        { key: 'count', label: 'Врагов в волне', def: 3, min: 1, max: 100, step: 1 },
+        { key: 'interval', label: 'Пауза между врагами, сек', def: 0.5, min: 0, max: 10, step: 0.1 },
+        { key: 'delay', label: 'Задержка между волнами, сек', def: 3, min: 0, max: 60, step: 0.5 },
+        { key: 'show', label: 'Показывать счётчик волны', type: 'checkbox', def: true },
+        { key: 'label', label: 'Подпись счётчика', type: 'text', def: 'Волна' },
+        { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
+        { key: 'y', label: 'Y на экране', def: 48, min: 0, max: 360, step: 1 },
+        { key: 'size', label: 'Размер текста', def: 16, min: 8, max: 48, step: 1 },
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
+      ]
+    },
+    {
+      type: 'spawnpoint', title: 'Точка появления врагов', fields: []
     }
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'player'];
+  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -749,6 +766,24 @@
           size: 16,
           mechanics: [
             { type: 'pickup', score: 10, heal: 15 }
+          ]
+        },
+        spawnPoint: {
+          title: 'Точка появления',
+          image: '',
+          color: '#ff5a4a',
+          size: 10,
+          mechanics: [
+            { type: 'spawnpoint' }
+          ]
+        },
+        waveSpawner: {
+          title: 'Волны врагов',
+          image: '',
+          color: '#ffcc33',
+          size: 12,
+          mechanics: [
+            { type: 'waves', enemy: 'enemyTank', count: 3, interval: 0.5, delay: 3 }
           ]
         }
       },
@@ -1085,7 +1120,9 @@
       const p = project.level.objects[i];
       if (!project.blueprints[p.type]) continue;
       try {
-        previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+        const spawned = previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+        // В предпросмотре показываем и скрытые в игре объекты (волны, точки появления).
+        spawned.hidden = false;
       } catch (err) {
         // Блюпринт с неизвестной механикой просто не показываем.
       }

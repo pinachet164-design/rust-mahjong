@@ -123,7 +123,8 @@
     //   joystick — Joystick (необязательно, для player);
     //   camera   — Camera (необязательно, для прицела башни);
     //   onEvent  — функция(name, data, world) для событий:
-    //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door'.
+    //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door',
+    //              'wave', 'waveclear'.
     // Объект со свойством solid = true (закрытая дверь) не пропускает другие
     // объекты и пули. Объект со свойством hidden = true не рисуется.
     constructor(options) {
@@ -361,43 +362,47 @@
 
       for (let i = 0; i < list.length; i++) {
         const obj = list[i];
-        if (!obj.alive || obj.hidden) continue;
+        if (!obj.alive) continue;
         const sx = obj.x - camX;
         const sy = obj.y - camY;
-        if (sx + obj.w < 0 || sy + obj.h < 0 || sx > renderer.width || sy > renderer.height) continue;
+        const onScreen = !(sx + obj.w < 0 || sy + obj.h < 0 || sx > renderer.width || sy > renderer.height);
+        if (!obj.hidden && !onScreen) continue;
 
-        const bp = obj.blueprint;
-        const img = bp.image && Shmel.Assets ? Shmel.Assets.get(bp.image) : null;
-        if (img) {
-          if (bp.rotate) {
-            renderer.imageRotated(img, sx + obj.w / 2, sy + obj.h / 2, obj.angle, obj.w, obj.h);
+        if (!obj.hidden) {
+          const bp = obj.blueprint;
+          const img = bp.image && Shmel.Assets ? Shmel.Assets.get(bp.image) : null;
+          if (img) {
+            if (bp.rotate) {
+              renderer.imageRotated(img, sx + obj.w / 2, sy + obj.h / 2, obj.angle, obj.w, obj.h);
+            } else {
+              renderer.image(img, sx, sy, obj.w, obj.h);
+            }
           } else {
-            renderer.image(img, sx, sy, obj.w, obj.h);
+            renderer.rect(sx, sy, obj.w, obj.h, bp.color || '#cccccc');
           }
-        } else {
-          renderer.rect(sx, sy, obj.w, obj.h, bp.color || '#cccccc');
+
+          // Башня: своя картинка (turretImage) или ствол цветом (turretColor).
+          // Крепится в точке смещения от центра корпуса (offsetX, offsetY).
+          const turret = findMechanic(obj, 'turret');
+          if (turret) {
+            const mount = turretMount(obj, turret);
+            const cx = mount.x - camX;
+            const cy = mount.y - camY;
+            const ta = obj.turretAngle || 0;
+            const timg = bp.turretImage && Shmel.Assets ? Shmel.Assets.get(bp.turretImage) : null;
+            if (timg) {
+              const ts = Number(bp.turretSize) > 0 ? Number(bp.turretSize) : Math.max(obj.w, obj.h);
+              renderer.imageRotated(timg, cx, cy, ta, ts, ts);
+            } else {
+              const len = turretLength(turret);
+              const lw = Math.max(2, Math.round(Math.min(obj.w, obj.h) * 0.2));
+              renderer.line(cx, cy, cx + Math.cos(ta) * len, cy + Math.sin(ta) * len,
+                lw, bp.turretColor || '#d0d8e8');
+            }
+          }
         }
 
-        // Башня: своя картинка (turretImage) или ствол цветом (turretColor).
-        // Крепится в точке смещения от центра корпуса (offsetX, offsetY).
-        const turret = findMechanic(obj, 'turret');
-        if (turret) {
-          const mount = turretMount(obj, turret);
-          const cx = mount.x - camX;
-          const cy = mount.y - camY;
-          const ta = obj.turretAngle || 0;
-          const timg = bp.turretImage && Shmel.Assets ? Shmel.Assets.get(bp.turretImage) : null;
-          if (timg) {
-            const ts = Number(bp.turretSize) > 0 ? Number(bp.turretSize) : Math.max(obj.w, obj.h);
-            renderer.imageRotated(timg, cx, cy, ta, ts, ts);
-          } else {
-            const len = turretLength(turret);
-            const lw = Math.max(2, Math.round(Math.min(obj.w, obj.h) * 0.2));
-            renderer.line(cx, cy, cx + Math.cos(ta) * len, cy + Math.sin(ta) * len,
-              lw, bp.turretColor || '#d0d8e8');
-          }
-        }
-
+        // Механики рисуются и у скрытых объектов: так счётчик волн виден на экране.
         for (let j = 0; j < obj.mechanics.length; j++) {
           const m = obj.mechanics[j];
           if (typeof m.def.render === 'function') {
@@ -761,6 +766,130 @@
           font: size + 'px monospace',
           color: p.color || '#ffffff'
         });
+    }
+  });
+
+  // Начать следующую волну: в очередь ставится count врагов.
+  // false — блюпринт врага не задан или не найден.
+  function startWave(obj, p, world) {
+    if (!p.enemy || !Blueprints.has(p.enemy)) return false;
+    const st = obj.m.waves;
+    st.wave++;
+    st.queue = Math.max(1, Math.floor(Number(p.count) || 3));
+    st.spawnTimer = 0;
+    st.phase = 'spawn';
+    world.emit('wave', { obj: obj, wave: st.wave });
+    return true;
+  }
+
+  // Точка появления врага: случайный объект с механикой spawnpoint (по
+  // возможности подальше от игрока); если точек нет — место объекта волн.
+  function pickSpawnPoint(obj, world) {
+    const points = [];
+    for (let i = 0; i < world.objects.length; i++) {
+      const o = world.objects[i];
+      if (!o.alive || o === obj) continue;
+      if (findMechanic(o, 'spawnpoint')) points.push(o);
+    }
+    if (points.length === 0) return { x: obj.x + obj.w / 2, y: obj.y + obj.h / 2 };
+    let list = points;
+    const player = world.player;
+    if (player) {
+      const px = player.x + player.w / 2;
+      const py = player.y + player.h / 2;
+      const far = points.filter(function (o) {
+        const dx = o.x + o.w / 2 - px;
+        const dy = o.y + o.h / 2 - py;
+        return dx * dx + dy * dy >= 64 * 64;
+      });
+      if (far.length) list = far;
+    }
+    const pick = list[Math.floor(Math.random() * list.length)];
+    return { x: pick.x + pick.w / 2, y: pick.y + pick.h / 2 };
+  }
+
+  // Создать одного врага из очереди волны.
+  function spawnWaveEnemy(obj, p, world) {
+    if (!p.enemy || !Blueprints.has(p.enemy)) return false;
+    const pos = pickSpawnPoint(obj, world);
+    const enemy = world.spawn(p.enemy, pos.x, pos.y);
+    obj.m.waves.alive.push(enemy);
+    return true;
+  }
+
+  // Волны врагов: объект-невидимка (hidden) сам создаёт врагов по очереди.
+  // Точки появления — объекты с механикой spawnpoint; если их нет, враги
+  // появляются в месте этого объекта.
+  // params:
+  //   enemy    — имя блюпринта врага (обязательно);
+  //   count    — сколько врагов в волне (3);
+  //   interval — пауза между врагами в очереди, секунд (0.5);
+  //   delay    — задержка между волнами, секунд (3);
+  //   show     — показывать счётчик волны на экране (true);
+  //   label    — подпись счётчика ('Волна');
+  //   x, y     — место счётчика на экране (8, 48);
+  //   size     — размер текста (16);
+  //   color    — цвет текста ('#ffffff').
+  // События: 'wave' { obj, wave } — волна началась;
+  //           'waveclear' { obj, wave } — все враги волны уничтожены.
+  Mechanics.define('waves', {
+    init(obj, p) {
+      obj.hidden = true;
+      obj.m.waves = { wave: 0, queue: 0, timer: 0, spawnTimer: 0, alive: [], phase: 'start' };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.waves;
+      // Убираем из списка живых исчезнувших врагов.
+      if (st.alive.length) {
+        st.alive = st.alive.filter(function (o) { return o && o.alive; });
+      }
+      if (st.phase === 'start') {
+        startWave(obj, p, world);
+        return;
+      }
+      if (st.phase === 'spawn') {
+        st.spawnTimer -= dt;
+        const interval = p.interval === undefined ? 0.5 : Math.max(0, Number(p.interval) || 0);
+        while (st.queue > 0 && st.spawnTimer <= 0) {
+          if (!spawnWaveEnemy(obj, p, world)) { st.queue = 0; break; }
+          st.queue--;
+          st.spawnTimer += interval;
+        }
+        if (st.queue <= 0) st.phase = 'fight';
+        return;
+      }
+      if (st.phase === 'fight') {
+        if (st.alive.length === 0) {
+          world.emit('waveclear', { obj: obj, wave: st.wave });
+          st.phase = 'wait';
+          st.timer = p.delay === undefined ? 3 : Math.max(0, Number(p.delay) || 0);
+        }
+        return;
+      }
+      if (st.phase === 'wait') {
+        st.timer -= dt;
+        if (st.timer <= 0) startWave(obj, p, world);
+      }
+    },
+    render(obj, p, r, camera) {
+      if (!camera || p.show === false) return;
+      const st = obj.m.waves;
+      if (!st || st.wave <= 0) return;
+      const label = p.label === undefined ? 'Волна' : String(p.label);
+      const size = Number(p.size) > 0 ? Number(p.size) : 16;
+      r.text(label + ': ' + st.wave, p.x === undefined ? 8 : Number(p.x) || 0,
+        p.y === undefined ? 48 : Number(p.y) || 0, {
+          font: size + 'px monospace',
+          color: p.color || '#ffffff'
+        });
+    }
+  });
+
+  // Точка появления врагов для механики waves. В игре не рисуется (hidden),
+  // в предпросмотре конструктора видна.
+  Mechanics.define('spawnpoint', {
+    init(obj) {
+      obj.hidden = true;
     }
   });
 
