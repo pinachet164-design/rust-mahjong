@@ -56,31 +56,38 @@
       }
     }
 
-    // Прямоугольник.
-    rect(x, y, w, h, color) {
+    // Прямоугольник. alpha — прозрачность 0..1 (необязательно).
+    rect(x, y, w, h, color, alpha) {
       const ctx = this.ctx;
+      ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
       ctx.fillStyle = color;
       ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1;
     }
 
-    // Круг (заполненный).
-    circle(x, y, radius, color) {
+    // Круг (заполненный). alpha — прозрачность 0..1 (необязательно).
+    circle(x, y, radius, color, alpha) {
       const ctx = this.ctx;
+      ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     // Отрезок прямой (толщина width, цвет color).
-    line(x1, y1, x2, y2, width, color) {
+    // alpha — прозрачность 0..1 (необязательно).
+    line(x1, y1, x2, y2, width, color, alpha) {
       const ctx = this.ctx;
+      ctx.globalAlpha = alpha === undefined ? 1 : Math.max(0, Math.min(1, alpha));
       ctx.strokeStyle = color || '#ffffff';
       ctx.lineWidth = width === undefined ? 1 : width;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
+      ctx.globalAlpha = 1;
     }
 
     // Картинка. Если w и h не указаны, берётся натуральный размер картинки.

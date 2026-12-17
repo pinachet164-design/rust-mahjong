@@ -642,6 +642,57 @@
       ]
     },
     {
+      type: 'fx', title: 'Боевые эффекты (вспышка, взрыв, следы)', fields: [
+        { key: 'muzzle', label: 'Вспышка выстрела', type: 'checkbox', def: true },
+        {
+          key: 'muzzleColor', label: 'Цвет вспышки', type: 'color', def: '#ffe680',
+          when: function (m) { return m.muzzle !== false; }
+        },
+        {
+          key: 'muzzleSize', label: 'Размер вспышки, пикс.', def: 10, min: 1, max: 200, step: 1,
+          when: function (m) { return m.muzzle !== false; }
+        },
+        {
+          key: 'muzzleTime', label: 'Время вспышки, сек', def: 0.08, min: 0.01, max: 2, step: 0.01,
+          when: function (m) { return m.muzzle !== false; }
+        },
+        { key: 'explosion', label: 'Взрыв при уничтожении', type: 'checkbox', def: true },
+        {
+          key: 'explosionColor', label: 'Цвет взрыва', type: 'color', def: '#ff9a3c',
+          when: function (m) { return m.explosion !== false; }
+        },
+        {
+          key: 'explosionRadius', label: 'Радиус взрыва, пикс.', def: 28, min: 1, max: 600, step: 1,
+          when: function (m) { return m.explosion !== false; }
+        },
+        {
+          key: 'explosionTime', label: 'Время взрыва, сек', def: 0.35, min: 0.05, max: 5, step: 0.05,
+          when: function (m) { return m.explosion !== false; }
+        },
+        {
+          key: 'sparks', label: 'Искр при взрыве', def: 8, min: 0, max: 36, step: 1,
+          when: function (m) { return m.explosion !== false; }
+        },
+        { key: 'trail', label: 'Следы при движении', type: 'checkbox', def: true },
+        {
+          key: 'trailColor', label: 'Цвет следа', type: 'color', def: '#20262f',
+          when: function (m) { return m.trail !== false; }
+        },
+        {
+          key: 'trailSize', label: 'Толщина следа, пикс.', def: 3, min: 1, max: 32, step: 1,
+          when: function (m) { return m.trail !== false; }
+        },
+        {
+          key: 'trailTime', label: 'Время следа, сек', def: 4, min: 0.1, max: 30, step: 0.1,
+          when: function (m) { return m.trail !== false; }
+        },
+        {
+          key: 'trailGap', label: 'Шаг следа, пикс.', def: 6, min: 1, max: 256, step: 1,
+          when: function (m) { return m.trail !== false; }
+        }
+      ]
+    },
+    {
       type: 'health', title: 'Здоровье', fields: [
         { key: 'max', label: 'Здоровье', def: 50, min: 1, max: 10000, step: 5 },
         { key: 'hitSound', label: 'Звук попадания', type: 'sound', def: 'hit' },
@@ -770,7 +821,7 @@
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'armor', 'ram', 'crate', 'obstacle', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
+  const ADD_ORDER = ['health', 'armor', 'ram', 'fx', 'crate', 'obstacle', 'patrol', 'chase', 'turret', 'shoot', 'ammo', 'pickup', 'bullet', 'mine', 'miner', 'repair', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -968,6 +1019,11 @@
             { type: 'turret', turn: 720, length: 16 },
             { type: 'shoot', bullet: 'shell', cooldown: 0.45, range: 320, damage: 25, auto: false },
             { type: 'ammo', shell1: 'shell', shell2: 'shellAP', shell3: 'shellHE', count: 8, reload: 3 },
+            {
+              type: 'fx', muzzle: true, muzzleColor: '#ffe680', muzzleSize: 10, muzzleTime: 0.08,
+              explosion: true, explosionColor: '#ff9a3c', explosionRadius: 34, explosionTime: 0.4, sparks: 12,
+              trail: true, trailColor: '#20262f', trailSize: 3, trailTime: 4, trailGap: 8
+            },
             { type: 'health', max: 100 }
           ]
         },
@@ -981,6 +1037,11 @@
             { type: 'patrol', speed: 55, distance: 128, pause: 0.7 },
             { type: 'turret', turn: 180, length: 16 },
             { type: 'shoot', bullet: 'shell', cooldown: 1.4, range: 250, damage: 10, auto: true },
+            {
+              type: 'fx', muzzle: true, muzzleColor: '#ffd27a', muzzleSize: 8, muzzleTime: 0.07,
+              explosion: true, explosionColor: '#ff7a4a', explosionRadius: 30, explosionTime: 0.4, sparks: 10,
+              trail: true, trailColor: '#20262f', trailSize: 3, trailTime: 4, trailGap: 8
+            },
             { type: 'health', max: 50 }
           ]
         },
@@ -991,7 +1052,11 @@
           rotate: true,
           layer: 2,
           mechanics: [
-            { type: 'bullet', speed: 280, damage: 10, lifetime: 2 }
+            { type: 'bullet', speed: 280, damage: 10, lifetime: 2 },
+            {
+              type: 'fx', muzzle: false, explosion: false,
+              trail: true, trailColor: '#ffd27a', trailSize: 2, trailTime: 0.15, trailGap: 4
+            }
           ]
         },
         shellAP: {
@@ -1007,7 +1072,11 @@
           title: 'Фугасный снаряд',
           size: 10,
           mechanics: [
-            { type: 'bullet', kind: 'he', speed: 200, damage: 12, lifetime: 2, splash: 56, splashDamage: 14, fragments: 4, fragDamage: 6, fragment: 'shard' }
+            { type: 'bullet', kind: 'he', speed: 200, damage: 12, lifetime: 2, splash: 56, splashDamage: 14, fragments: 4, fragDamage: 6, fragment: 'shard' },
+            {
+              type: 'fx', explosion: true, explosionColor: '#ff9a3c',
+              explosionRadius: 56, explosionTime: 0.35, sparks: 12
+            }
           ]
         },
         shard: {
@@ -1015,7 +1084,8 @@
           title: 'Осколок',
           size: 5,
           mechanics: [
-            { type: 'bullet', kind: 'normal', speed: 280, damage: 6, lifetime: 0.35 }
+            { type: 'bullet', kind: 'normal', speed: 280, damage: 6, lifetime: 0.35 },
+            { type: 'fx', trail: false }
           ]
         },
         star: {
@@ -1135,7 +1205,11 @@
           size: 12,
           team: 'enemy',
           mechanics: [
-            { type: 'mine', damage: 25, radius: 28 }
+            { type: 'mine', damage: 25, radius: 28 },
+            {
+              type: 'fx', muzzle: false, explosion: true, explosionColor: '#ff9a3c',
+              explosionRadius: 28, explosionTime: 0.35, sparks: 10, trail: false
+            }
           ]
         },
         enemyHeavy: {
@@ -2508,6 +2582,8 @@
       if (m.type === 'shoot' && key === 'burst') rebuildForm();
       // У снаряда поля взрыва и осколков зависят от типа и числа осколков.
       if (m.type === 'bullet' && (key === 'kind' || key === 'fragments')) rebuildForm();
+      // У боевых эффектов поля вспышки, взрыва и следов зависят от галочек.
+      if (m.type === 'fx' && (key === 'muzzle' || key === 'explosion' || key === 'trail')) rebuildForm();
       // Своя правка механики у варианта — форма обновляет пометки «от родителя».
       if (hasParent && e.type === 'change') rebuildForm();
     }

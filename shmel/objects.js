@@ -237,6 +237,7 @@
       this.onEvent = o.onEvent || null;
 
       this.objects = [];       // объекты мира (исчезнувшие убираются в конце шага)
+      this.fx = [];            // временные эффекты боя (вспышки, взрывы, следы)
       this.player = null;      // объект с механикой player (ставит она сама)
       this.score = 0;          // очки (прибавляет механика pickup)
       this.fireDown = false;   // нажат ли огонь (ставит сцена перед update)
@@ -396,6 +397,11 @@
       for (let i = this.objects.length - 1; i >= 0; i--) {
         if (!this.objects[i].alive) this.objects.splice(i, 1);
       }
+      // Эффекты боя живут своё time секунд.
+      for (let i = this.fx.length - 1; i >= 0; i--) {
+        this.fx[i].life -= dt;
+        if (this.fx[i].life <= 0) this.fx.splice(i, 1);
+      }
     }
 
     // Стена ли в точке мира: стена карты или препятствие (solid), которое
@@ -547,6 +553,11 @@
             m.def.render(obj, m.params, renderer, camera, this);
           }
         }
+      }
+
+      // Эффекты боя поверх объектов.
+      for (let i = 0; i < this.fx.length; i++) {
+        drawFx(this.fx[i], renderer, camX, camY);
       }
     }
   }
@@ -701,6 +712,156 @@
     init(obj, p) {
       obj.solid = p.blocksMove !== false;
       obj.blocksBullets = p.blocksBullets !== false;
+    }
+  });
+
+  // --- Эффекты боя ---
+
+  function fxNum(value, def, min, max) {
+    if (value === undefined || value === null || value === '') return def;
+    const v = Number(value);
+    if (!isFinite(v)) return def;
+    return Math.max(min, Math.min(max, v));
+  }
+
+  // Вспышка выстрела в точке (x, y) по направлению angle.
+  function addFlash(world, x, y, angle, p) {
+    if (!world || !world.fx) return;
+    const time = fxNum(p.muzzleTime, 0.08, 0.01, 2);
+    world.fx.push({
+      kind: 'flash', x: x, y: y, angle: angle || 0,
+      size: fxNum(p.muzzleSize, 10, 1, 200),
+      color: p.muzzleColor || '#ffe680',
+      time: time, life: time
+    });
+  }
+
+  // Взрыв в точке (x, y).
+  function addExplosion(world, x, y, p) {
+    if (!world || !world.fx) return;
+    const time = fxNum(p.explosionTime, 0.35, 0.05, 5);
+    world.fx.push({
+      kind: 'explode', x: x, y: y,
+      radius: fxNum(p.explosionRadius, 28, 1, 600),
+      color: p.explosionColor || '#ff9a3c',
+      sparks: Math.floor(fxNum(p.sparks, 8, 0, 36)),
+      time: time, life: time
+    });
+  }
+
+  // След движения в точке (x, y); spread — половина колеи, пикс.
+  function addTrail(world, x, y, angle, spread, p) {
+    if (!world || !world.fx) return;
+    const time = fxNum(p.trailTime, 4, 0.1, 30);
+    world.fx.push({
+      kind: 'trail', x: x, y: y, angle: angle || 0,
+      spread: spread,
+      width: fxNum(p.trailSize, 3, 1, 32),
+      color: p.trailColor || '#20262f',
+      time: time, life: time
+    });
+  }
+
+  // Нарисовать один эффект. k — доля оставшегося времени (1 → 0).
+  function drawFx(e, r, camX, camY) {
+    const k = Math.max(0, Math.min(1, e.life / e.time));
+    const x = e.x - camX;
+    const y = e.y - camY;
+    if (e.kind === 'flash') {
+      const a = Math.cos(e.angle);
+      const b = Math.sin(e.angle);
+      r.line(x, y, x + a * e.size * 1.8, y + b * e.size * 1.8, Math.max(1, e.size * 0.3), e.color, k);
+      r.circle(x, y, e.size * (0.35 + 0.65 * k), e.color, k);
+      r.circle(x, y, e.size * 0.35 * k, '#ffffff', k);
+      return;
+    }
+    if (e.kind === 'explode') {
+      const progress = 1 - k;
+      const rad = e.radius * (0.4 + 0.6 * progress);
+      r.circle(x, y, rad, e.color, k * 0.85);
+      r.circle(x, y, rad * 0.45, '#fff2b0', k);
+      const sr = Math.max(1, e.radius * 0.06);
+      for (let i = 0; i < e.sparks; i++) {
+        const ang = Math.PI * 2 * (i + 0.37) / e.sparks;
+        const dist = e.radius * (0.35 + 0.85 * progress);
+        r.circle(x + Math.cos(ang) * dist, y + Math.sin(ang) * dist, sr, e.color, k);
+      }
+      return;
+    }
+    if (e.kind === 'trail') {
+      const a = e.angle;
+      const len = Math.max(2, e.width * 1.8);
+      const ox = -Math.sin(a) * e.spread;
+      const oy = Math.cos(a) * e.spread;
+      for (let s = -1; s <= 1; s += 2) {
+        const mx = x + ox * s;
+        const my = y + oy * s;
+        r.line(mx - Math.cos(a) * len / 2, my - Math.sin(a) * len / 2,
+          mx + Math.cos(a) * len / 2, my + Math.sin(a) * len / 2,
+          e.width, e.color, k * 0.8);
+      }
+    }
+  }
+
+  // Боевые эффекты: вспышка выстрела, взрыв и следы движения.
+  // params:
+  //   muzzle — показывать вспышку при выстреле (true);
+  //   muzzleColor — цвет вспышки ('#ffe680');
+  //   muzzleSize — размер вспышки, пикс. (10);
+  //   muzzleTime — сколько живёт вспышка, сек (0.08);
+  //   explosion — показывать взрыв при уничтожении объекта (true);
+  //   explosionColor — цвет взрыва ('#ff9a3c');
+  //   explosionRadius — радиус взрыва, пикс. (28);
+  //   explosionTime — сколько живёт взрыв, сек (0.35);
+  //   sparks — сколько искр разлетается (8);
+  //   trail — оставлять следы при движении (true);
+  //   trailColor — цвет следа ('#20262f');
+  //   trailSize — толщина следа, пикс. (3);
+  //   trailTime — сколько живёт след, сек (4);
+  //   trailGap — через сколько пикселей пути ставить новый след (6).
+  // Вспышка появляется по событию 'shoot' (в точке вылета пули), взрыв —
+  // когда объект убирают из мира (в центре объекта), следы — пока объект
+  // движется. Эффекты лежат в world.fx и рисуются поверх объектов.
+  Mechanics.define('fx', {
+    init(obj, p, world) {
+      obj.m.fx = {
+        x: obj.x + obj.w / 2,
+        y: obj.y + obj.h / 2,
+        trail: 0
+      };
+      if (world && typeof world.watch === 'function') {
+        world.watch('shoot', function (data) {
+          if (!data || data.obj !== obj || !obj.alive) return;
+          if (p.muzzle === false) return;
+          const mx = typeof data.x === 'number' ? data.x : obj.x + obj.w / 2;
+          const my = typeof data.y === 'number' ? data.y : obj.y + obj.h / 2;
+          const ma = typeof data.angle === 'number' ? data.angle : (obj.angle || 0);
+          addFlash(world, mx, my, ma, p);
+        });
+      }
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.fx;
+      if (!st || obj.hidden) return;
+      const cx = obj.x + obj.w / 2;
+      const cy = obj.y + obj.h / 2;
+      const dx = cx - st.x;
+      const dy = cy - st.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < 0.05) return;
+      st.x = cx;
+      st.y = cy;
+      if (p.trail === false) return;
+      const gap = fxNum(p.trailGap, 6, 1, 256);
+      st.trail += dist;
+      if (st.trail < gap) return;
+      st.trail = st.trail % gap;
+      const spread = Math.min(10, Math.max(1, Math.min(obj.w, obj.h) * 0.3));
+      addTrail(world, cx, cy, Math.atan2(dy, dx), spread, p);
+    },
+    destroy(obj, p, world) {
+      if (p.explosion === false) return;
+      addExplosion(world, obj.x + obj.w / 2, obj.y + obj.h / 2, p);
     }
   });
 
@@ -947,7 +1108,7 @@
       if (p.damage !== undefined && !ammo) overrides.damage = p.damage;
       if (ammo) ammoTake(obj, ammo);
       if (bulletName) world.spawn(bulletName, cx, cy, overrides);
-      world.emit('shoot', { obj: obj });
+      world.emit('shoot', { obj: obj, x: cx, y: cy, angle: angle });
       // Следующий выстрел очереди — через короткую паузу, иначе — перезарядка.
       st.left--;
       if (st.left > 0) {
