@@ -151,7 +151,9 @@
       pause: '../sounds/pause.wav',
       door: '../sounds/door.wav',
       timeout: '../sounds/timeout.wav',
-      hit: '../sounds/hit.wav'
+      hit: '../sounds/hit.wav',
+      win: '../sounds/win.wav',
+      lose: '../sounds/lose.wav'
     };
     if (project.sounds && typeof project.sounds === 'object') {
       for (const key in project.sounds) {
@@ -168,12 +170,15 @@
     const joystick = new Shmel.Joystick(input, { radius: 44, knobRadius: 20 });
     const camera = new Shmel.Camera(WIDTH, HEIGHT);
 
-    // Правила игры: условие победы. Старые проекты — как раньше, враги.
-    const rules = { win: 'enemies', score: 30 };
+    // Правила игры: условие победы и звуки конца игры. Старые проекты — как раньше, враги.
+    // Звук конца игры: имя из project.sounds, пустая строка — без звука.
+    const rules = { win: 'enemies', score: 30, winSound: 'win', loseSound: 'lose' };
     if (project.rules && typeof project.rules === 'object') {
       if (WIN_MODES.indexOf(project.rules.win) !== -1) rules.win = project.rules.win;
       const target = Number(project.rules.score);
       if (isFinite(target) && target >= 1) rules.score = target;
+      if (typeof project.rules.winSound === 'string') rules.winSound = project.rules.winSound;
+      if (typeof project.rules.loseSound === 'string') rules.loseSound = project.rules.loseSound;
     }
 
     const fireButton = new Shmel.Button({
@@ -447,6 +452,9 @@
         if (this.over) return;
         this.over = true;
         this.result = result;
+        // Звук победы или поражения из правил игры.
+        const key = result === 'win' ? rules.winSound : result === 'lose' ? rules.loseSound : '';
+        if (key && sounds[key]) audio.play(key, { volume: 0.9 });
         if (menus && menus.has(result)) {
           menus.show(result);
         } else {

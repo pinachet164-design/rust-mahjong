@@ -357,8 +357,8 @@
     <div id="sound-list" class="sound-list"></div>
     <div class="hint">
       Загрузите свои звуки и музыку (WAV, MP3, OGG). «Прослушать» играет звук; музыка длиннее 3 секунд повторяется по кругу.
-      Звук механики выбирается на вкладке «Карта» в поле «Звук…», музыка меню и звук кнопок — на вкладке «Меню».
-      Файлы хранятся в браузере вместе с игрой.
+      Звук механики выбирается на вкладке «Карта» в поле «Звук…», звуки победы и поражения — на вкладке «Правила»,
+      музыка меню и звук кнопок — на вкладке «Меню». Файлы хранятся в браузере вместе с игрой.
     </div>
   </section>
 </main>
@@ -436,7 +436,9 @@
     pause: 'Пауза',
     door: 'Открытие двери',
     timeout: 'Конец времени',
-    hit: 'Попадание'
+    hit: 'Попадание',
+    win: 'Победа',
+    lose: 'Поражение'
   };
   const DEFAULT_SOUNDS = {
     shoot: '../sounds/shoot.wav',
@@ -444,7 +446,9 @@
     pause: '../sounds/pause.wav',
     door: '../sounds/door.wav',
     timeout: '../sounds/timeout.wav',
-    hit: '../sounds/hit.wav'
+    hit: '../sounds/hit.wav',
+    win: '../sounds/win.wav',
+    lose: '../sounds/lose.wav'
   };
 
   // Условия победы для вкладки «Правила».
@@ -654,7 +658,7 @@
 
   // Правила игры по умолчанию: победа — уничтожить всех врагов.
   function defaultRules() {
-    return { win: 'enemies', score: 30 };
+    return { win: 'enemies', score: 30, winSound: 'win', loseSound: 'lose' };
   }
 
   // ===== Проект по умолчанию (танковое демо) =====
@@ -782,6 +786,9 @@
     if (!winOk) p.rules.win = 'enemies';
     const scoreTarget = Math.floor(Number(p.rules.score));
     p.rules.score = isFinite(scoreTarget) ? Math.max(1, Math.min(1000000, scoreTarget)) : 30;
+    // Звуки победы и поражения: старым играм — встроенные, пустая строка — тишина.
+    if (typeof p.rules.winSound !== 'string') p.rules.winSound = 'win';
+    if (typeof p.rules.loseSound !== 'string') p.rules.loseSound = 'lose';
 
     // Звуки: встроенные есть всегда, свои — по желанию.
     if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
@@ -2484,15 +2491,20 @@
   // Убрать ссылки на удалённый звук из механик и меню.
   function clearSoundLinks(key) {
     for (const name in project.blueprints) {
-      const list = project.blueprints[name].mechanics || [];
+                  const list = project.blueprints[name].mechanics || [];
       for (let i = 0; i < list.length; i++) {
         if (list[i].sound === key) delete list[i].sound;
+        if (list[i].hitSound === key) delete list[i].hitSound;
       }
     }
     for (const id in project.menus) {
       const m = project.menus[id];
       if (m.music === key) m.music = '';
       if (m.click === key) m.click = '';
+    }
+    if (project.rules) {
+      if (project.rules.winSound === key) project.rules.winSound = '';
+      if (project.rules.loseSound === key) project.rules.loseSound = '';
     }
   }
 
@@ -2519,6 +2531,7 @@
         rebuildSoundList();
         rebuildForm();
         rebuildMenuForm();
+        rebuildRulesForm();
         setStatus('Звук добавлен: ' + soundLabel(key));
       }).catch(function () {
         delete builderAudio.buffers[key];
@@ -2542,6 +2555,7 @@
     rebuildSoundList();
     rebuildForm();
     rebuildMenuForm();
+    rebuildRulesForm();
     setStatus('Звук удалён');
   }
 
@@ -2591,6 +2605,14 @@
       html += '<div class="form-row"><label>Нужно очков</label>' +
         '<input data-rule="score" type="number" min="1" max="1000000" step="1" value="' + esc(rules.score) + '"></div>';
     }
+    html += '<div class="form-row"><label>Звук победы</label>' +
+      '<span class="inline-row"><select data-rule="winSound">' +
+      soundOptionsHtml(rules.winSound, 'Без звука') + '</select>' +
+      '<button type="button" data-play-sound title="Прослушать">▶</button></span></div>';
+    html += '<div class="form-row"><label>Звук поражения</label>' +
+      '<span class="inline-row"><select data-rule="loseSound">' +
+      soundOptionsHtml(rules.loseSound, 'Без звука') + '</select>' +
+      '<button type="button" data-play-sound title="Прослушать">▶</button></span></div>';
     let info = 'Игрок проигрывает, когда уничтожен объект с механикой «Игрок (управление)».';
     if (rules.win === 'enemies') {
       info += ' Победа — когда уничтожены все объекты чужой команды с механикой «Здоровье».';
@@ -2625,12 +2647,19 @@
       const v = parseFloat(t.value);
       if (isFinite(v)) project.rules.score = Math.max(1, Math.min(1000000, Math.floor(v)));
     }
+    if (field === 'winSound' || field === 'loseSound') {
+      project.rules[field] = t.value;
+    }
     saveProject();
   }
 
   tabRulesBtn.addEventListener('click', function () { setView('rules'); });
   rulesFormEl.addEventListener('input', onRulesEvent);
   rulesFormEl.addEventListener('change', onRulesEvent);
+  rulesFormEl.addEventListener('click', function (e) {
+    const t = e.target;
+    if (t && t.hasAttribute && t.hasAttribute('data-play-sound')) previewSoundButton(t);
+  });
 
   // ===== Запуск и смена игры =====
   let loopStarted = false;
