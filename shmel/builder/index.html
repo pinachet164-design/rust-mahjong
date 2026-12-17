@@ -299,6 +299,7 @@
     <button id="tab-menu" type="button">Меню</button>
     <button id="tab-sound" type="button">Звуки</button>
     <button id="tab-garage" type="button">Гараж</button>
+    <button id="tab-battle" type="button">Бой</button>
     <button id="tab-rules" type="button">Правила</button>
   </div>
   <div class="top-actions">
@@ -452,6 +453,24 @@
   </section>
 </main>
 
+<main id="battle-view" class="layout hidden-view">
+  <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Бой «Танчиков»: танки, снаряды, враги и волны</span>
+      <span class="spacer"></span>
+      <button id="battle-enable" type="button">Включить бой «Танчиков»</button>
+    </div>
+    <div id="battle-form" class="form"></div>
+    <div class="hint">
+      Здесь настраиваются танк игрока (3 класса по 10 ступеней), снаряды (ББ, БП, ОФ),
+      враги (8 типов и босс) и волны: сколько врагов, как часто растёт их ступень, когда приходит босс.
+      Танк игрока меняет его скорость, броню, пушку и боекомплект в игре.
+      Враги выходят волнами из невидимого объекта-планировщика (если его нет на карте, движок ставит его сам).
+      Очки за убитого врага даются автоматически.
+    </div>
+  </section>
+</main>
+
 <main id="rules-view" class="layout hidden-view">
   <section class="map-panel">
     <div class="toolbar">
@@ -498,6 +517,7 @@
 <script src="../menus.js"></script>
 <script src="../save.js"></script>
 <script src="../garage.js"></script>
+<script src="../battle.js"></script>
 <script src="../audio.js"></script>
 <script>
 (function () {
@@ -1502,6 +1522,9 @@
     const p = defaultProject();
     p.title = 'Танчики';
     p.menus = tankiMenus();
+    p.battle = Shmel.Battle.defaults();
+    p.rules.win = 'none';
+    p.rules.lose = 'player';
     p.garage = Object.assign(Shmel.Garage.defaults(), {
       heading: 'ПРОКАЧКА', background: '#12150f', headingColor: '#e8a73a', headingSize: 24,
       textColor: '#eef0e6', mutedColor: '#a9ae9a', rowColor: '#2e3528', borderColor: '#3a4030',
@@ -1685,6 +1708,11 @@
 
     // Гараж: окно прокачки модулей и навыков; старым играм — настройки по умолчанию.
     p.garage = Shmel.Garage.normalize(p.garage);
+
+    // Бой «Танчиков»: если раздел есть — чистим; для старых проектов «Танчики»
+    // без раздела добавляем настройки по умолчанию.
+    if (p.battle !== undefined) p.battle = Shmel.Battle.normalize(p.battle);
+    else if (/танчик/i.test(String(p.title || ''))) p.battle = Shmel.Battle.defaults();
 
     // Звуки: встроенные есть всегда, свои — по желанию.
     if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
@@ -1938,6 +1966,7 @@
   const tabMenuBtn = document.getElementById('tab-menu');
   const tabSoundBtn = document.getElementById('tab-sound');
   const tabGarageBtn = document.getElementById('tab-garage');
+  const tabBattleBtn = document.getElementById('tab-battle');
   const tabRulesBtn = document.getElementById('tab-rules');
   const mapViewEl = document.getElementById('map-view');
   const menuViewEl = document.getElementById('menu-view');
@@ -1946,6 +1975,9 @@
   const garageFormEl = document.getElementById('garage-form');
   const rulesViewEl = document.getElementById('rules-view');
   const rulesFormEl = document.getElementById('rules-form');
+  const battleViewEl = document.getElementById('battle-view');
+  const battleFormEl = document.getElementById('battle-form');
+  const battleEnableBtn = document.getElementById('battle-enable');
   const soundListEl = document.getElementById('sound-list');
   const uploadSoundBtn = document.getElementById('upload-sound');
   const soundFileInput = document.getElementById('sound-file');
@@ -3969,7 +4001,7 @@
     ['volume', 'Громкость (ползунок)']
   ];
 
-  let viewMode = 'map';          // 'map' | 'menu' | 'sound' | 'garage' | 'rules'
+  let viewMode = 'map';          // 'map' | 'menu' | 'sound' | 'garage' | 'battle' | 'rules'
   let menuId = '';               // выбранное меню в редакторе
   let menuButtonIndex = -1;      // выбранная кнопка или -1
   let menuPreview = false;       // режим «Проверка»
@@ -4030,11 +4062,13 @@
     menuViewEl.classList.toggle('hidden-view', mode !== 'menu');
     soundViewEl.classList.toggle('hidden-view', mode !== 'sound');
     garageViewEl.classList.toggle('hidden-view', mode !== 'garage');
+    battleViewEl.classList.toggle('hidden-view', mode !== 'battle');
     rulesViewEl.classList.toggle('hidden-view', mode !== 'rules');
     tabMapBtn.className = mode === 'map' ? 'active' : '';
     tabMenuBtn.className = mode === 'menu' ? 'active' : '';
     tabSoundBtn.className = mode === 'sound' ? 'active' : '';
     tabGarageBtn.className = mode === 'garage' ? 'active' : '';
+    tabBattleBtn.className = mode === 'battle' ? 'active' : '';
     tabRulesBtn.className = mode === 'rules' ? 'active' : '';
     if (prev === 'sound' && mode !== 'sound') stopSoundPreview();
     if (mode === 'menu') {
@@ -4044,6 +4078,8 @@
       rebuildSoundList();
     } else if (mode === 'garage') {
       rebuildGarageForm();
+    } else if (mode === 'battle') {
+      rebuildBattleForm();
     } else if (mode === 'rules') {
       rebuildRulesForm();
     }
@@ -4954,6 +4990,198 @@
   garageFormEl.addEventListener('input', onGarageEvent);
   garageFormEl.addEventListener('change', onGarageEvent);
 
+  // ===== Бой «Танчиков»: танки, снаряды, враги, волны =====
+  const battlePick = { tank: 'l1', shell: 0, enemy: 's' };
+  if (project.battle && project.battle.waves) battlePick.tank = project.battle.waves.startTank || 'l1';
+
+  function battleClassLabel(cls) {
+    return Shmel.Battle.CLASS_NAMES[cls] || cls;
+  }
+
+  function battleTankLabel(t) {
+    return battleClassLabel(t.cls) + ' ' + t.tier + (t.variant || '') + ' — ' + t.name;
+  }
+
+  function battleRow(label, field, value, type, min, max, step) {
+    let h = '<div class="form-row"><label>' + esc(label) + '</label>';
+    if (type === 'color') {
+      h += '<input data-battle="' + esc(field) + '" data-kind="color" type="color" value="' + esc(colorValue(value, '#ffffff')) + '">';
+    } else if (type === 'num') {
+      h += '<input data-battle="' + esc(field) + '" data-kind="num" type="number" min="' + min + '" max="' + max +
+        '" step="' + step + '" value="' + esc(value) + '">';
+    } else {
+      h += '<input data-battle="' + esc(field) + '" data-kind="text" type="text" value="' + esc(value) + '">';
+    }
+    return h + '</div>';
+  }
+
+  function rebuildBattleForm() {
+    if (!project.battle) {
+      battleFormEl.innerHTML = '<p class="muted">В этой игре бой «Танчиков» ещё не включён. ' +
+        'Нажмите «Включить бой «Танчиков»» — появятся танки, снаряды, враги и волны.</p>';
+      if (battleEnableBtn) battleEnableBtn.style.display = '';
+      return;
+    }
+    const b = Shmel.Battle.normalize(project.battle);
+    project.battle = b;
+    if (!Shmel.Battle.tankById(b, battlePick.tank)) battlePick.tank = b.tanks[0].id;
+    const tank = Shmel.Battle.tankById(b, battlePick.tank);
+    if (battlePick.shell >= b.shells.length) battlePick.shell = 0;
+    const shell = b.shells[battlePick.shell];
+    if (!Shmel.Battle.enemyById(b, battlePick.enemy)) battlePick.enemy = b.enemies[0].id;
+    const enemy = Shmel.Battle.enemyById(b, battlePick.enemy);
+    if (battleEnableBtn) battleEnableBtn.style.display = 'none';
+
+    let html = '<details class="group" open><summary>Танк игрока</summary><div class="form">';
+    let opts = '';
+    for (let i = 0; i < b.tanks.length; i++) {
+      const t = b.tanks[i];
+      opts += '<option value="' + esc(t.id) + '"' + (t.id === tank.id ? ' selected' : '') + '>' +
+        esc(battleTankLabel(t)) + '</option>';
+    }
+    html += '<div class="form-row"><label>Танк</label><select data-battle-pick="tank">' + opts + '</select></div>';
+    html += '<p class="muted">Здоровье ' + esc(Math.round(tank.hp)) + ', урон ' + esc(tank.damage) +
+      ', броня ' + esc(tank.armor) + ' мм, пробитие ' + esc(tank.penetration) + ' мм.</p>';
+    html += '<div class="form-grid">';
+    html += battleRow('Название', 'tank.name', tank.name, 'text');
+    html += battleRow('Здоровье', 'tank.hp', tank.hp, 'num', 1, 100000, 10);
+    html += battleRow('Скорость, пикс/с', 'tank.speed', tank.speed, 'num', 10, 1200, 4);
+    html += battleRow('Башня, град/с', 'tank.turn', tank.turn, 'num', 10, 1440, 10);
+    html += battleRow('Урон', 'tank.damage', tank.damage, 'num', 0.1, 10000, 0.1);
+    html += battleRow('Броня, мм', 'tank.armor', tank.armor, 'num', 0, 1000, 1);
+    html += battleRow('Пробитие, мм', 'tank.penetration', tank.penetration, 'num', 0, 1000, 1);
+    html += battleRow('Масса, т', 'tank.weight', tank.weight, 'num', 0.1, 1000, 0.5);
+    html += battleRow('Рикошет, %', 'tank.ricochet', tank.ricochet, 'num', 0, 100, 1);
+    html += '</div></details>';
+
+    html += '<details class="group"><summary>Оружие и снаряды</summary><div class="form">';
+    let sopt = '';
+    for (let i = 0; i < b.shells.length; i++) {
+      sopt += '<option value="' + i + '"' + (i === battlePick.shell ? ' selected' : '') + '>' +
+        esc(b.shells[i].short + ' — ' + b.shells[i].title) + '</option>';
+    }
+    html += '<div class="form-row"><label>Снаряд</label><select data-battle-pick="shell">' + sopt + '</select></div>';
+    html += '<div class="form-grid">';
+    html += battleRow('Название', 'shell.title', shell.title, 'text');
+    html += battleRow('Кратко (клавиша)', 'shell.short', shell.short, 'text');
+    html += battleRow('Цвет', 'shell.color', shell.color, 'color');
+    html += battleRow('Урон ×', 'shell.damage', shell.damage, 'num', 0.05, 20, 0.05);
+    html += battleRow('Скорость ×', 'shell.speed', shell.speed, 'num', 0.1, 5, 0.05);
+    html += battleRow('Пробитие ×', 'shell.pierce', shell.pierce, 'num', 0, 5, 0.05);
+    html += battleRow('Взрыв, пикс. (0 — нет)', 'shell.splash', shell.splash, 'num', 0, 400, 4);
+    html += '</div><p class="muted">Урон снаряда = урон танка × «Урон ×». Пробитие в мм = пробитие танка × «Пробитие ×».</p></details>';
+
+    html += '<details class="group"><summary>Враги</summary><div class="form">';
+    let eopt = '';
+    for (let i = 0; i < b.enemies.length; i++) {
+      const e = b.enemies[i];
+      eopt += '<option value="' + esc(e.id) + '"' + (e.id === enemy.id ? ' selected' : '') + '>' +
+        esc(e.icon + ' ' + e.title + ' (' + e.id + ')') + '</option>';
+    }
+    html += '<div class="form-row"><label>Тип врага</label><select data-battle-pick="enemy">' + eopt + '</select></div>';
+    const st = Shmel.Battle.enemyStats(b, enemy.id, 1, tank.cls);
+    if (st) {
+      html += '<p class="muted">На 1-й волне: здоровье ' + esc(st.hp) + ', урон ' + esc(st.damage) +
+        ', скорость ' + esc(st.speed) + ', броня ' + esc(st.armor) + ' мм.</p>';
+    }
+    html += '<div class="form-grid">';
+    html += battleRow('Название', 'enemy.title', enemy.title, 'text');
+    html += battleRow('Значок', 'enemy.icon', enemy.icon, 'text');
+    html += battleRow('Цвет', 'enemy.color', enemy.color, 'color');
+    html += battleRow('Очки за убийство', 'enemy.points', enemy.points, 'num', 0, 1000000, 10);
+    html += battleRow('Здоровье ×', 'enemy.hp', enemy.hp, 'num', 0.05, 100, 0.05);
+    html += battleRow('Урон ×', 'enemy.damage', enemy.damage, 'num', 0, 100, 0.05);
+    html += battleRow('Скорость ×', 'enemy.speed', enemy.speed, 'num', 0, 10, 0.05);
+    html += battleRow('Броня ×', 'enemy.armor', enemy.armor, 'num', 0, 10, 0.05);
+    html += battleRow('Пробитие ×', 'enemy.pen', enemy.pen, 'num', 0, 10, 0.05);
+    html += battleRow('Масса ×', 'enemy.weight', enemy.weight, 'num', 0.05, 100, 0.05);
+    html += battleRow('Пауза стрельбы, сек', 'enemy.cooldown', enemy.cooldown, 'num', 0.05, 120, 0.1);
+    html += battleRow('С какой волны', 'enemy.unlock', enemy.unlock, 'num', 1, 1000, 1);
+    html += battleRow('Вес в волне', 'enemy.weightWave', enemy.weightWave, 'num', 0, 1000, 0.1);
+    html += battleRow('Предел сразу', 'enemy.cap', enemy.cap, 'num', 1, 1000, 1);
+    html += battleRow('Радиус, клеток', 'enemy.radius', enemy.radius, 'num', 0.2, 3, 0.05);
+    html += battleRow('Держать дистанцию, пикс.', 'enemy.distance', enemy.distance, 'num', 0, 2000, 8);
+    html += '</div><p class="muted">Босс (id B) приходит каждые «босс каждые N волн» волн. Враги с нулевым весом в волне не выпадают.</p></details>';
+
+    html += '<details class="group"><summary>Волны</summary><div class="form-grid">';
+    html += battleRow('Врагов на 1-й волне', 'waves.baseCount', b.waves.baseCount, 'num', 1, 200, 1);
+    html += battleRow('Прибавка врагов за волну', 'waves.stepCount', b.waves.stepCount, 'num', 0, 100, 1);
+    html += battleRow('Больше всего врагов', 'waves.maxCount', b.waves.maxCount, 'num', 1, 500, 1);
+    html += battleRow('Ступень врагов раз в N волн', 'waves.tierEvery', b.waves.tierEvery, 'num', 1, 1000, 1);
+    html += battleRow('Попаданий на врага', 'waves.hitsToKillEnemy', b.waves.hitsToKillEnemy, 'num', 0.1, 100, 0.5);
+    html += battleRow('Попаданий на игрока', 'waves.hitsToKillPlayer', b.waves.hitsToKillPlayer, 'num', 0.1, 100, 0.5);
+    html += battleRow('Босс каждые N волн (0 — нет)', 'waves.bossEvery', b.waves.bossEvery, 'num', 0, 1000, 1);
+    html += battleRow('Врагов перед боссом', 'waves.bossCap', b.waves.bossCap, 'num', 1, 100, 1);
+    html += battleRow('Сдвиг ступени: лёгкие', 'waves.classOffsets.l', b.waves.classOffsets.l, 'num', 0, 9, 1);
+    html += battleRow('Сдвиг ступени: средние', 'waves.classOffsets.m', b.waves.classOffsets.m, 'num', 0, 9, 1);
+    html += battleRow('Сдвиг ступени: тяжёлые', 'waves.classOffsets.h', b.waves.classOffsets.h, 'num', 0, 9, 1);
+    html += battleRow('Перезарядка игрока, сек', 'waves.playerCooldown', b.waves.playerCooldown, 'num', 0.05, 10, 0.01);
+    html += battleRow('Снарядов каждого типа', 'waves.ammoCount', b.waves.ammoCount, 'num', 1, 9999, 1);
+    html += battleRow('Пауза между врагами, сек', 'waves.spawnInterval', b.waves.spawnInterval, 'num', 0, 10, 0.1);
+    html += battleRow('Пауза между волнами, сек', 'waves.waveDelay', b.waves.waveDelay, 'num', 0, 60, 0.5);
+    html += battleRow('Рост очков за ступень', 'waves.pointGrowth', b.waves.pointGrowth, 'num', 0, 100, 0.05);
+    html += '</div>';
+    let topt = '';
+    for (let i = 0; i < b.tanks.length; i++) {
+      topt += '<option value="' + esc(b.tanks[i].id) + '"' + (b.tanks[i].id === b.waves.startTank ? ' selected' : '') + '>' +
+        esc(battleTankLabel(b.tanks[i])) + '</option>';
+    }
+    html += '<div class="form-row"><label>Стартовый танк</label><select data-battle="waves.startTank" data-kind="text">' + topt + '</select></div>';
+    html += '</details>';
+    battleFormEl.innerHTML = html;
+  }
+
+  function currentBattleTarget(key) {
+    const b = project.battle;
+    if (key === 'tank') return Shmel.Battle.tankById(b, battlePick.tank);
+    if (key === 'shell') return b.shells[battlePick.shell] || null;
+    if (key === 'enemy') return Shmel.Battle.enemyById(b, battlePick.enemy);
+    return null;
+  }
+
+  function onBattleEvent(e) {
+    const t = e.target;
+    if (!t || !t.dataset) return;
+    if (t.dataset.battlePick) {
+      if (e.type !== 'change') return;
+      battlePick[t.dataset.battlePick] = t.dataset.battlePick === 'shell' ? parseInt(t.value, 10) || 0 : t.value;
+      rebuildBattleForm();
+      return;
+    }
+    if (!t.dataset.battle) return;
+    if (!project.battle) project.battle = Shmel.Battle.defaults();
+    const path = t.dataset.battle.split('.');
+    const kind = t.dataset.kind || 'text';
+    if (path[0] === 'tank' || path[0] === 'shell' || path[0] === 'enemy') {
+      const target = currentBattleTarget(path[0]);
+      if (!target) return;
+      target[path[1]] = kind === 'num' ? parseFloat(t.value) : t.value;
+    } else if (path[0] === 'waves') {
+      if (path[1] === 'classOffsets') {
+        if (!project.battle.waves.classOffsets) project.battle.waves.classOffsets = {};
+        project.battle.waves.classOffsets[path[2]] = parseFloat(t.value);
+      } else {
+        project.battle.waves[path[1]] = kind === 'num' ? parseFloat(t.value) : t.value;
+      }
+    }
+    project.battle = Shmel.Battle.normalize(project.battle);
+    saveProject();
+    // Числовые поля чистим после ввода, списки и тексты не пересобираем.
+    if (e.type === 'change' && kind !== 'text') rebuildBattleForm();
+  }
+
+  tabBattleBtn.addEventListener('click', function () { setView('battle'); });
+  battleFormEl.addEventListener('input', onBattleEvent);
+  battleFormEl.addEventListener('change', onBattleEvent);
+  if (battleEnableBtn) {
+    battleEnableBtn.addEventListener('click', function () {
+      project.battle = Shmel.Battle.defaults();
+      saveProject();
+      rebuildBattleForm();
+      setStatus('Бой «Танчиков» включён');
+    });
+  }
+
   // ===== Запуск и смена игры =====
   let loopStarted = false;
   let loadToken = 0;
@@ -4993,6 +5221,7 @@
       rebuildRulesForm();
       if (viewMode === 'menu') rebuildMenuEditor();
       if (viewMode === 'garage') rebuildGarageForm();
+      if (viewMode === 'battle') rebuildBattleForm();
       if (!loopStarted) {
         loopStarted = true;
         requestAnimationFrame(loop);

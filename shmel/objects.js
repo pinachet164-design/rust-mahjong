@@ -365,6 +365,10 @@
       this.onEvent = o.onEvent || null;
       this.levels = o.levels && typeof o.levels === 'object' && !Array.isArray(o.levels)
         ? o.levels : {};
+      // Необязательный план волн: функция(wave, obj, p, world) → список имён
+      // блюпринтов врагов по порядку. Если задан, механика waves берёт врагов
+      // из него, а не из одного поля enemy.
+      this.wavePlan = typeof o.wavePlan === 'function' ? o.wavePlan : null;
 
       this.objects = [];       // объекты мира (исчезнувшие убираются в конце шага)
       this.fx = [];            // временные эффекты боя (вспышки, взрывы, следы)
@@ -1373,6 +1377,7 @@
       const cy = by + Math.sin(angle) * off;
       const overrides = { team: obj.team, angle: angle };
       if (p.damage !== undefined && !ammo) overrides.damage = p.damage;
+      if (p.pierce !== undefined) overrides.pierce = p.pierce;
       if (ammo) ammoTake(obj, ammo);
       if (bulletName) world.spawn(bulletName, cx, cy, overrides);
       world.emit('shoot', { obj: obj, x: cx, y: cy, angle: angle });
@@ -1456,9 +1461,11 @@
       const dmg = obj.damage !== undefined ? obj.damage
         : (p.damage === undefined ? 10 : p.damage);
       const kind = p.kind === 'ap' || p.kind === 'he' ? p.kind : 'normal';
-      const pierce = p.pierce === undefined
-        ? (kind === 'ap' ? 100 : 0)
-        : Math.max(0, Math.min(100, Number(p.pierce) || 0));
+      const pierce = obj.pierce !== undefined
+        ? Math.max(0, Math.min(100, Number(obj.pierce) || 0))
+        : p.pierce === undefined
+          ? (kind === 'ap' ? 100 : 0)
+          : Math.max(0, Math.min(100, Number(p.pierce) || 0));
       const splash = kind === 'he' && !obj.noSplash ? 1 : 0;
 
       for (let s = 0; s < steps; s++) {
@@ -1917,8 +1924,12 @@
   // Начать следующую волну: в очередь ставится count врагов.
   // false — блюпринт врага не задан или не найден.
   function startWave(obj, p, world) {
-    if (!p.enemy || !Blueprints.has(p.enemy)) return false;
     const st = obj.m.waves;
+    if (!p.enemy || !Blueprints.has(p.enemy)) return false;
+    // Список врагов из плана (бой «Танчиков»), если он задан.
+    var plan = world && typeof world.wavePlan === 'function'
+      ? world.wavePlan(st.wave + 1, obj, p, world) : null;
+    st.list = Array.isArray(plan) && plan.length ? plan.slice() : null;
     st.wave++;
     st.queue = Math.max(1, Math.floor(Number(p.count) || 3));
     st.spawnTimer = 0;
@@ -1954,10 +1965,11 @@
   }
 
   // Создать одного врага из очереди волны.
-  function spawnWaveEnemy(obj, p, world) {
-    if (!p.enemy || !Blueprints.has(p.enemy)) return false;
+  function spawnWaveEnemy(obj, p, world, typeName) {
+    const name = typeName || p.enemy;
+    if (!name || !Blueprints.has(name)) return false;
     const pos = pickSpawnPoint(obj, world);
-    const enemy = world.spawn(p.enemy, pos.x, pos.y);
+    const enemy = world.spawn(name, pos.x, pos.y);
     obj.m.waves.alive.push(enemy);
     return true;
   }
@@ -1980,7 +1992,7 @@
   Mechanics.define('waves', {
     init(obj, p) {
       obj.hidden = true;
-      obj.m.waves = { wave: 0, queue: 0, timer: 0, spawnTimer: 0, alive: [], phase: 'start' };
+      obj.m.waves = { wave: 0, queue: 0, list: null, timer: 0, spawnTimer: 0, alive: [], phase: 'start' };
     },
     update(obj, p, dt, world) {
       const st = obj.m.waves;
@@ -1995,6 +2007,16 @@
       if (st.phase === 'spawn') {
         st.spawnTimer -= dt;
         const interval = p.interval === undefined ? 0.5 : Math.max(0, Number(p.interval) || 0);
+        if (st.list) {
+          // Волна из плана: враги по одному из списка.
+          while (st.list.length > 0 && st.spawnTimer <= 0) {
+            const typeName = st.list.shift();
+            if (!spawnWaveEnemy(obj, p, world, typeName)) continue;
+            st.spawnTimer += interval;
+          }
+          if (st.list.length <= 0) st.phase = 'fight';
+          return;
+        }
         while (st.queue > 0 && st.spawnTimer <= 0) {
           if (!spawnWaveEnemy(obj, p, world)) { st.queue = 0; break; }
           st.queue--;

@@ -64,6 +64,7 @@
 <script src="../objects.js"></script>
 <script src="../save.js"></script>
 <script src="../garage.js"></script>
+<script src="../battle.js"></script>
 <script>
 (function () {
   'use strict';
@@ -252,6 +253,11 @@
     function saveProgress() {
       Shmel.Progress.save(progressKey, progress);
     }
+
+    // Бой «Танчиков»: танки, снаряды, враги и волны из project.battle.
+    // Если раздела нет — игра идёт как раньше, на одних механиках проекта.
+    const battle = project.battle ? Shmel.Battle.normalize(project.battle) : null;
+    const battleRuntime = battle ? Shmel.Battle.install(project, progress) : null;
 
     // Гараж: прокачка модулей и навыков за очки прогресса.
     let garage = null;
@@ -456,20 +462,31 @@
         joystick: joystick,
         camera: camera,
         levels: progress.levels,
+        wavePlan: battleRuntime ? battleRuntime.wavePlan : null,
         onEvent: function (name, data) {
           playScene.onEvent(name, data);
         }
       });
+      let hasWaveSpawner = false;
       for (let i = 0; i < entry.objects.length; i++) {
         const p = entry.objects[i];
         if (!Shmel.Blueprints.has(p.type)) continue;
         try {
           const ov = p.overrides && typeof p.overrides === 'object' && !Array.isArray(p.overrides)
             ? p.overrides : null;
-          world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2, null, ov);
+          const spawned = world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2, null, ov);
+          for (let j = 0; j < spawned.mechanics.length; j++) {
+            if (spawned.mechanics[j].params && spawned.mechanics[j].params.type === 'waves') hasWaveSpawner = true;
+          }
         } catch (err) {
           // Неизвестная механика — объект пропускаем.
         }
+      }
+      // Бой «Танчиков» без объекта волн на карте: ставим скрытый планировщик волн.
+      if (battleRuntime && !hasWaveSpawner) {
+        try {
+          world.spawn('tkWaves', map.width / 2, map.height / 2);
+        } catch (err) {}
       }
       if (keep) {
         world.score = keep.score || 0;
@@ -592,6 +609,11 @@
         } else if (name === 'destroyed') {
           const key = mechanicSound(data.obj, 'health', '');
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
+          // Очки за врага из настроек боя «Танчиков».
+          if (battleRuntime && data.obj && data.obj.data && data.obj.data.points && this.world) {
+            const pts = Math.max(0, Math.floor(Number(data.obj.data.points) || 0));
+            if (pts > 0) this.world.score += pts;
+          }
         } else if (name === 'levelup') {
           // Характеристика повышена (триггер с действием «повысить»): сохраняем прогресс.
           this.toast = { text: 'Улучшено: ' + (data.title || data.stat) + ' — уровень ' + data.level, time: 1.8 };
@@ -977,6 +999,8 @@
       menus: menus,
       audio: audio,
       project: project,
+      battle: battle,
+      battleRuntime: battleRuntime,
       progress: progress,
       progressKey: progressKey,
       garage: garage,
