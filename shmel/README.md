@@ -299,12 +299,15 @@ const garage = new Shmel.Garage(project.garage, {
   progress: progress,                         // объект Shmel.Progress
   stats: Shmel.Garage.collect(blueprints),     // характеристики из stats блюпринтов
   onUpgrade: function (stat, level, progress) {},
+  onBuy: null,                                 // своя покупка (сервер): сам тратит очки и меняет уровень
   onClose: function () {}
 });
 garage.open();
 garage.update(input, dt);   // работает и на паузе
 garage.render(renderer);
 garage.upgrade('engine');   // купить уровень характеристики (true — куплено)
+garage.notify('Нет очков'); // сообщение внизу экрана
+garage.refresh();           // пересобрать строки после внешних правок
 ```
 
 - Экран 640×360: слева «Модули», справа «Навыки», сверху заголовок и
@@ -318,7 +321,12 @@ garage.upgrade('engine');   // купить уровень характерис�
   умолчанию и очищают описание `project.garage`: `title`, `heading`,
   `background`, `headingColor`, `headingSize`, `textColor`, `mutedColor`,
   `rowColor`, `borderColor`, `buttonColor`, `buttonTextColor`, `buttonText`,
-  `closeText`, `pointsLabel`, `winPoints` (очков за победу, 50).
+  `lockedText` ('Закрыто'), `closeText`, `pointsLabel`, `winPoints` (очков за
+  победу, 50).
+- У характеристики можно задать `locked: true` — кнопка станет «Закрыто».
+  Если передан `onBuy(stat, level, progress)`, `Garage.upgrade()` не тратит
+  очки сам, а вызывает его и пересобирает строки (удобно для покупок через
+  сервер). `notify(text)` показывает сообщение, `refresh()` пересобирает строки.
 - Уровни и очки сохраняются в `progress` и переживают перезапуск. Новые
   значения характеристик применяются в новой игре или на новой карте.
 - На странице игры гараж открывается кнопкой меню с действием «Открыть

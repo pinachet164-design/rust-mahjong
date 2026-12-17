@@ -35,6 +35,7 @@
     buttonColor: '#2f6b3a',
     buttonTextColor: '#ffffff',
     buttonText: 'Улучшить',
+    lockedText: 'Закрыто',
     closeText: 'Назад',
     pointsLabel: 'Очки',
     winPoints: 50
@@ -106,6 +107,9 @@
     //   progress — объект прогресса (Shmel.Progress), хранит levels и points;
     //   stats — список характеристик (Garage.collect);
     //   onUpgrade(stat, level, progress) — после покупки уровня;
+    //   onBuy(stat, level, progress) — своя покупка (например, через сервер):
+    //     сам списывает очки и меняет уровень; если задан, Garage не тратит
+    //     очки сам, а только вызывает onBuy и пересобирает строки;
     //   onClose() — нажата кнопка «Назад».
     constructor(config, options) {
       const o = options || {};
@@ -116,6 +120,7 @@
       if (!isFinite(Number(this.progress.points))) this.progress.points = 0;
       this.stats = Array.isArray(o.stats) ? o.stats : [];
       this.onUpgrade = typeof o.onUpgrade === 'function' ? o.onUpgrade : null;
+      this.onBuy = typeof o.onBuy === 'function' ? o.onBuy : null;
       this.onClose = typeof o.onClose === 'function' ? o.onClose : null;
 
       this.visible = false;
@@ -158,6 +163,16 @@
     _setMessage(text) {
       this.message = text || '';
       this.messageTime = 2;
+    }
+
+    // Показать сообщение внизу экрана (для внешних покупок и подсказок).
+    notify(text) {
+      this._setMessage(text);
+    }
+
+    // Пересобрать строки (цены и замки могли измениться снаружи).
+    refresh() {
+      if (this.visible) this._buildRows();
     }
 
     // Собрать строки и кнопки «Улучшить» для двух колонок.
@@ -206,8 +221,10 @@
         : Math.max(1, Math.min(max, Number(stat.start) || 1));
       const cost = stat.cost === undefined ? 50 : Math.max(0, Number(stat.cost) || 0);
       const points = Math.max(0, Math.floor(Number(this.progress.points) || 0));
-      const can = level < max && points >= cost;
-      const text = level >= max ? 'Макс.' : (this.config.buttonText || 'Улучшить') + ' ' + cost;
+      const locked = !!stat.locked;
+      const can = !locked && level < max && points >= cost;
+      const text = locked ? (this.config.lockedText || 'Закрыто')
+        : level >= max ? 'Макс.' : (this.config.buttonText || 'Улучшить') + ' ' + cost;
       const self = this;
       return new Shmel.Button({
         x: x,
@@ -238,9 +255,19 @@
       if (!stat || !Array.isArray(stat.values) || stat.values.length === 0) return false;
       const max = stat.values.length;
       const level = Shmel.Progress.getLevel(this.progress, stat.id, stat.start, max);
+      if (stat.locked) {
+        this._setMessage((stat.title || stat.id) + ': ' + (this.config.lockedText || 'Закрыто'));
+        return false;
+      }
       if (level >= max) {
         this._setMessage((stat.title || stat.id) + ': максимальный уровень');
         return false;
+      }
+      // Своя покупка (например, через сервер): Garage сам очки не тратит.
+      if (this.onBuy) {
+        const ok = this.onBuy(stat, level + 1, this.progress);
+        this._buildRows();
+        return !!ok;
       }
       const cost = stat.cost === undefined ? 50 : Math.max(0, Math.floor(Number(stat.cost) || 0));
       if (!Shmel.Progress.spendPoints(this.progress, cost)) {
@@ -315,8 +342,12 @@
         });
         let line = 'Ур. ' + level + '/' + max + ' · ' + value;
         if (next !== null) line += ' → ' + next;
+        // Моноширинный шрифт: режем строку по ширине, чтобы не залезла на кнопку.
+        const lineFont = small ? 8 : 10;
+        const lineMax = Math.max(6, Math.floor((row.w - BTN_W - 22) / (lineFont * 0.6)));
+        if (line.length > lineMax) line = line.slice(0, lineMax - 1) + '…';
         r.text(line, row.x + 8, row.y + (small ? 14 : 20), {
-          font: (small ? 8 : 10) + 'px monospace',
+          font: lineFont + 'px monospace',
           color: c.mutedColor
         });
         row.button.render(r);
