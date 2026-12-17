@@ -147,7 +147,8 @@
       shoot: '../sounds/shoot.wav',
       pickup: '../sounds/pickup.wav',
       pause: '../sounds/pause.wav',
-      door: '../sounds/door.wav'
+      door: '../sounds/door.wav',
+      timeout: '../sounds/timeout.wav'
     };
     if (project.sounds && typeof project.sounds === 'object') {
       for (const key in project.sounds) {
@@ -429,6 +430,8 @@
           if (key && sounds[key]) audio.play(key, { volume: 0.8 });
         } else if (name === 'timeout') {
           if (!this.started || this.over) return;
+          const key = mechanicSound(data.obj, 'timer', 'timeout');
+          if (key && sounds[key]) audio.play(key, { volume: 0.8 });
           // Таймер вышел: «дожить до конца таймера» — победа, иначе поражение.
           this.finish(rules.win === 'timer' ? 'win' : 'lose');
         }

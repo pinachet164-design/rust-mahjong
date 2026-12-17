@@ -434,13 +434,15 @@
     shoot: 'Выстрел',
     pickup: 'Подбор',
     pause: 'Пауза',
-    door: 'Открытие двери'
+    door: 'Открытие двери',
+    timeout: 'Конец времени'
   };
   const DEFAULT_SOUNDS = {
     shoot: '../sounds/shoot.wav',
     pickup: '../sounds/pickup.wav',
     pause: '../sounds/pause.wav',
-    door: '../sounds/door.wav'
+    door: '../sounds/door.wav',
+    timeout: '../sounds/timeout.wav'
   };
 
   // Условия победы для вкладки «Правила».
@@ -523,7 +525,8 @@
         { key: 'x', label: 'X на экране', def: 8, min: 0, max: 640, step: 1 },
         { key: 'y', label: 'Y на экране', def: 72, min: 0, max: 360, step: 1 },
         { key: 'size', label: 'Размер текста', def: 16, min: 8, max: 48, step: 1 },
-        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' }
+        { key: 'color', label: 'Цвет текста', type: 'color', def: '#ffffff' },
+        { key: 'sound', label: 'Звук конца времени', type: 'sound', def: 'timeout' }
       ]
     },
     {

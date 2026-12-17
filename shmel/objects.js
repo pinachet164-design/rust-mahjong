@@ -570,7 +570,8 @@
   //   show  — показывать время на экране (true);
   //   x, y  — место надписи на экране в точках игры (8, 72);
   //   size  — размер текста (16);
-  //   color — цвет текста ('#ffffff').
+  //   color — цвет текста ('#ffffff');
+  //   sound — имя звука для события 'timeout' (по умолчанию 'timeout').
   function formatClock(seconds) {
     const total = Math.max(0, Math.floor(seconds));
     const m = Math.floor(total / 60);
