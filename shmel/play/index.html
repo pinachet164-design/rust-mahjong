@@ -85,8 +85,10 @@
   // Проект собирает конструктор (shmel/builder/index.html).
   const record = Shmel.Save.read('project');
   const project = record && record.data;
-  if (!project || !project.map || !Array.isArray(project.map.rows) ||
-      !project.blueprints || !project.level || !Array.isArray(project.level.objects)) {
+  const hasMaps = !!(project && Array.isArray(project.maps) && project.maps.length > 0 &&
+    project.maps[0] && Array.isArray(project.maps[0].rows));
+  if (!project || (!(project.map && Array.isArray(project.map.rows)) && !hasMaps) ||
+      !project.blueprints || (!hasMaps && (!project.level || !Array.isArray(project.level.objects)))) {
     showMessage('Игра ещё не собрана.<br><a href="../builder/index.html">Открыть конструктор</a>');
     return;
   }
@@ -128,7 +130,41 @@
       Shmel.Blueprints.define(name, project.blueprints[name]);
     }
 
-    const map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    // Карты игры: список project.maps или старая одна карта project.map.
+    function projectMaps() {
+      const list = [];
+      if (Array.isArray(project.maps)) {
+        for (let i = 0; i < project.maps.length; i++) {
+          const m = project.maps[i];
+          if (!m || !Array.isArray(m.rows)) continue;
+          list.push({
+            id: typeof m.id === 'string' && m.id ? m.id : 'map' + (i + 1),
+            title: typeof m.title === 'string' && m.title ? m.title : 'Карта',
+            rows: m.rows,
+            objects: Array.isArray(m.objects) ? m.objects : []
+          });
+        }
+      }
+      if (list.length === 0) {
+        list.push({
+          id: 'main', title: 'Основная',
+          rows: project.map.rows,
+          objects: Array.isArray(project.level.objects) ? project.level.objects : []
+        });
+      }
+      return list;
+    }
+    const maps = projectMaps();
+    let map = null;                  // TileMap текущей карты
+    let currentMapId = maps[0].id;
+
+    function findMap(id) {
+      for (let i = 0; i < maps.length; i++) {
+        if (maps[i].id === id) return maps[i];
+      }
+      return null;
+    }
+
     const canvas = document.getElementById('screen');
     const renderer = new Shmel.Renderer(canvas, WIDTH, HEIGHT);
     const input = new Shmel.Input(canvas, renderer);
@@ -346,74 +382,106 @@
       }
     }
 
-    const playScene = {
-      enter: function () {
-        const self = this;
-        this.world = new Shmel.World({
-          map: map,
-          input: input,
-          joystick: joystick,
-          camera: camera,
-          onEvent: function (name, data) {
-            self.onEvent(name, data);
-          }
-        });
+    // Собрать мир для карты: стены, объекты, сохранённые очки и жизни.
+    function buildWorld(entry, keep) {
+      map = new Shmel.TileMap({ rows: entry.rows, tileSize: TILE });
+      currentMapId = entry.id;
+      const world = new Shmel.World({
+        map: map,
+        input: input,
+        joystick: joystick,
+        camera: camera,
+        onEvent: function (name, data) {
+          playScene.onEvent(name, data);
+        }
+      });
+      for (let i = 0; i < entry.objects.length; i++) {
+        const p = entry.objects[i];
+        if (!Shmel.Blueprints.has(p.type)) continue;
+        try {
+          world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
+        } catch (err) {
+          // Неизвестная механика — объект пропускаем.
+        }
+      }
+      if (keep) {
+        world.score = keep.score || 0;
+        const pl = world.player;
+        if (pl && keep.hp !== undefined && pl.hp !== undefined) {
+          pl.hp = Math.min(pl.maxHp, keep.hp);
+        }
+      }
+      if (window.ShmelPlay) window.ShmelPlay.map = map;
+      return world;
+    }
 
-        // Все объекты из расстановки конструктора.
-        for (let i = 0; i < project.level.objects.length; i++) {
-          const p = project.level.objects[i];
-          if (!Shmel.Blueprints.has(p.type)) continue;
-          try {
-            this.world.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
-          } catch (err) {
-            // Неизвестная механика — объект пропускаем.
+    // Пересчитать цели для победы на текущей карте.
+    function refreshTargets() {
+      const sc = playScene;
+      const world = sc.world;
+      sc.enemyTotal = 0;
+      sc.pickupTotal = 0;
+      sc.hasCountdown = false;
+      sc.hasWaves = false;
+      sc.hasTurret = false;
+      for (let i = 0; i < world.objects.length; i++) {
+        const ms = world.objects[i].mechanics || [];
+        for (let j = 0; j < ms.length; j++) {
+          const params = ms[j].params || {};
+          if (params.type === 'pickup') sc.pickupTotal++;
+          if (params.type === 'timer' && params.mode !== 'up') sc.hasCountdown = true;
+          if (params.type === 'waves') sc.hasWaves = true;
+        }
+      }
+      const player = world.player;
+      if (player) {
+        // Цели для победы: объекты чужой команды с механикой health.
+        for (let i = 0; i < world.objects.length; i++) {
+          const o = world.objects[i];
+          if (o !== player && o.hp !== undefined && o.team && player.team && o.team !== player.team) {
+            sc.enemyTotal++;
           }
         }
+        for (let j = 0; j < player.mechanics.length; j++) {
+          if (player.mechanics[j].params && player.mechanics[j].params.type === 'turret') {
+            sc.hasTurret = true;
+          }
+        }
+        camera.follow(player.x + player.w / 2, player.y + player.h / 2, map.width, map.height);
+      } else {
+        camera.set(0, 0, map.width, map.height);
+      }
+      fireButton.visible = !!player;
+    }
 
+    // Перейти на другую карту: очки и жизни игрока сохраняются.
+    function changeMap(id) {
+      const entry = findMap(id);
+      if (!entry) return false;
+      const old = playScene.world;
+      const keep = old ? {
+        score: old.score,
+        hp: old.player && old.player.alive ? old.player.hp : undefined
+      } : null;
+      playScene.world = buildWorld(entry, keep);
+      playScene.pendingMap = '';
+      refreshTargets();
+      playScene.toast = { text: entry.title || entry.id, time: 1.2 };
+      return true;
+    }
+
+    const playScene = {
+      enter: function () {
+        this.world = buildWorld(maps[0], null);
         this.over = false;
         this.result = '';
         this.toast = null;
-        this.enemyTotal = 0;
-        this.pickupTotal = 0;
-        this.hasCountdown = false;
-        this.hasWaves = false;
+        this.pendingMap = '';
         this.started = skipMain || !(menus && menus.has('main'));
         skipMain = false;
         if (menus) menus.close();
         if (!this.started) menus.show('main');
-
-        // Цели для победы: предметы и таймер с обратным отсчётом.
-        for (let i = 0; i < this.world.objects.length; i++) {
-          const ms = this.world.objects[i].mechanics || [];
-          for (let j = 0; j < ms.length; j++) {
-            const params = ms[j].params || {};
-            if (params.type === 'pickup') this.pickupTotal++;
-            if (params.type === 'timer' && params.mode !== 'up') this.hasCountdown = true;
-            if (params.type === 'waves') this.hasWaves = true;
-          }
-        }
-
-        const player = this.world.player;
-        this.hasTurret = false;
-        if (player) {
-          // Цели для победы: объекты чужой команды с механикой health.
-          for (let i = 0; i < this.world.objects.length; i++) {
-            const o = this.world.objects[i];
-            if (o !== player && o.hp !== undefined && o.team && player.team && o.team !== player.team) {
-              this.enemyTotal++;
-            }
-          }
-          for (let j = 0; j < player.mechanics.length; j++) {
-            if (player.mechanics[j].params && player.mechanics[j].params.type === 'turret') {
-              this.hasTurret = true;
-            }
-          }
-          camera.follow(player.x + player.w / 2, player.y + player.h / 2, map.width, map.height);
-        } else {
-          camera.set(0, 0, map.width, map.height);
-        }
-
-        fireButton.visible = !!player;
+        refreshTargets();
         joystick.reset();
         fireButton.reset();
         pauseButton.reset();
@@ -454,6 +522,24 @@
           // «Пройти N волн»: после последней волны игра заканчивается победой.
           if (!this.started || this.over) return;
           if (rules.win === 'waves' && data.wave >= rules.waves) this.finish('win');
+        } else if (name === 'goto') {
+          // Портал или триггер с действием «перейти на карту».
+          if (!this.started || this.over) return;
+          if (data && data.map) this.pendingMap = data.map;
+        } else if (name === 'trigger') {
+          // Событие → действие: сообщение, очки, лечение, победа или поражение.
+          if (!this.started || this.over) return;
+          if (data.action === 'message' && data.text) {
+            this.toast = { text: data.text, time: 1.6 };
+          } else if (data.action === 'score' && data.score) {
+            this.toast = { text: '+' + data.score + ' очков', time: 1.4 };
+          } else if (data.action === 'heal' && data.heal) {
+            this.toast = { text: '+' + data.heal + ' жизней', time: 1.4 };
+          } else if (data.action === 'win') {
+            this.finish('win');
+          } else if (data.action === 'lose') {
+            this.finish('lose');
+          }
         } else if (name === 'timeout') {
           if (!this.started || this.over) return;
           const key = mechanicSound(data.obj, 'timer', 'timeout');
@@ -517,6 +603,17 @@
         this.world.fireDown = input.isDown('Space') || mouseFire || fireButton.isPressed();
 
         this.world.update(dt);
+
+        // Переход на другую карту откладывается до конца шага мира.
+        if (this.pendingMap) {
+          const target = this.pendingMap;
+          this.pendingMap = '';
+          if (!changeMap(target)) {
+            this.toast = { text: 'Карта не найдена: ' + target, time: 1.6 };
+          }
+          return;
+        }
+        if (this.over) return;
 
         const p = this.world.player;
         if (p) {
@@ -695,7 +792,9 @@
       pauseButton: pauseButton,
       menus: menus,
       audio: audio,
-      project: project
+      project: project,
+      getMapId: function () { return currentMapId; },
+      getMaps: function () { return maps; }
     };
     game.switchScene('play');
     game.start();

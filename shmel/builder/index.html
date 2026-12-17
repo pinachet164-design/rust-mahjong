@@ -46,6 +46,8 @@
   .projectbar .spacer { flex: 1; }
   #project-select { min-width: 150px; }
   #project-title { width: 180px; }
+  #map-select { min-width: 150px; }
+  #map-title { width: 150px; }
   .hidden-file { display: none; }
   .sound-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
   .sound-item {
@@ -273,6 +275,13 @@
 
 <main id="map-view" class="layout">
   <section class="map-panel">
+    <div class="toolbar">
+      <span class="label">Карта:</span>
+      <select id="map-select" title="Карта для правки"></select>
+      <input id="map-title" type="text" maxlength="40" title="Название карты" placeholder="Название карты">
+      <button id="new-map" type="button">+ Карта</button>
+      <button id="delete-map" class="danger" type="button">Удалить карту</button>
+    </div>
     <div class="toolbar">
       <span class="label">Кисть:</span>
       <button id="tool-object" class="active" type="button">Объект</button>
@@ -575,11 +584,71 @@
     },
     {
       type: 'spawnpoint', title: 'Точка появления врагов', fields: []
+    },
+    {
+      type: 'portal', title: 'Портал (переход на карту)', fields: [
+        { key: 'map', label: 'Карта, куда вести', type: 'map', def: 'main' },
+        { key: 'hidden', label: 'Скрыть объект в игре', type: 'checkbox', def: false }
+      ]
+    },
+    {
+      type: 'trigger', title: 'Событие → действие', fields: [
+        {
+          key: 'event', label: 'Событие', type: 'select', def: 'touch',
+          options: [
+            ['touch', 'игрок коснулся объекта'],
+            ['time', 'прошло время'],
+            ['destroyed', 'объект уничтожен'],
+            ['enemyKilled', 'убит враг'],
+            ['pickup', 'собран предмет'],
+            ['waveclear', 'волна очищена'],
+            ['shoot', 'игрок выстрелил']
+          ]
+        },
+        { key: 'once', label: 'Сработать один раз', type: 'checkbox', def: true },
+        {
+          key: 'after', label: 'Через сколько секунд', def: 5, min: 0.1, max: 3600, step: 0.5,
+          when: function (m) { return (m.event || 'touch') === 'time'; }
+        },
+        { key: 'hidden', label: 'Скрыть объект в игре', type: 'checkbox', def: false },
+        {
+          key: 'action', label: 'Действие', type: 'select', def: 'message',
+          options: [
+            ['map', 'перейти на карту'],
+            ['spawn', 'создать объект'],
+            ['score', 'дать очки'],
+            ['heal', 'вылечить игрока'],
+            ['message', 'показать текст'],
+            ['win', 'победа'],
+            ['lose', 'поражение']
+          ]
+        },
+        {
+          key: 'map', label: 'Карта', type: 'map', def: 'main',
+          when: function (m) { return (m.action || 'message') === 'map'; }
+        },
+        {
+          key: 'blueprint', label: 'Объект (блюпринт)', type: 'blueprint', def: '',
+          when: function (m) { return (m.action || 'message') === 'spawn'; }
+        },
+        {
+          key: 'score', label: 'Очки', def: 10, min: 0, max: 100000, step: 1,
+          when: function (m) { return (m.action || 'message') === 'score'; }
+        },
+        {
+          key: 'heal', label: 'Жизни', def: 10, min: 0, max: 100000, step: 1,
+          when: function (m) { return (m.action || 'message') === 'heal'; }
+        },
+        {
+          key: 'text', label: 'Текст сообщения', type: 'text', def: '',
+          when: function (m) { return (m.action || 'message') === 'message'; }
+        }
+      ]
     }
   ];
 
   // Порядок, в котором «+ Добавить механику» подбирает тип.
-  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'player'];
+  const ADD_ORDER = ['health', 'patrol', 'turret', 'shoot', 'pickup', 'bullet', 'door', 'timer', 'hudscore', 'waves', 'spawnpoint', 'portal', 'trigger', 'player'];
 
   function mechanicDef(type) {
     for (let i = 0; i < MECHANICS.length; i++) {
@@ -694,6 +763,48 @@
 
   // ===== Проект по умолчанию (танковое демо) =====
   function defaultProject() {
+    const mainRows = [
+      '########################',
+      '#......................#',
+      '#......................#',
+      '#......####....####....#',
+      '#......#..........#....#',
+      '#......#..........#....#',
+      '#......................#',
+      '#..........##..........#',
+      '#..........##..........#',
+      '#......................#',
+      '#....####......####....#',
+      '#......................#',
+      '#......................#',
+      '########################'
+    ];
+    const mainObjects = [
+      { type: 'playerTank', col: 3, row: 2 },
+      { type: 'enemyTank', col: 14, row: 6 },
+      { type: 'enemyTank', col: 4, row: 11 },
+      { type: 'star', col: 10, row: 1 },
+      { type: 'star', col: 20, row: 5 },
+      { type: 'star', col: 11, row: 12 },
+      { type: 'portalCave', col: 20, row: 11 }
+    ];
+    const caveRows = [
+      '################',
+      '#..............#',
+      '#..............#',
+      '#....####......#',
+      '#..............#',
+      '#..............#',
+      '#..............#',
+      '#..............#',
+      '#..............#',
+      '################'
+    ];
+    const caveObjects = [
+      { type: 'playerTank', col: 2, row: 2 },
+      { type: 'star', col: 11, row: 2 },
+      { type: 'portal', col: 13, row: 2 }
+    ];
     return {
       version: 1,
       title: 'Танки',
@@ -706,24 +817,12 @@
         star: '../tanks/star.png'
       },
       sounds: Object.assign({}, DEFAULT_SOUNDS),
-      map: {
-        rows: [
-          '########################',
-          '#......................#',
-          '#......................#',
-          '#......####....####....#',
-          '#......#..........#....#',
-          '#......#..........#....#',
-          '#......................#',
-          '#..........##..........#',
-          '#..........##..........#',
-          '#......................#',
-          '#....####......####....#',
-          '#......................#',
-          '#......................#',
-          '########################'
-        ]
-      },
+      maps: [
+        { id: 'main', title: 'Основная', rows: mainRows, objects: mainObjects },
+        { id: 'cave', title: 'Подземелье', rows: caveRows, objects: caveObjects }
+      ],
+      map: { rows: mainRows.slice() },
+      level: { objects: mainObjects.map(function (o) { return Object.assign({}, o); }) },
       blueprints: {
         playerTank: {
           title: 'Танк игрока',
@@ -786,26 +885,41 @@
           mechanics: [
             { type: 'waves', enemy: 'enemyTank', count: 3, interval: 0.5, delay: 3 }
           ]
+        },
+        portal: {
+          title: 'Портал (назад)',
+          image: '',
+          color: '#4fd6ff',
+          size: 24,
+          mechanics: [
+            { type: 'portal', map: 'main' }
+          ]
+        },
+        portalCave: {
+          title: 'Портал в подземелье',
+          image: '',
+          color: '#4fd6ff',
+          size: 24,
+          mechanics: [
+            { type: 'portal', map: 'cave' }
+          ]
+        },
+        triggerZone: {
+          title: 'Триггер (событие → действие)',
+          image: '',
+          color: '#ffcc33',
+          size: 24,
+          mechanics: [
+            { type: 'trigger', event: 'touch', once: true, action: 'message', text: 'Сработало!' }
+          ]
         }
-      },
-      level: {
-        objects: [
-          { type: 'playerTank', col: 3, row: 2 },
-          { type: 'enemyTank', col: 14, row: 6 },
-          { type: 'enemyTank', col: 4, row: 11 },
-          { type: 'star', col: 10, row: 1 },
-          { type: 'star', col: 20, row: 5 },
-          { type: 'star', col: 11, row: 12 }
-        ]
       }
     };
   }
 
-  function isValidProject(p) {
-    if (!p || typeof p !== 'object') return false;
-    if (!p.map || !Array.isArray(p.map.rows)) return false;
-    const rows = p.map.rows;
-    if (rows.length < MIN_ROWS || rows.length > MAX_ROWS) return false;
+  // Подходит ли набор строк для карты: размер и только стены/пол.
+  function validMapRows(rows) {
+    if (!Array.isArray(rows) || rows.length < MIN_ROWS || rows.length > MAX_ROWS) return false;
     const cols = String(rows[0]).length;
     if (cols < MIN_COLS || cols > MAX_COLS) return false;
     for (let r = 0; r < rows.length; r++) {
@@ -813,8 +927,18 @@
       if (line.length !== cols) return false;
       if (!/^[#.]+$/.test(line)) return false;
     }
+    return true;
+  }
+
+  function isValidProject(p) {
+    if (!p || typeof p !== 'object') return false;
+    if (Array.isArray(p.maps) && p.maps.length) {
+      if (!validMapRows(p.maps[0] && p.maps[0].rows)) return false;
+    } else if (!p.map || !validMapRows(p.map.rows)) {
+      return false;
+    }
     if (!p.blueprints || typeof p.blueprints !== 'object') return false;
-    if (!p.level || !Array.isArray(p.level.objects)) return false;
+    if (!Array.isArray(p.maps) && (!p.level || !Array.isArray(p.level.objects))) return false;
     if (!p.images || typeof p.images !== 'object') p.images = {};
     if (!p.sounds || typeof p.sounds !== 'object' || Array.isArray(p.sounds)) p.sounds = {};
     return true;
@@ -825,8 +949,47 @@
   function sanitizeProject(p) {
     if (!isValidProject(p)) return null;
     if (!p.title) p.title = 'Без названия';
-    const cols = p.map.rows[0].length;
-    const rowsCount = p.map.rows.length;
+
+    // Карты игры: список p.maps [{ id, title, rows, objects }]. Старые проекты
+    // с одной картой (p.map и p.level) переводятся в список из одной карты.
+    const maps = [];
+    if (Array.isArray(p.maps)) {
+      for (let i = 0; i < p.maps.length; i++) {
+        const m = p.maps[i];
+        if (!m || typeof m !== 'object' || !validMapRows(m.rows)) continue;
+        let id = typeof m.id === 'string' && m.id ? m.id : 'map' + (i + 1);
+        let k = 2;
+        while (maps.some(function (x) { return x.id === id; })) id = id + '_' + (k++);
+        const mc = m.rows[0].length;
+        const mr = m.rows.length;
+        const objects = (Array.isArray(m.objects) ? m.objects : []).filter(function (o) {
+          return o && typeof o.type === 'string' &&
+            typeof o.col === 'number' && typeof o.row === 'number' &&
+            o.col >= 0 && o.row >= 0 && o.col < mc && o.row < mr;
+        }).map(function (o) { return Object.assign({}, o); });
+        maps.push({
+          id: id,
+          title: typeof m.title === 'string' && m.title ? m.title : 'Карта ' + (maps.length + 1),
+          rows: m.rows.slice(),
+          objects: objects
+        });
+      }
+    }
+    if (maps.length === 0 && p.map && validMapRows(p.map.rows)) {
+      const mc = p.map.rows[0].length;
+      const mr = p.map.rows.length;
+      const objects = (p.level && Array.isArray(p.level.objects) ? p.level.objects : []).filter(function (o) {
+        return o && typeof o.type === 'string' &&
+          typeof o.col === 'number' && typeof o.row === 'number' &&
+          o.col >= 0 && o.row >= 0 && o.col < mc && o.row < mr;
+      }).map(function (o) { return Object.assign({}, o); });
+      maps.push({ id: 'main', title: 'Основная', rows: p.map.rows.slice(), objects: objects });
+    }
+    if (maps.length === 0) return null;
+    p.maps = maps;
+    // Для совместимости: project.map и project.level — копия основной карты.
+    p.map = { rows: maps[0].rows.slice() };
+    p.level = { objects: maps[0].objects.map(function (o) { return Object.assign({}, o); }) };
 
     // Правила игры: старым играм — победа «уничтожить всех врагов».
     if (!p.rules || typeof p.rules !== 'object' || Array.isArray(p.rules)) p.rules = defaultRules();
@@ -892,11 +1055,6 @@
       if (!bp || typeof bp !== 'object') return null;
       if (!Array.isArray(bp.mechanics)) bp.mechanics = [];
     }
-    p.level.objects = p.level.objects.filter(function (o) {
-      return o && typeof o.type === 'string' &&
-        typeof o.col === 'number' && typeof o.row === 'number' &&
-        o.col >= 0 && o.row >= 0 && o.col < cols && o.row < rowsCount;
-    });
     return p;
   }
 
@@ -915,8 +1073,16 @@
       mapRows.push(line);
     }
     demo.title = title || 'Новая игра';
-    demo.map.rows = mapRows;
-    demo.level.objects = [{ type: 'playerTank', col: 2, row: 2 }];
+    demo.maps = [{ id: 'main', title: 'Основная', rows: mapRows, objects: [{ type: 'playerTank', col: 2, row: 2 }] }];
+    demo.map = { rows: mapRows.slice() };
+    demo.level = { objects: [{ type: 'playerTank', col: 2, row: 2 }] };
+    // Портал или триггер, ведущий на карту, которой нет в новой игре, ведёт на основную.
+    for (const name in demo.blueprints) {
+      const ms = demo.blueprints[name].mechanics || [];
+      for (let i = 0; i < ms.length; i++) {
+        if ((ms[i].type === 'portal' || ms[i].type === 'trigger') && ms[i].map && ms[i].map !== 'main') ms[i].map = 'main';
+      }
+    }
     return demo;
   }
 
@@ -997,6 +1163,26 @@
   let tool = 'object';                 // 'object' | 'wall' | 'floor'
   let map = null;
   let previewWorld = null;
+  let activeMapId = 'main';          // какая карта открыта в редакторе
+
+  // Текущая карта из списка project.maps.
+  function curMap() {
+    const maps = project.maps || [];
+    for (let i = 0; i < maps.length; i++) {
+      if (maps[i].id === activeMapId) return maps[i];
+    }
+    return maps[0] || null;
+  }
+
+  // project.map и project.level — копия основной карты для старых страниц игры.
+  function mirrorMainMap() {
+    if (!Array.isArray(project.maps) || project.maps.length === 0) return;
+    const main = project.maps[0];
+    project.map = { rows: main.rows.slice() };
+    project.level = {
+      objects: main.objects.map(function (o) { return Object.assign({}, o); })
+    };
+  }
   let renderer = null;
   let input = null;
   let canvas = null;
@@ -1059,6 +1245,10 @@
   const heightPlus = document.getElementById('height-plus');
   const widthValue = document.getElementById('width-value');
   const heightValue = document.getElementById('height-value');
+  const mapSelect = document.getElementById('map-select');
+  const mapTitleInput = document.getElementById('map-title');
+  const newMapBtn = document.getElementById('new-map');
+  const deleteMapBtn = document.getElementById('delete-map');
   const undoMapBtn = document.getElementById('undo-map');
   const redoMapBtn = document.getElementById('redo-map');
   const blueprintListEl = document.getElementById('blueprint-list');
@@ -1078,6 +1268,7 @@
   }
 
   function saveProject() {
+    mirrorMainMap();
     const ok1 = Shmel.Save.write('project:' + activeId, project);
     const ok2 = Shmel.Save.write('project', project);
     for (let i = 0; i < library.projects.length; i++) {
@@ -1093,7 +1284,7 @@
 
   // ===== Карта и предпросмотр =====
   function initMap() {
-    map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    map = new Shmel.TileMap({ rows: curMap().rows, tileSize: TILE });
     canvas = document.getElementById('map-canvas');
     renderer = new Shmel.Renderer(canvas, map.width, map.height, { fit: false });
     input = new Shmel.Input(canvas, renderer);
@@ -1108,8 +1299,98 @@
   }
 
   function reloadMap() {
-    map = new Shmel.TileMap({ rows: project.map.rows, tileSize: TILE });
+    map = new Shmel.TileMap({ rows: curMap().rows, tileSize: TILE });
     resizeCanvas();
+  }
+
+  // Список карт над картой: выбор, название, новая карта, удаление.
+  function rebuildMapSelect() {
+    let html = '';
+    const cm = curMap();
+    for (let i = 0; i < project.maps.length; i++) {
+      const m = project.maps[i];
+      html += '<option value="' + esc(m.id) + '"' +
+        (cm && m.id === cm.id ? ' selected' : '') + '>' +
+        esc((m.title || 'Карта') + ' (' + m.id + ')') + '</option>';
+    }
+    mapSelect.innerHTML = html;
+    if (cm) mapTitleInput.value = cm.title || '';
+    deleteMapBtn.disabled = project.maps.length <= 1;
+  }
+
+  function switchMap(id) {
+    let found = false;
+    for (let i = 0; i < project.maps.length; i++) {
+      if (project.maps[i].id === id) found = true;
+    }
+    if (!found) return;
+    activeMapId = id;
+    resetHistory();
+    reloadMap();
+    updateSizeButtons();
+    rebuildPreview();
+    rebuildMapSelect();
+    saveProject();
+    setStatus('Карта: ' + (curMap().title || activeMapId));
+  }
+
+  function nextMapId() {
+    let n = 1;
+    while (project.maps.some(function (m) { return m.id === 'map' + n; })) n++;
+    return 'map' + n;
+  }
+
+  function createMap() {
+    const id = nextMapId();
+    const cols = 20;
+    const rowsCount = 12;
+    const rows = [];
+    for (let r = 0; r < rowsCount; r++) {
+      let line = '';
+      for (let c = 0; c < cols; c++) {
+        const border = r === 0 || r === rowsCount - 1 || c === 0 || c === cols - 1;
+        line += border ? '#' : '.';
+      }
+      rows.push(line);
+    }
+    const title = 'Карта ' + (project.maps.length + 1);
+    project.maps.push({ id: id, title: title, rows: rows, objects: [] });
+    activeMapId = id;
+    resetHistory();
+    reloadMap();
+    updateSizeButtons();
+    rebuildPreview();
+    rebuildMapSelect();
+    saveProject();
+    setStatus('Создана карта: ' + title);
+  }
+
+  function deleteMap() {
+    if (project.maps.length <= 1) return;
+    const cm = curMap();
+    if (!cm) return;
+    if (!window.confirm('Удалить карту «' + (cm.title || cm.id) + '»? Объекты на ней исчезнут.')) return;
+    const removedId = cm.id;
+    project.maps = project.maps.filter(function (m) { return m.id !== removedId; });
+    // Портал или триггер, ведущий на удалённую карту, переводим на основную.
+    const mainId = project.maps[0].id;
+    for (const name in project.blueprints) {
+      const ms = project.blueprints[name].mechanics || [];
+      for (let i = 0; i < ms.length; i++) {
+        if ((ms[i].type === 'portal' || ms[i].type === 'trigger') && ms[i].map === removedId) {
+          ms[i].map = mainId;
+        }
+      }
+    }
+    activeMapId = mainId;
+    resetHistory();
+    reloadMap();
+    updateSizeButtons();
+    rebuildPreview();
+    rebuildMapSelect();
+    rebuildForm();
+    saveProject();
+    setStatus('Карта удалена');
   }
 
   // Завести блюпринты проекта в движок и собрать мир для предпросмотра.
@@ -1119,8 +1400,9 @@
       Shmel.Blueprints.define(name, project.blueprints[name]);
     }
     previewWorld = new Shmel.World({ map: map });
-    for (let i = 0; i < project.level.objects.length; i++) {
-      const p = project.level.objects[i];
+    const objects = curMap().objects;
+    for (let i = 0; i < objects.length; i++) {
+      const p = objects[i];
       if (!project.blueprints[p.type]) continue;
       try {
         const spawned = previewWorld.spawn(p.type, p.col * TILE + TILE / 2, p.row * TILE + TILE / 2);
@@ -1178,9 +1460,10 @@
   // Снимок карты и расставленных объектов. Блюпринты в снимок не входят:
   // их правки не отменяются и не должны затираться отменой карты.
   function captureMapState() {
+    const cm = curMap();
     return {
-      rows: project.map.rows.slice(),
-      objects: project.level.objects.map(function (o) { return Object.assign({}, o); })
+      rows: cm.rows.slice(),
+      objects: cm.objects.map(function (o) { return Object.assign({}, o); })
     };
   }
 
@@ -1207,8 +1490,9 @@
   function applyMapState(state) {
     const valid = Object.create(null);
     for (const name in project.blueprints) valid[name] = true;
-    project.map.rows = state.rows.slice();
-    project.level.objects = state.objects.filter(function (o) {
+    const cm = curMap();
+    cm.rows = state.rows.slice();
+    cm.objects = state.objects.filter(function (o) {
       return valid[o.type];
     }).map(function (o) { return Object.assign({}, o); });
     reloadMap();
@@ -1248,29 +1532,32 @@
 
   // ===== Работа с картой =====
   function setCell(row, col, ch) {
-    const line = project.map.rows[row];
-    project.map.rows[row] = line.substring(0, col) + ch + line.substring(col + 1);
+    const cm = curMap();
+    const line = cm.rows[row];
+    cm.rows[row] = line.substring(0, col) + ch + line.substring(col + 1);
   }
 
   function removeObjectAt(col, row) {
-    const before = project.level.objects.length;
-    project.level.objects = project.level.objects.filter(function (o) {
+    const cm = curMap();
+    const before = cm.objects.length;
+    cm.objects = cm.objects.filter(function (o) {
       return !(o.col === col && o.row === row);
     });
-    return project.level.objects.length !== before;
+    return cm.objects.length !== before;
   }
 
   function applyTool(col, row, defer) {
     let changed = false;
+    const cm = curMap();
 
     if (tool === 'wall') {
-      if (project.map.rows[row][col] !== '#') {
+      if (cm.rows[row][col] !== '#') {
         setCell(row, col, '#');
         changed = true;
       }
       if (removeObjectAt(col, row)) changed = true;
     } else if (tool === 'floor') {
-      if (project.map.rows[row][col] !== '.') {
+      if (cm.rows[row][col] !== '.') {
         setCell(row, col, '.');
         changed = true;
       }
@@ -1278,13 +1565,13 @@
     } else {
       const bp = project.blueprints[selectedName];
       if (!bp) return;
-      if (project.map.rows[row][col] === '#') {
+      if (cm.rows[row][col] === '#') {
         setCell(row, col, '.');
         changed = true;
       }
       const isPlayer = hasMechanic(bp, 'player');
-      const before = project.level.objects.length;
-      project.level.objects = project.level.objects.filter(function (o) {
+      const before = cm.objects.length;
+      cm.objects = cm.objects.filter(function (o) {
         if (o.col === col && o.row === row) return false;
         if (isPlayer) {
           const other = project.blueprints[o.type];
@@ -1292,8 +1579,8 @@
         }
         return true;
       });
-      if (project.level.objects.length !== before) changed = true;
-      project.level.objects.push({ type: selectedName, col: col, row: row });
+      if (cm.objects.length !== before) changed = true;
+      cm.objects.push({ type: selectedName, col: col, row: row });
       changed = true;
     }
 
@@ -1364,17 +1651,18 @@
     const newRows = Math.max(MIN_ROWS, Math.min(MAX_ROWS, oldRows + dr));
     if (newCols === oldCols && newRows === oldRows) return;
     const before = captureMapState();
+    const cm = curMap();
 
     const next = [];
     for (let r = 0; r < newRows; r++) {
       let line = '';
       for (let c = 0; c < newCols; c++) {
-        line += (r < oldRows && c < oldCols) ? project.map.rows[r][c] : '.';
+        line += (r < oldRows && c < oldCols) ? cm.rows[r][c] : '.';
       }
       next.push(line);
     }
-    project.map.rows = next;
-    project.level.objects = project.level.objects.filter(function (o) {
+    cm.rows = next;
+    cm.objects = cm.objects.filter(function (o) {
       return o.col < newCols && o.row < newRows;
     });
 
@@ -1465,6 +1753,7 @@
       html += '<div class="mechanic-fields">';
       for (let f = 0; f < def.fields.length; f++) {
         const field = def.fields[f];
+        if (field.when && !field.when(m)) continue;
         const value = m[field.key] !== undefined ? m[field.key] : field.def;
         html += '<label class="field"><span>' + esc(field.label) + '</span>';
         if (field.type === 'checkbox') {
@@ -1486,6 +1775,18 @@
             html += '<option value="' + esc(name) + '"' +
               (String(value) === name ? ' selected' : '') + '>' +
               esc((b.title || name) + ' (' + name + ')') + '</option>';
+          }
+          html += '</select>';
+        } else if (field.type === 'map') {
+          html += '<select data-mech="' + i + '" data-key="' + esc(field.key) + '">';
+          for (let k = 0; k < project.maps.length; k++) {
+            const mm = project.maps[k];
+            html += '<option value="' + esc(mm.id) + '"' +
+              (String(value) === mm.id ? ' selected' : '') + '>' +
+              esc((mm.title || 'Карта') + ' (' + mm.id + ')') + '</option>';
+          }
+          if (value && !project.maps.some(function (mm) { return mm.id === value; })) {
+            html += '<option value="' + esc(value) + '" selected>' + esc(value) + ' (нет карты)</option>';
           }
           html += '</select>';
         } else if (field.type === 'sound') {
@@ -1729,7 +2030,7 @@
       if (t.type === 'checkbox') {
         m[key] = t.checked;
       } else if (field && (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound' ||
-          field.type === 'text' || field.type === 'color')) {
+          field.type === 'text' || field.type === 'color' || field.type === 'map')) {
         m[key] = t.value;
       } else {
         const v = parseFloat(t.value);
@@ -1737,6 +2038,8 @@
       }
       saveProject();
       rebuildPreview();
+      // У триггера поля зависят от события и действия — форма пересобирается.
+      if (m.type === 'trigger' && (key === 'event' || key === 'action')) rebuildForm();
     }
   }
 
@@ -1824,9 +2127,11 @@
     const title = project.blueprints[selectedName].title || selectedName;
     if (!window.confirm('Удалить блюпринт «' + title + '»? Объекты на карте тоже исчезнут.')) return;
     delete project.blueprints[selectedName];
-    project.level.objects = project.level.objects.filter(function (o) {
-      return o.type !== selectedName;
-    });
+    for (let i = 0; i < project.maps.length; i++) {
+      project.maps[i].objects = project.maps[i].objects.filter(function (o) {
+        return o.type !== selectedName;
+      });
+    }
     selectedName = Object.keys(project.blueprints)[0] || '';
     saveProject();
     rebuildPlaceSelect();
@@ -1845,6 +2150,21 @@
     setTool('object');
     rebuildBlueprintList();
     rebuildForm();
+  });
+
+  mapSelect.addEventListener('change', function () { switchMap(mapSelect.value); });
+  newMapBtn.addEventListener('click', createMap);
+  deleteMapBtn.addEventListener('click', deleteMap);
+  mapTitleInput.addEventListener('input', function () {
+    const cm = curMap();
+    if (!cm) return;
+    cm.title = mapTitleInput.value;
+    for (let i = 0; i < mapSelect.options.length; i++) {
+      if (mapSelect.options[i].value === cm.id) {
+        mapSelect.options[i].textContent = (cm.title || 'Карта') + ' (' + cm.id + ')';
+      }
+    }
+    saveProject();
   });
 
   widthMinus.addEventListener('click', function () { resizeMap(-1, 0); });
@@ -2059,6 +2379,7 @@
 
   // ===== Код проекта (JSON) =====
   function openJson() {
+    mirrorMainMap();
     jsonText.value = JSON.stringify(project, null, 2);
     jsonHint.textContent = 'Это весь проект: карта, блюпринты и расстановка. Можно сохранить или перенести.';
     jsonPanel.classList.remove('hidden');
@@ -2962,6 +3283,8 @@
 
   function startWithProject() {
     const token = ++loadToken;
+    const mapsList = project.maps || [];
+    activeMapId = mapsList.length ? mapsList[0].id : 'main';
     selectedName = Object.keys(project.blueprints)[0] || '';
     previewWorld = null;
     resetHistory();
@@ -2973,6 +3296,7 @@
     updateSizeButtons();
     setTool('object');
     titleInput.value = project.title || '';
+    rebuildMapSelect();
     rebuildProjectSelect();
     blueprintListEl.innerHTML = '';
     formEl.innerHTML = '';
@@ -3004,6 +3328,8 @@
     getLibrary: function () { return library; },
     getSelected: function () { return selectedName; },
     getTool: function () { return tool; },
+    getMapId: function () { return activeMapId; },
+    switchMap: switchMap,
     getMenuEditor: function () {
       return {
         view: viewMode,

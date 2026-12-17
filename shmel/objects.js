@@ -124,7 +124,7 @@
     //   camera   — Camera (необязательно, для прицела башни);
     //   onEvent  — функция(name, data, world) для событий:
     //              'shoot', 'damage', 'destroyed', 'pickup', 'timeout', 'door',
-    //              'wave', 'waveclear'.
+    //              'wave', 'waveclear', 'goto', 'trigger'.
     // Объект со свойством solid = true (закрытая дверь) не пропускает другие
     // объекты и пули. Объект со свойством hidden = true не рисуется.
     constructor(options) {
@@ -140,6 +140,7 @@
       this.score = 0;          // очки (прибавляет механика pickup)
       this.fireDown = false;   // нажат ли огонь (ставит сцена перед update)
       this.aim = null;         // точка прицела в мире {x, y} или null
+      this.watchers = Object.create(null); // подписчики на события мира
       this._nextId = 1;
     }
 
@@ -230,8 +231,20 @@
       return best;
     }
 
+    // Подписаться на событие мира (например, из механики trigger).
+    watch(name, fn) {
+      if (!name || typeof fn !== 'function') return;
+      if (!this.watchers[name]) this.watchers[name] = [];
+      this.watchers[name].push(fn);
+    }
+
     // Сообщить сцене о событии.
     emit(name, data) {
+      const list = this.watchers[name];
+      if (list) {
+        const copy = list.slice();
+        for (let i = 0; i < copy.length; i++) copy[i](data, this);
+      }
       if (typeof this.onEvent === 'function') this.onEvent(name, data, this);
     }
 
@@ -944,7 +957,122 @@
     }
   });
 
+  // Портал: игрок касается объекта — переход на другую карту.
+  // params:
+  //   map    — имя (id) карты, куда вести (обязательно);
+  //   once   — сработать один раз (true);
+  //   hidden — скрыть объект в игре (false).
+  // Событие: 'goto' { obj, map, player } — сцена меняет карту.
+  Mechanics.define('portal', {
+    init(obj, p) {
+      if (p.hidden) obj.hidden = true;
+      obj.m.portal = { done: false };
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.portal;
+      if (st.done) return;
+      const player = world.player;
+      if (!player || !player.alive) return;
+      if (!boxesOverlap(obj, player)) return;
+      const target = p.map === undefined ? '' : String(p.map);
+      if (!target) return;
+      if (p.once !== false) st.done = true;
+      world.emit('goto', { obj: obj, map: target, player: player });
+    }
+  });
+
+  // Сработать триггеру: выполнить действие и сообщить сцене.
+  function fireTrigger(obj, p, world) {
+    const st = obj.m.trigger;
+    if (!st || st.done) return;
+    if (p.once !== false) st.done = true;
+    const action = p.action || 'message';
+    const player = world.player;
+    const text = p.text === undefined ? '' : String(p.text);
+    const score = Number(p.score) || 0;
+    const heal = Number(p.heal) || 0;
+    const map = p.map === undefined ? '' : String(p.map);
+    if (action === 'spawn') {
+      if (p.blueprint && Blueprints.has(p.blueprint)) {
+        world.spawn(p.blueprint, obj.x + obj.w / 2, obj.y + obj.h / 2);
+      }
+    } else if (action === 'score') {
+      world.score += score;
+    } else if (action === 'heal' && heal > 0 && player && player.hp !== undefined) {
+      player.hp = Math.min(player.maxHp, player.hp + heal);
+    }
+    world.emit('trigger', {
+      obj: obj, action: action, map: map, text: text,
+      score: score, heal: heal, player: player
+    });
+    if (action === 'map' && map) {
+      world.emit('goto', { obj: obj, map: map, player: player });
+    }
+  }
+
+  // Триггер «событие → действие».
+  // params:
+  //   event     — событие: 'touch' (игрок коснулся), 'time' (прошло время),
+  //               'destroyed' (объект уничтожен), 'enemyKilled' (убит враг),
+  //               'pickup' (собран предмет), 'waveclear' (волна очищена),
+  //               'shoot' (игрок выстрелил);
+  //   once      — сработать один раз (true);
+  //   after     — через сколько секунд (для event 'time', 5);
+  //   hidden    — скрыть объект в игре (false);
+  //   action    — действие: 'map' (перейти на карту), 'spawn' (создать
+  //               объект), 'score' (дать очки), 'heal' (вылечить), 'message'
+  //               (показать текст), 'win' (победа), 'lose' (поражение);
+  //   map       — карта для action 'map';
+  //   blueprint — блюпринт для action 'spawn';
+  //   score, heal, text — числа и текст для действий.
+  // Событие мира: 'trigger' { obj, action, map, text, score, heal, player }.
+  Mechanics.define('trigger', {
+    init(obj, p, world) {
+      if (p.hidden) obj.hidden = true;
+      obj.m.trigger = { done: false, time: 0, touching: false };
+      const event = p.event || 'touch';
+      if (!world || typeof world.watch !== 'function') return;
+      if (event === 'destroyed') {
+        world.watch('destroyed', function (data) {
+          if (data && data.obj === obj) fireTrigger(obj, p, world);
+        });
+      } else if (event === 'enemyKilled') {
+        world.watch('destroyed', function (data) {
+          if (!data || !data.obj || data.obj === obj) return;
+          if (data.obj.hp === undefined) return;
+          const player = world.player;
+          if (player && player.team && data.obj.team && data.obj.team === player.team) return;
+          fireTrigger(obj, p, world);
+        });
+      } else if (event === 'pickup' || event === 'waveclear' || event === 'shoot') {
+        world.watch(event, function (data) {
+          if (event === 'shoot' && world.player && data && data.obj !== world.player) return;
+          fireTrigger(obj, p, world);
+        });
+      }
+    },
+    update(obj, p, dt, world) {
+      const st = obj.m.trigger;
+      if (!st || st.done) return;
+      const event = p.event || 'touch';
+      if (event === 'touch') {
+        const player = world.player;
+        const touching = !!(player && player.alive && boxesOverlap(obj, player));
+        if (touching && !st.touching) fireTrigger(obj, p, world);
+        st.touching = touching;
+      } else if (event === 'time') {
+        st.time += dt;
+        const after = p.after === undefined ? 5 : Math.max(0.1, Number(p.after) || 0);
+        if (st.time >= after) {
+          st.time = 0;
+          fireTrigger(obj, p, world);
+        }
+      }
+    }
+  });
+
   Shmel.Blueprints = Blueprints;
   Shmel.Mechanics = Mechanics;
   Shmel.World = World;
 })();
+
