@@ -13,6 +13,9 @@
 //       { type: 'health', max: 50 }
 //     ]
 //   });
+// Вариант блюпринта: поле parent задаёт базовый блюпринт. Поля и data
+// варианта заменяют родительские, механики одного типа сливаются,
+// механика с disabled: true убирается. Данные блюпринта попадают в obj.data.
 //
 // Механика — объект с необязательными функциями:
 //   init(obj, params, world)                     — при создании объекта;
@@ -35,9 +38,63 @@
       return this.list[name];
     },
 
-    // Взять блюпринт по имени (или null).
+    // Собрать блюпринт с учётом наследования (поле parent).
+    // Поля и data варианта заменяют поля родителя. Механики одного типа
+    // сливаются: значения варианта заменяют значения родителя, остальные
+    // остаются от родителя. Механика с disabled: true убирается. Циклы
+    // наследования обрезаются. list — список блюпринтов (по умолчанию this.list).
+    resolve(name, list) {
+      const src = list || this.list;
+      const raw = src[name];
+      if (!raw) return null;
+      const chain = [];
+      const seen = Object.create(null);
+      let cur = name;
+      while (cur && src[cur] && !seen[cur]) {
+        seen[cur] = true;
+        chain.push(src[cur]);
+        cur = typeof src[cur].parent === 'string' ? src[cur].parent : '';
+      }
+      chain.reverse();
+      const out = { data: {}, mechanics: [] };
+      for (let i = 0; i < chain.length; i++) {
+        const bp = chain[i];
+        for (const k in bp) {
+          if (k === 'mechanics' || k === 'data' || k === 'parent') continue;
+          out[k] = bp[k];
+        }
+        if (bp.data && typeof bp.data === 'object' && !Array.isArray(bp.data)) {
+          for (const k in bp.data) out.data[k] = bp.data[k];
+        }
+        const ms = Array.isArray(bp.mechanics) ? bp.mechanics : [];
+        for (let j = 0; j < ms.length; j++) {
+          const m = ms[j];
+          if (!m || !m.type) continue;
+          let found = null;
+          for (let k = 0; k < out.mechanics.length; k++) {
+            if (out.mechanics[k].type === m.type) { found = out.mechanics[k]; break; }
+          }
+          if (found) {
+            for (const key in m) found[key] = m[key];
+          } else {
+            out.mechanics.push(Object.assign({}, m));
+          }
+        }
+      }
+      const kept = [];
+      for (let i = 0; i < out.mechanics.length; i++) {
+        const m = out.mechanics[i];
+        if (m.disabled) continue;
+        delete m.disabled;
+        kept.push(m);
+      }
+      out.mechanics = kept;
+      return out;
+    },
+
+    // Взять блюпринт по имени (с наследованием или null).
     get(name) {
-      return this.list[name] || null;
+      return this.resolve(name);
     },
 
     has(name) {
@@ -168,6 +225,7 @@
         turretAngle: 0,
         alive: true,
         m: {},                 // состояние механик объекта
+        data: bp.data ? Object.assign({}, bp.data) : {}, // данные блюпринта
         mechanics: []          // [{ def, params }]
       };
       if (overrides) {

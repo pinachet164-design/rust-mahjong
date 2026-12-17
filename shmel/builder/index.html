@@ -1021,6 +1021,16 @@
           mechanics: [
             { type: 'mine', damage: 25, radius: 28 }
           ]
+        },
+        enemyElite: {
+          parent: 'enemyTank',
+          title: 'Враг-элита (вариант врага-танка)',
+          size: 28,
+          data: { reward: '10', rank: 'elite' },
+          mechanics: [
+            { type: 'shoot', cooldown: 0.9, range: 320, damage: 18 },
+            { type: 'health', max: 120, hitSound: 'hit' }
+          ]
         }
       }
     };
@@ -1185,6 +1195,34 @@
       const bp = p.blueprints[name];
       if (!bp || typeof bp !== 'object') return null;
       if (!Array.isArray(bp.mechanics)) bp.mechanics = [];
+      // Родитель — имя другого блюпринта из проекта; себя и несуществующих убираем.
+      if (typeof bp.parent !== 'string' || !bp.parent || bp.parent === name || !p.blueprints[bp.parent]) {
+        delete bp.parent;
+      }
+      // Данные блюпринта: объект ключ → простое значение.
+      if (bp.data !== undefined) {
+        if (!bp.data || typeof bp.data !== 'object' || Array.isArray(bp.data)) {
+          delete bp.data;
+        } else {
+          for (const key in bp.data) {
+            const v = bp.data[key];
+            if (v === null || typeof v === 'object') delete bp.data[key];
+          }
+        }
+      }
+    }
+    // Убрать петли наследования (A → B → A): у первого в петле родитель снимается.
+    for (const name in p.blueprints) {
+      const bp = p.blueprints[name];
+      const seen = Object.create(null);
+      let cur = name;
+      let loop = false;
+      while (cur && p.blueprints[cur]) {
+        if (seen[cur]) { loop = true; break; }
+        seen[cur] = true;
+        cur = typeof p.blueprints[cur].parent === 'string' ? p.blueprints[cur].parent : '';
+      }
+      if (loop) delete bp.parent;
     }
     return p;
   }
@@ -1821,12 +1859,38 @@
     toolFloorBtn.className = next === 'floor' ? 'active' : '';
   }
 
+  // Блюпринт с учётом наследования (поля и механики родителя).
+  function resolveBp(name) {
+    return Shmel.Blueprints.resolve(name, project.blueprints);
+  }
+
+  // Блюпринт name входит в родословную root (или совпадает с ней).
+  function bpHasAncestor(name, root) {
+    const seen = Object.create(null);
+    let cur = name;
+    while (cur && project.blueprints[cur] && !seen[cur]) {
+      if (cur === root) return true;
+      seen[cur] = true;
+      cur = typeof project.blueprints[cur].parent === 'string' ? project.blueprints[cur].parent : '';
+    }
+    return false;
+  }
+
+  // Номер своей механики типа type у блюпринта (или -1).
+  function ownMechanicIndex(bp, type) {
+    const list = bp && bp.mechanics ? bp.mechanics : [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i] && list[i].type === type) return i;
+    }
+    return -1;
+  }
+
   function rebuildPlaceSelect() {
     let html = '';
     for (const name in project.blueprints) {
-      const bp = project.blueprints[name];
+      const full = resolveBp(name) || project.blueprints[name];
       html += '<option value="' + esc(name) + '"' + (name === selectedName ? ' selected' : '') +
-        '>' + esc(bp.title || name) + '</option>';
+        '>' + esc(full.title || name) + '</option>';
     }
     placeSelect.innerHTML = html;
     placeSelect.disabled = Object.keys(project.blueprints).length === 0;
@@ -1853,7 +1917,7 @@
   function rebuildBlueprintList() {
     let html = '';
     for (const name in project.blueprints) {
-      const bp = project.blueprints[name];
+      const bp = resolveBp(name) || project.blueprints[name];
       const active = name === selectedName ? ' active' : '';
       html += '<button type="button" class="bp-item' + active + '" data-select="' + esc(name) + '">' +
         thumbHtml(bp, '') + '<span>' + esc(bp.title || name) + '</span></button>';
@@ -1869,16 +1933,26 @@
   });
 
   // ===== Форма блюпринта =====
-  function mechanicHtml(m, i) {
+  // Карточка механики в форме. inherited — механика взята от родителя
+  // без своих изменений: тип не меняется, поля при правке создают своё значение.
+  function mechanicHtml(m, i, inherited) {
     const def = mechanicDef(m.type);
-    let html = '<div class="mechanic">';
-    html += '<div class="mechanic-head"><select data-mech-type="' + i + '">';
-    for (let k = 0; k < MECHANICS.length; k++) {
-      const md = MECHANICS[k];
-      html += '<option value="' + esc(md.type) + '"' + (md.type === m.type ? ' selected' : '') + '>' +
-        esc(md.title) + '</option>';
+    let html = '<div class="mechanic' + (inherited ? ' inherited' : '') + '">';
+    html += '<div class="mechanic-head">';
+    if (inherited) {
+      html += '<span class="mechanic-title">' + esc(def ? def.title : m.type) +
+        ' <em class="muted">(от родителя)</em></span>';
+    } else {
+      html += '<select data-mech-type="' + i + '">';
+      for (let k = 0; k < MECHANICS.length; k++) {
+        const md = MECHANICS[k];
+        html += '<option value="' + esc(md.type) + '"' + (md.type === m.type ? ' selected' : '') + '>' +
+          esc(md.title) + '</option>';
+      }
+      html += '</select>';
     }
-    html += '</select><button type="button" class="danger" data-remove-mech="' + i + '">Удалить</button></div>';
+    html += '<button type="button" class="danger" data-remove-mech="' + i + '">' +
+      (inherited ? 'Убрать' : 'Удалить') + '</button></div>';
 
     if (def) {
       html += '<div class="mechanic-fields">';
@@ -1944,11 +2018,15 @@
   }
 
   function rebuildForm() {
-    const bp = project.blueprints[selectedName];
-    if (!bp) {
+    const raw = project.blueprints[selectedName];
+    if (!raw) {
       formEl.innerHTML = '<p class="muted">Блюпринтов нет. Нажмите «+ Новый».</p>';
       return;
     }
+    // bp — блюпринт с наследованием; raw — только свои значения варианта.
+    const bp = resolveBp(selectedName) || raw;
+    const parentName = typeof raw.parent === 'string' ? raw.parent : '';
+    const hasParent = !!parentName && !!project.blueprints[parentName];
 
     const imageOptions = ['<option value="">Без картинки (цвет)</option>'];
     for (const key in project.images) {
@@ -1976,6 +2054,22 @@
 
     html += '<div class="form-row"><label>Название</label>' +
       '<input data-bp="title" type="text" value="' + esc(bp.title || '') + '"></div>';
+
+    // Родитель: вариантом не может быть сам блюпринт и его потомки.
+    const parentOptions = ['<option value="">— нет (свой блюпринт) —</option>'];
+    for (const name in project.blueprints) {
+      if (name === selectedName || bpHasAncestor(name, selectedName)) continue;
+      const pb = resolveBp(name) || project.blueprints[name];
+      parentOptions.push('<option value="' + esc(name) + '"' + (parentName === name ? ' selected' : '') + '>' +
+        esc((pb.title || name) + ' (' + name + ')') + '</option>');
+    }
+    html += '<div class="form-row"><label>Родитель (базовый блюпринт)</label>' +
+      '<select data-bp="parent">' + parentOptions.join('') + '</select></div>';
+    if (hasParent) {
+      html += '<p class="muted">Вариант блюпринта «' + esc(parentName) + '»: поля, данные и механики ' +
+        'наследуются от него. Здесь хранятся только свои значения.</p>' +
+        '<button type="button" class="wide" data-bp-reset>Сбросить свои значения</button>';
+    }
 
     html += '<div class="form-row"><label>Картинка</label>' +
       '<select data-bp="image">' + imageOptions.join('') + '</select></div>';
@@ -2028,13 +2122,60 @@
         esc(bp.turretSize === undefined ? (bp.size === undefined ? 24 : bp.size) : bp.turretSize) + '"></div></div>';
     }
 
+    // Данные блюпринта: пары ключ → значение. Свои — у варианта, остальные от родителя.
+    const ownData = raw.data && typeof raw.data === 'object' ? raw.data : {};
+    const fullData = bp.data && typeof bp.data === 'object' ? bp.data : {};
+    const inheritedKeys = [];
+    for (const key in fullData) {
+      if (ownData[key] === undefined) inheritedKeys.push(key);
+    }
+    if (inheritedKeys.length) {
+      const parts = [];
+      for (let i = 0; i < inheritedKeys.length; i++) {
+        const k = inheritedKeys[i];
+        parts.push(k + ' = ' + String(fullData[k]));
+      }
+      html += '<div class="section-title">Данные</div>';
+      html += '<p class="muted">' + (hasParent ? 'От родителя: ' : 'Значения: ') + esc(parts.join(', ')) + '</p>';
+    } else {
+      html += '<div class="section-title">Данные</div>';
+    }
+    if (hasParent) {
+      html += '<p class="muted">Свои значения блюпринта (ключ → значение). В игре они лежат в obj.data.</p>';
+    }
+    const ownKeys = Object.keys(ownData);
+    for (let i = 0; i < ownKeys.length; i++) {
+      const key = ownKeys[i];
+      html += '<div class="form-row two">' +
+        '<div><input data-data-key="' + esc(key) + '" data-data-field="key" type="text" value="' + esc(key) + '"></div>' +
+        '<div class="inline-row"><input data-data-key="' + esc(key) + '" data-data-field="value" type="text" value="' +
+        esc(ownData[key]) + '"><button type="button" class="danger" data-remove-data="' + esc(key) + '">Удалить</button></div></div>';
+    }
+    html += '<button type="button" class="wide" data-add-data>+ Добавить данные</button>';
+
     html += '<div class="section-title">Механики</div>';
     const list = bp.mechanics || [];
     if (list.length === 0) {
       html += '<p class="muted">Механик нет — объект просто стоит на месте.</p>';
     }
     for (let i = 0; i < list.length; i++) {
-      html += mechanicHtml(list[i], i);
+      const m = list[i];
+      const inherited = hasParent && ownMechanicIndex(raw, m.type) === -1;
+      html += mechanicHtml(m, i, inherited);
+    }
+    if (hasParent) {
+      // Выключенные механики родителя показываем с кнопкой «Вернуть».
+      const own = raw.mechanics || [];
+      const effectiveTypes = {};
+      for (let i = 0; i < list.length; i++) effectiveTypes[list[i].type] = true;
+      for (let i = 0; i < own.length; i++) {
+        const om = own[i];
+        if (!om || !om.disabled || effectiveTypes[om.type]) continue;
+        const def = mechanicDef(om.type);
+        html += '<div class="mechanic muted"><div class="mechanic-head">' +
+          '<span class="mechanic-title">' + esc(def ? def.title : om.type) + ' — выключена</span>' +
+          '<button type="button" data-enable-mech="' + i + '">Вернуть</button></div></div>';
+      }
     }
     html += '<button type="button" id="add-mechanic" class="wide">+ Добавить механику</button>';
     formEl.innerHTML = html;
@@ -2097,6 +2238,15 @@
         bp.title = t.value;
         rebuildBlueprintList();
         rebuildPlaceSelect();
+      } else if (field === 'parent') {
+        if (t.value && project.blueprints[t.value] && t.value !== selectedName) bp.parent = t.value;
+        else delete bp.parent;
+        saveProject();
+        rebuildPlaceSelect();
+        rebuildBlueprintList();
+        rebuildForm();
+        rebuildPreview();
+        return;
       } else if (field === 'image') {
         bp.image = t.value;
         saveProject();
@@ -2134,11 +2284,44 @@
       return;
     }
 
+    // Данные блюпринта: ключ меняется по окончании ввода, значение — сразу.
+    if (t.dataset && t.dataset.dataKey !== undefined && t.dataset.dataField) {
+      const oldKey = t.dataset.dataKey;
+      if (!bp.data || typeof bp.data !== 'object') bp.data = {};
+      if (t.dataset.dataField === 'key') {
+        if (e.type !== 'change') return;
+        const newKey = t.value.trim();
+        if (newKey && newKey !== oldKey) {
+          const oldVal = bp.data[oldKey];
+          delete bp.data[oldKey];
+          bp.data[newKey] = oldVal === undefined ? '' : oldVal;
+        }
+        saveProject();
+        rebuildBlueprintList();
+        rebuildForm();
+        return;
+      }
+      bp.data[oldKey] = t.value;
+      saveProject();
+      rebuildBlueprintList();
+      return;
+    }
+
     if (t.dataset && t.dataset.mechType !== undefined) {
       const i = parseInt(t.dataset.mechType, 10);
-      const list = bp.mechanics || (bp.mechanics = []);
-      if (!list[i]) return;
-      list[i] = { type: t.value };
+      const res = resolveBp(selectedName);
+      if (!res || !res.mechanics || !res.mechanics[i]) return;
+      const type = res.mechanics[i].type;
+      if (bp.parent && project.blueprints[bp.parent]) {
+        // Унаследованная механика тип не меняет; своя — заменяется.
+        const ownIdx = ownMechanicIndex(bp, type);
+        if (ownIdx === -1) return;
+        bp.mechanics[ownIdx] = { type: t.value };
+      } else {
+        const list = bp.mechanics || (bp.mechanics = []);
+        if (!list[i]) return;
+        list[i] = { type: t.value };
+      }
       saveProject();
       rebuildForm();
       rebuildPreview();
@@ -2148,9 +2331,9 @@
     if (t.dataset && t.dataset.mech !== undefined) {
       const i = parseInt(t.dataset.mech, 10);
       const key = t.dataset.key;
-      const list = bp.mechanics || [];
-      const m = list[i];
-      if (!m) return;
+      const res = resolveBp(selectedName);
+      if (!res || !res.mechanics || !res.mechanics[i]) return;
+      const m = res.mechanics[i];
       const def = mechanicDef(m.type);
       let field = null;
       if (def) {
@@ -2158,21 +2341,44 @@
           if (def.fields[f].key === key) field = def.fields[f];
         }
       }
+      let value;
       if (t.type === 'checkbox') {
-        m[key] = t.checked;
+        value = t.checked;
       } else if (field && (field.type === 'select' || field.type === 'blueprint' || field.type === 'sound' ||
           field.type === 'text' || field.type === 'color' || field.type === 'map')) {
-        m[key] = t.value;
+        value = t.value;
       } else {
         const v = parseFloat(t.value);
-        if (isFinite(v)) m[key] = v;
+        if (!isFinite(v)) return;
+        value = v;
       }
+      // У варианта с родителем правка поля создаёт свою механику того же типа.
+      const hasParent = !!(bp.parent && project.blueprints[bp.parent]);
+      const ownIdx = hasParent ? ownMechanicIndex(bp, m.type) : -1;
+      let target = null;
+      if (hasParent) {
+        if (ownIdx === -1) {
+          bp.mechanics = bp.mechanics || [];
+          target = { type: m.type };
+          bp.mechanics.push(target);
+        } else {
+          target = bp.mechanics[ownIdx];
+        }
+      } else {
+        const list = bp.mechanics || [];
+        target = list[i];
+        if (!target) return;
+      }
+      target[key] = value;
       saveProject();
+      rebuildBlueprintList();
       rebuildPreview();
       // У триггера поля зависят от события и действия — форма пересобирается.
       if (m.type === 'trigger' && (key === 'event' || key === 'action')) rebuildForm();
       // У стрельбы поле паузы очереди видно, только когда выстрелов больше одного.
       if (m.type === 'shoot' && key === 'burst') rebuildForm();
+      // Своя правка механики у варианта — форма обновляет пометки «от родителя».
+      if (hasParent && e.type === 'change') rebuildForm();
     }
   }
 
@@ -2189,10 +2395,45 @@
     const bp = project.blueprints[selectedName];
     if (!bp) return;
 
+    if (t.hasAttribute && t.hasAttribute('data-bp-reset')) {
+      const parent = bp.parent;
+      for (const k in bp) delete bp[k];
+      bp.parent = parent;
+      bp.mechanics = [];
+      saveProject();
+      rebuildPlaceSelect();
+      rebuildBlueprintList();
+      rebuildForm();
+      rebuildPreview();
+      setStatus('Свои значения сброшены — блюпринт как у родителя');
+      return;
+    }
+
+    if (t.hasAttribute && t.hasAttribute('data-add-data')) {
+      if (!bp.data || typeof bp.data !== 'object') bp.data = {};
+      let n = 1;
+      while (bp.data['key' + n] !== undefined) n++;
+      bp.data['key' + n] = '';
+      saveProject();
+      rebuildForm();
+      return;
+    }
+
+    if (t.dataset && t.dataset.removeData !== undefined) {
+      if (bp.data) delete bp.data[t.dataset.removeData];
+      saveProject();
+      rebuildBlueprintList();
+      rebuildForm();
+      return;
+    }
+
     if (t.id === 'add-mechanic') {
+      const res = resolveBp(selectedName) || {};
       const list = bp.mechanics || (bp.mechanics = []);
       const used = {};
       for (let i = 0; i < list.length; i++) used[list[i].type] = true;
+      const eff = res.mechanics || [];
+      for (let i = 0; i < eff.length; i++) used[eff[i].type] = true;
       let type = '';
       for (let i = 0; i < ADD_ORDER.length; i++) {
         if (!used[ADD_ORDER[i]]) { type = ADD_ORDER[i]; break; }
@@ -2207,11 +2448,32 @@
 
     if (t.dataset && t.dataset.removeMech !== undefined) {
       const i = parseInt(t.dataset.removeMech, 10);
-      if (!bp.mechanics || !bp.mechanics[i]) return;
-      bp.mechanics.splice(i, 1);
+      const res = resolveBp(selectedName);
+      if (!res || !res.mechanics || !res.mechanics[i]) return;
+      const type = res.mechanics[i].type;
+      bp.mechanics = bp.mechanics || [];
+      if (bp.parent && project.blueprints[bp.parent]) {
+        const ownIdx = ownMechanicIndex(bp, type);
+        // Своё значение — вернуть как у родителя; иначе выключить механику родителя.
+        if (ownIdx !== -1) bp.mechanics.splice(ownIdx, 1);
+        else bp.mechanics.push({ type: type, disabled: true });
+      } else {
+        bp.mechanics.splice(i, 1);
+      }
       saveProject();
       rebuildForm();
       rebuildPreview();
+      return;
+    }
+
+    if (t.dataset && t.dataset.enableMech !== undefined) {
+      const i = parseInt(t.dataset.enableMech, 10);
+      if (bp.mechanics && bp.mechanics[i] && bp.mechanics[i].disabled) {
+        bp.mechanics.splice(i, 1);
+        saveProject();
+        rebuildForm();
+        rebuildPreview();
+      }
     }
   });
 
@@ -2243,9 +2505,10 @@
   copyBlueprintBtn.addEventListener('click', function () {
     const src = project.blueprints[selectedName];
     if (!src) return;
+    const full = resolveBp(selectedName) || src;
     const name = nextBlueprintName();
     const copy = JSON.parse(JSON.stringify(src));
-    copy.title = (src.title || selectedName) + ' (копия)';
+    copy.title = (full.title || selectedName) + ' (копия)';
     project.blueprints[name] = copy;
     selectedName = name;
     saveProject();
@@ -2260,6 +2523,10 @@
     const title = project.blueprints[selectedName].title || selectedName;
     if (!window.confirm('Удалить блюпринт «' + title + '»? Объекты на карте тоже исчезнут.')) return;
     delete project.blueprints[selectedName];
+    // Варианты удалённого блюпринта становятся самостоятельными.
+    for (const name in project.blueprints) {
+      if (project.blueprints[name].parent === selectedName) delete project.blueprints[name].parent;
+    }
     for (let i = 0; i < project.maps.length; i++) {
       project.maps[i].objects = project.maps[i].objects.filter(function (o) {
         return o.type !== selectedName;
