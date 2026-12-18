@@ -237,6 +237,31 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #evw .bt button.x{background:rgba(255,255,255,.12);color:var(--tx);flex:0 0 auto;padding:12px 18px}
 #evw .bt button:disabled{opacity:.5}
 #evw .ok{color:#8fd48a}#evw .no{color:#ff9a8a}
+#rmw{position:fixed;inset:0;z-index:9;background:rgba(4,10,24,.82);display:none;align-items:center;justify-content:center;padding:14px}
+#rmw.on{display:flex}
+#rmw .bx{background:linear-gradient(180deg,#112a55,#0c1c3c);border:2px solid #4aa8ff;border-radius:22px;max-width:420px;width:100%;max-height:calc((min(100vh,var(--hh,100vh)) - 28px)/var(--mz,1));max-height:calc((min(100dvh,var(--hh,100dvh)) - 28px)/var(--mz,1));display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;padding:16px;box-sizing:border-box;text-align:left;box-shadow:0 0 24px rgba(74,168,255,.45);zoom:var(--mz,1)}
+#rmw .bs{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:transparent transparent;overscroll-behavior:contain}
+#rmw h2{margin:0 0 8px;font-size:20px;color:#fff;text-align:center}
+#rmw p{margin:0 0 8px;color:#c9d7ef;font-size:14px;text-align:center}
+#rmw .no{color:#ff9a8a}
+#rmw .rp{display:flex;align-items:center;gap:8px;padding:7px 4px;border-top:1px solid rgba(160,200,255,.22);font-size:15px;color:#e6edf9}
+#rmw .rp .av{width:28px;height:28px;border-radius:50%;object-fit:cover;background:#0a1730;flex:0 0 28px}
+#rmw .rp .pfx{margin:0;flex:0 0 auto}
+#rmw .rp .frn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rmw .rp .hb{font-size:11px;color:#f2c14e;border:1px solid rgba(242,193,78,.6);border-radius:999px;padding:1px 7px}
+#rmw .rp .on{width:8px;height:8px;border-radius:50%;background:#3a4a66;flex:0 0 8px}
+#rmw .rp .on.y{background:#6fe08a;box-shadow:0 0 6px #6fe08a}
+#rmw .rp button{min-width:0;padding:5px 10px;font-size:13px;border-radius:10px;background:#22406e;color:#e6edf9;border:1px solid rgba(160,200,255,.3)}
+#rmw .bt{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+#rmw .bt button{flex:1;margin:0;padding:12px 8px;font-size:16px;min-width:110px;border-radius:12px;background:#2e5a9a;color:#fff;border:0}
+#rmw .bt button.x{background:rgba(255,255,255,.12);color:#e6edf9;flex:0 0 auto;padding:12px 16px}
+#rmw .bt button:disabled{opacity:.5}
+#rinv{position:fixed;left:50%;top:calc(10px + var(--sat,env(safe-area-inset-top,0px)));transform:translateX(-50%);z-index:20;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
+#rinv.on{display:flex}
+#rinv .ri{background:#112a55;border:2px solid #4aa8ff;border-radius:14px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:#e6edf9;font-size:14px;display:flex;flex-direction:column;gap:8px;zoom:var(--mz,1)}
+#rinv .ri .rb{display:flex;gap:8px}
+#rinv .ri .rb button{flex:1;margin:0;padding:9px 8px;font-size:14px;border-radius:10px;background:#2e5a9a;color:#fff;border:0}
+#rinv .ri .rb button.x{background:rgba(255,255,255,.12);color:#e6edf9;flex:0 0 auto;padding:9px 12px}
 @media (max-height:480px){#ov .evc{min-height:52px}#ov .evc.bg{min-height:84px;height:84px}#evt{padding:14px 0}}
 
 
@@ -254,8 +279,8 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 <div id="pp"><div class="dzb"><h2 id="pph"></h2><p id="ppt"></p><div class="cd" id="ppb"></div></div></div>
 <div id="dz"><div class="dzb"><h2>Меню</h2><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Вид сверху: <span id="fovv">100%</span></b><small style="display:block;margin-bottom:6px">Меньше — дальше видно карту, больше — ближе.</small><input id="fov" type="range" min="70" max="130" step="5" value="100" style="width:100%"></div><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Движение: <span id="cvm">100%</span></b><small style="display:block;margin-bottom:6px">Насколько быстро танк набирает полную скорость</small><input id="ctm" type="range" min="50" max="250" step="10" value="100" style="width:100%"></div><div class="dt" style="min-height:0;text-align:left"><b style="display:block;margin-bottom:2px">Прицел: <span id="cva">100%</span></b><small style="display:block;margin-bottom:6px">Скорость поворота башни и отклик правого джойстика</small><input id="cta" type="range" min="50" max="250" step="10" value="100" style="width:100%"></div><button id="ctr" style="font-size:14px;padding:9px 16px">Сбросить чувствительность (100 %)</button><small style="display:block;line-height:1.4;color:var(--mut)">Чувствительность хранится на этом устройстве. На компьютере: WASD — движение, мышь — прицел, клик и пробел — огонь. Клавиши 1–3 — снаряды (ББ, БП, ОФ), 4 — залп, 5 — щит, 6 — двойная стрельба, 7 — ремкомплект, 8 — автоприцел.</small><p>Дезертировать? Награды текущей волны будут потеряны, забег засчитается как поражение, а танк будет разбит.</p><div class="cd"><button id="dai">Указка</button><button id="dsr" style="background:#8c3a2a;color:#fff">Дезертировать</button><button id="dcn">Отмена</button></div></div></div>
 <div id="sh"><button data-k="ap" data-hk="1"><b>ББ</b><i></i></button><button data-k="pc" data-hk="2"><b>БП</b><i></i></button><button data-k="he" data-hk="3"><b>ОФ</b><i></i></button></div><div id='sb'><button data-s='x' data-hk='4'>💥 25</button><button data-s='s' data-hk='5'>🛡 20</button><button data-s='d' data-hk='6'>⚡ 15</button><button data-s='r' data-hk='7'>🔧 0</button><button data-s='a' data-hk='8'>🎯 0</button></div>
-<div id="evw"></div>
-<div id="ov"><div id="top"><div id="trb" style="display:none"><button id="frb"><span>🎁 Сундук</span></button><button id="gemb">💎 <span id="gemn">0</span></button></div><div id="evs"><div id="evv"><button id="evl" class="evb" type="button" aria-label="Предыдущее событие">‹</button><div id="evt"></div><button id="evr" class="evb" type="button" aria-label="Следующее событие">›</button></div><div id="evd"></div></div></div><h1 id="t1">🪖 Танчики</h1><p id="t2">Левый палец — движение, правый — прицел и огонь. На компьютере: WASD, мышь, клик.</p><div class="tg" style="margin-top:2px">Стартовая волна</div><div id="wtabs"></div><div id="wsel"></div><button id="go">Играть</button><button id="fs" style="display:none;background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px"></button><p id="fsh" class="tg" style="display:none;max-width:320px;line-height:1.5"></p><button id="shop" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🔧 Гараж · <span id="co">0</span> 🪙</button><button id="mkt" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🛒 Магазин</button><button id="dqb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">📋 Задания</button><button id="invb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎒 Инвентарь</button><button id="acb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🏆 Достижения</button><button id="adb" style="display:none;background:#40303a;color:var(--tx);margin-top:4px;font-size:16px">⚙ Админ</button><a class="lk" href="index.html">☰ Меню игр</a><div id="au"></div></div>
+<div id="evw"></div><div id="rmw"></div><div id="rinv"></div>
+<div id="ov"><div id="top"><div id="trb" style="display:none"><button id="frb"><span>🎁 Сундук</span></button><button id="gemb">💎 <span id="gemn">0</span></button></div><div id="evs"><div id="evv"><button id="evl" class="evb" type="button" aria-label="Предыдущее событие">‹</button><div id="evt"></div><button id="evr" class="evb" type="button" aria-label="Следующее событие">›</button></div><div id="evd"></div></div></div><h1 id="t1">🪖 Танчики</h1><p id="t2">Левый палец — движение, правый — прицел и огонь. На компьютере: WASD, мышь, клик.</p><div class="tg" style="margin-top:2px">Стартовая волна</div><div id="wtabs"></div><div id="wsel"></div><button id="go">Играть</button><button id="rmb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">👥 Комната с друзьями</button><button id="fs" style="display:none;background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px"></button><p id="fsh" class="tg" style="display:none;max-width:320px;line-height:1.5"></p><button id="shop" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🔧 Гараж · <span id="co">0</span> 🪙</button><button id="mkt" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🛒 Магазин</button><button id="dqb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">📋 Задания</button><button id="invb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🎒 Инвентарь</button><button id="acb" style="background:#3a4030;color:var(--tx);margin-top:4px;font-size:16px">🏆 Достижения</button><button id="adb" style="display:none;background:#40303a;color:var(--tx);margin-top:4px;font-size:16px">⚙ Админ</button><a class="lk" href="index.html">☰ Меню игр</a><div id="au"></div></div>
 <script src="shell.js"></script>
 <script src="frames.js"></script>
 <script>try{UPD.init(function(){return typeof started!='undefined'&&started&&!over&&!(typeof gameOver!='undefined'&&gameOver)})}catch(e){}</script>
@@ -2025,7 +2050,7 @@ const FWDT={ok:['магазину: отправлено','#7ddc8a'],sent:['ма�
  const call=b=>api('/api/admin/pay',b).then(j=>{if(j&&j.error)throw j;return j});
  const ERR={not_retryable:'платёж уже начислен или начисляется',bad_sign:'подпись платежа неверна — начислять нельзя',test:'это тестовое уведомление ЮMoney — начислять нечего',no_gems:'в платеже нет суммы',no_pay:'платёж не найден',no_player:'в метке нет аккаунта',db:'база недоступна, попробуйте позже'};
  const load=()=>call({list:1}).then(j=>{
-  $('#py-h').innerHTML='Курс: <b>'+j.rate+'</b> 💎 за 1 ₽ · приём платежей: '+(j.on?'<b style="color:#7ddc8a">включён</b>':'<b style="color:#ff7a66">выключен (нет YM_SECRET)</b>')+' · кошелёк '+E2(j.wallet)+(j.fwd?' · пересылка включена':'')+(j.pend?' · <b style="color:#ffb36b">в очереди: '+j.pend+'</b>':'')+(j.last?'<br><small style="opacity:.7">Последнее уведомление: '+E2(fmtT(j.last.t))+' · '+E2(j.last.label||'—')+' · '+E2(j.last.amount||'—')+' ₽ · '+E2(j.last.result||'—')+(j.last.hasSign?' · подпись: sign':j.last.hasSha1?' · подпись: sha1_hash':' · без подписи')+((j.last.hasSign||j.last.hasSha1)&&!j.last.sign_ok?' · подпись не сошлась':'')+(FWDT[j.last.fwd]?' · <span style="color:'+FWDT[j.last.fwd][1]+'">'+E2(FWDT[j.last.fwd][0])+'</span>':'')+'</small>':'');
+  $('#py-h').innerHTML='Курс: <b>'+j.rate+'</b> 💎 за 1 ₽ · приём платежей: '+(j.on?'<b style="color:#7ddc8a">включён</b>':'<b style="color:#ff7a66">выключен (нет YM_SECRET)</b>')+' · кошелёк '+E2(j.wallet)+(j.fwd?' · пересылка включена':'')+(j.pend?' · <b style="color:#ffb36b">в очереди: '+j.pend+'</b>':'')+(j.last?'<br><small style="opacity:.7">Последнее уведомление: '+E2(fmtT(j.last.t))+' · '+E2(j.last.label||'—')+' · '+E2(j.last.amount||'—')+' ₽ · '+E2(j.last.result||'—')+(j.last.hasSign?' · подпись: sign':j.last.hasSha1?' · подпись: sha1_hash':' · без подписи')+(((j.last.hasSign||j.last.hasSha1)&&!j.last.sign_ok?' · подпись не сошлась':'')+(j.last.keys&&j.last.keys.length?' · поля: '+j.last.keys.join(', '):''))+(FWDT[j.last.fwd]?' · <span style="color:'+FWDT[j.last.fwd][1]+'">'+E2(FWDT[j.last.fwd][0])+'</span>':'')+'</small>':'');
   $('#py-l').innerHTML=j.list.length?j.list.map(r=>{const s=PAYST[r.st]||[E2(r.st||'—'),'#9aa3a8'];
    return '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #2a3a5a"><span style="opacity:.75">'+fmtT(r.t)+'</span><span>'+E2(r.sid||'—')+'</span><span style="opacity:.8">'+E2(r.label||'')+'</span><span>'+E2(r.amount==null?'—':r.amount+' ₽')+'</span><span>💎 '+E2(r.gems==null?'—':r.gems)+'</span><b style="color:'+s[1]+'">'+s[0]+'</b>'+(FWDT[r.fwd]?'<span style="color:'+FWDT[r.fwd][1]+'">'+E2(FWDT[r.fwd][0])+'</span>':'')+(r.note?'<span style="opacity:.7">'+E2(NOTE[r.note]||r.note)+'</span>':'')+((r.st==='pending_db_down'||(r.st==='queued'&&r.sid&&r.gems>=1)||r.st==='err'||(r.st==='crediting'&&Date.now()-(r.ct||0)>120000))?'<button data-op="'+E2(r.op)+'">↻ Начислить</button>':'')+'</div>'}).join(''):'<p style="opacity:.7">Платежей пока не было.</p>';
   $('#py-l').querySelectorAll('button[data-op]').forEach(b=>b.onclick=()=>{
@@ -2245,6 +2270,81 @@ $('#adb').onclick=adOpen;
 (function(){const w=$('#evw');let t=0;if(!w)return;w.addEventListener('scroll',ev=>{const b=ev.target;if(!b||!b.classList||!b.classList.contains('bs'))return;b.classList.add('scr');clearTimeout(t);t=setTimeout(()=>b.classList.remove('scr'),600)},{capture:true,passive:true})})();
 function mzFit(){const z=(innerWidth>=900&&innerHeight>=600)?Math.max(1,Math.min(2.2,Math.min(innerWidth/1000,innerHeight/800))):1;document.documentElement.style.setProperty('--mz',z.toFixed(2))}
 mzFit();addEventListener('resize',mzFit);
+/* ===== Комната с друзьями (до 3 игроков): создание, приглашение друзей, вход и старт боя хозяином ===== */
+let RMO=null,RMVO=[],RMF=[],rmAuto=0,rmMsg='',rmShow=0;
+function rmAv(p,sz){if(window.PFX)return PFX.el(p.a||'',p.n||'Игрок',p.f||['','',''],sz);const im=document.createElement('img');im.className='av';if((p.a||'').indexOf('https://')===0)im.src=p.a;im.alt='';im.style.width=im.style.height=sz+'px';return im}
+function rmErr(e){const m={not_friend:'Этот игрок не у вас в друзьях.',already:'Он уже в комнате.',in_room:'Игрок уже в другой комнате.',busy:'Друг сейчас в бою — приглашение не отправлено.',full:'Комната заполнена (3 игрока).',many:'Слишком много приглашений, попробуйте позже.',not_host:'Это может сделать только хозяин комнаты.',no_room:'Комната уже закрыта.',no_inv:'Приглашение уже недействительно.'};return m[e&&e.error]||'Не удалось.'}
+function rmApply(j){
+  if(!j)return;
+  const had=!!RMO;
+  RMO=j.room||null;RMVO=j.inv||[];
+  const b=$('#rmb');if(b)b.textContent=RMO?'👥 Комната ('+RMO.players.length+'/'+(RMO.max||3)+')':'👥 Комната с друзьями';
+  if(had&&!RMO&&rmShow)rmMsg='Комната закрыта.';
+  rmInvRender();
+  if(rmShow)rmRender();
+  if(RMO&&!rmAuto&&!started&&!$('#ov').classList.contains('h')&&!$('#evw').classList.contains('on')){rmAuto=1;rmOpenWin()}
+}
+function rmPoll(){if(!tok||document.hidden)return;api('/api/room/state').then(rmApply).catch(()=>{})}
+function rmInvRender(){
+  const w=$('#rinv');w.innerHTML='';
+  if((started&&!over)||!tok){w.classList.remove('on');return} // в бою уведомления не мешают
+  const L=RMVO.filter(v=>!RMO||v.id!==RMO.id);
+  w.classList.toggle('on',!!L.length);
+  L.forEach(v=>{
+    const d=document.createElement('div');d.className='ri';
+    const t=document.createElement('div');const b=document.createElement('b');b.textContent=(v.from&&v.from.n)||'Игрок';t.appendChild(b);t.appendChild(document.createTextNode(' приглашает в комнату'));d.appendChild(t);
+    const rb=document.createElement('div');rb.className='rb';
+    const a=document.createElement('button');a.textContent='Принять';a.onclick=()=>{a.disabled=true;api('/api/room/accept',{id:v.id}).then(j=>{rmMsg='';rmApply(j);rmOpenWin()}).catch(e=>{rmMsg=rmErr(e);rmPoll();if(rmShow)rmRender()})};rb.appendChild(a);
+    const cl=document.createElement('button');cl.className='x';cl.textContent='Отклонить';cl.onclick=()=>{api('/api/room/decline',{id:v.id}).then(rmApply).catch(()=>{})};rb.appendChild(cl);
+    d.appendChild(rb);w.appendChild(d);
+  });
+}
+function rmFriends(){if(!tok)return;api('/api/friends').then(j=>{RMF=j.friends||[];if(rmShow)rmRender()}).catch(()=>{})}
+function rmOpenWin(){
+  if(!tok){banner('Войдите в аккаунт, чтобы создать комнату');return}
+  rmShow=1;$('#rmw').classList.add('on');rmRender();
+  api('/api/room/state').then(j=>{rmApply(j);if(RMO&&RMO.host===me.sid)rmFriends()}).catch(()=>{});
+}
+function rmCloseWin(){rmShow=0;$('#rmw').classList.remove('on')}
+function rmRender(){
+  if(!rmShow)return;
+  const w=$('#rmw');if(!w)return;
+  const esc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  let h='';
+  if(!tok){h='<h2>Комната с друзьями</h2><p>Войдите в аккаунт, чтобы создать комнату и приглашать друзей.</p>';w.innerHTML='<div class="bx"><div class="bs">'+h+'<div class="bt"><button class="x" id="rmx">Закрыть</button></div></div></div>';$('#rmx').onclick=rmCloseWin;return}
+  if(!RMO){
+    h='<h2>Комната с друзьями</h2><p>Создайте комнату и пригласите друзей. В комнате до 3 игроков, бой начинает хозяин комнаты.</p>'+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
+    w.innerHTML='<div class="bx"><div class="bs">'+h+'<div class="bt"><button id="rmc">Создать комнату</button><button class="x" id="rmx">Закрыть</button></div></div></div>';
+    $('#rmc').onclick=()=>{rmMsg='';api('/api/room/create',{}).then(j=>{rmApply(j);rmFriends()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
+    $('#rmx').onclick=rmCloseWin;return;
+  }
+  const meId=me&&me.sid,isHost=RMO.host===meId,st=RMO.st|0;
+  if(st===0){
+    h='<h2>Комната · '+RMO.players.length+'/'+(RMO.max||3)+'</h2><div>';
+    RMO.players.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'" title="'+(p.on?'В сети':'Не в сети')+'"></span><span class="frn">'+esc(p.n)+(p.id===meId?' (вы)':'')+'</span>'+(p.host?'<span class="hb">хозяин</span>':'')+'</div>'});
+    h+='</div>';
+    if(isHost){
+      const ids={};RMO.players.forEach(p=>ids[p.id]=1);
+      const fr=(RMF||[]).filter(x=>!ids[x.id]);
+      h+='<h2 style="font-size:16px;margin-top:12px">Пригласить друга</h2>';
+      if(!fr.length)h+='<p>Друзей, которых можно пригласить, пока нет. Добавьте друзей в профиле на главной странице.</p>';
+      else fr.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'"></span><span class="frn">'+esc(p.n)+'</span><button data-inv="'+esc(p.id)+'">Пригласить</button></div>'});
+    }
+    if(rmMsg)h+='<p class="no" style="margin-top:8px">'+esc(rmMsg)+'</p>';
+    h+='<div class="bt">'+(isHost?'<button id="rms">⚔ В бой</button>':'')+'<button class="x" id="rml">Выйти</button><button class="x" id="rmx">Закрыть</button></div>';
+  }else{
+    h='<h2>Бой начался ⚔</h2><p>Хозяин комнаты нажал «В бой». Игроки: '+RMO.players.map(p=>esc(p.n)).join(', ')+'.</p><p>Общий бой с боссом подключим на следующем этапе.</p>'+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
+    h+='<div class="bt"><button class="x" id="rml">Выйти из комнаты</button><button class="x" id="rmx">Закрыть</button></div>';
+  }
+  w.innerHTML='<div class="bx"><div class="bs">'+h+'</div></div>';
+  const xb=$('#rmx');if(xb)xb.onclick=rmCloseWin;
+  const lb=$('#rml');if(lb)lb.onclick=()=>{rmMsg='';api('/api/room/leave',{}).then(j=>{rmApply(j);rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
+  const sb=$('#rms');if(sb)sb.onclick=()=>{sb.disabled=true;rmMsg='';api('/api/room/start',{}).then(j=>{rmApply(j);rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
+  w.querySelectorAll('[data-inv]').forEach(b=>{b.onclick=()=>{const id=b.getAttribute('data-inv');b.disabled=true;api('/api/room/invite',{id:id}).then(j=>{rmApply(j);rmMsg='Приглашение отправлено.';rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})}});
+}
+$('#rmb').onclick=rmOpenWin;
+const rmTick=()=>{if(tok)rmPoll()};rmTick();setInterval(rmTick,3000);
+const frPing=()=>{if(tok)api('/api/friend/ping',{}).catch(()=>{})};frPing();setInterval(frPing,30000);
 if(tok)api('/api/me').then(j=>{SUPR=j&&j.sup|0;renderAuth()}).catch(()=>{});tsLoad();adLoad();evLoad();invLoad();dqLoad();tinit();renderAuth();ovStat();try{const m=sessionStorage.getItem('tk-msg');if(m){sessionStorage.removeItem('tk-msg');$('#t2').textContent=m;$('#t2').style.color='#f2c14e'}}catch(e){}checkSeason().then(cloudLoad,cloudLoad);
 requestAnimationFrame(loop);
 </script>

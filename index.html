@@ -85,6 +85,16 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .plst{margin:4px 0 0;text-align:left;font-size:.9rem}
 .plst div{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:6px 2px}
 .plst b{font-weight:600}.plst span{color:var(--muted)}
+.plfr{margin:10px 0 2px;text-align:center}
+.frbadge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:.85rem;font-weight:600;background:rgba(111,224,138,.12);border:1px solid #6fe08a;color:#6fe08a}
+.pffr{margin:10px 0 2px;padding-top:10px;border-top:1px solid var(--line);text-align:left}
+.pffr h4{margin:0 0 8px;font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-align:center}
+.pfr{display:flex;align-items:center;gap:8px;padding:6px 2px;border-top:1px solid var(--line);font-size:.9rem}
+.pfr .pfx{margin:0;flex:0 0 auto}
+.pfr .pfn2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfr .on{width:8px;height:8px;border-radius:50%;background:#3a4044;flex:0 0 8px}
+.pfr .on.y{background:#6fe08a;box-shadow:0 0 6px #6fe08a}
+.pfr button{padding:4px 10px;font-size:.8rem}
 .btnl{display:inline-block;padding:9px 16px;border-radius:8px;border:1px solid var(--line);color:inherit;text-decoration:none;font-size:.9rem}
 #plov{z-index:1100}
 .pfid{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 12px;font-size:.85rem;color:var(--muted)}
@@ -105,9 +115,16 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb tr.ch td,.lb tr.cm td{border-bottom:0;padding-top:4px;padding-bottom:4px}.lb tr.ch td{padding-top:9px}
 .lb tr.ce td{padding-top:4px;padding-bottom:9px}.lb td.rk{vertical-align:top;padding-top:11px}
 @media (max-width:700px){h1{font-size:1.8rem}.top{justify-content:center}}
+#rinv{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2000;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
+#rinv.on{display:flex}
+#rinv .ri{background:var(--panel);border:1px solid #4aa8ff;border-top:3px solid #4aa8ff;border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:var(--text);font-size:.9rem;display:flex;flex-direction:column;gap:8px;text-align:left}
+#rinv .ri .rb{display:flex;gap:8px}
+#rinv .ri .rb button{flex:1;padding:7px 8px;font-size:.85rem}
+#rinv .ri .rb button.alt{flex:0 0 auto}
 </style>
 </head>
 <body>
+<div id="rinv"></div>
 <div class="top">
   <button class="alt" id="lb">🏆 Рейтинг</button>
   <span id="auth" class="user"></span>
@@ -141,6 +158,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
   <div class="lnk"><div><b>Google</b><small id="pfg"></small></div><span id="pfgb"></span></div>
   <div class="lnk"><div><b>Discord</b><small id="pfd"></small></div><span id="pfdb"></span></div>
   <div id="pfrole" style="display:none;margin:6px 0 0;padding:8px 10px;border:1px solid var(--line,#33373b);border-radius:8px;font-size:.85rem;color:var(--muted)"></div>
+  <div id="pffr" class="pffr"></div>
   <p id="pfmsg"></p>
   <div class="row2"><button id="pfcm">✨ Украшения и ник</button><button class="alt" id="pfsp">✉ Поддержка</button></div>
   <div class="row2"><button class="alt" id="pfup" style="grid-column:1/-1">⟳ Проверить обновления</button></div>
@@ -181,6 +199,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
   <div class="pfid" id="plidw" style="display:none"><span>ID игрока</span><code id="plid"></code><button id="plidc" type="button">Копировать</button></div>
   <div id="plst" class="plst"></div>
   <div id="plrl" class="plrl" style="display:none"></div>
+  <div id="plfr" class="plfr" style="display:none"></div>
   <p id="plmsg" style="min-height:1.2em;color:var(--rustHi);font-size:.9rem;margin:6px 0"></p>
   <div class="row2"><a id="plsteam" class="btnl" target="_blank" rel="noopener" style="display:none">Страница в Steam</a><button id="plcl">Закрыть</button></div>
 </div></div>
@@ -281,8 +300,62 @@ function openProfile(msg){
   if(!me)return;
   var im=$('pfav');if(me.a&&me.a.indexOf('https://')===0){im.src=me.a;im.style.display='block'}else im.style.display='none';
   $('pfn').textContent=me.n;$('pfid').textContent=me.sid;$('pfidc').textContent='Копировать';pfMsg(msg||'');$('pfs').textContent='…';$('pfg').textContent='…';$('pfd').textContent='…';$('pfsb').innerHTML='';$('pfgb').innerHTML='';$('pfdb').innerHTML='';
-  $('pfov').classList.add('show');pfLoad();
+  $('pfov').classList.add('show');pfLoad();frLoad();
 }
+
+// ====== Друзья ======
+function frPing(){if(!tok)return;api('/api/friend/ping',{}).catch(function(){})}
+function frAv(j,sz){if(window.PFX)return PFX.el(j.a||'',j.n||'Игрок',j.f||['','',''],sz);var im=document.createElement('img');if((j.a||'').indexOf('https://')===0)im.src=j.a;im.alt='';im.style.cssText='width:'+sz+'px;height:'+sz+'px;border-radius:50%';return im}
+function frRender(j){
+  var h=$('pffr');h.innerHTML='';
+  var inc=j.inc||[],fr=j.friends||[],out=j.out||[];
+  if(!inc.length&&!fr.length&&!out.length){var e=document.createElement('p');e.className='cmt';e.style.textAlign='center';e.textContent='Друзей пока нет. Откройте карточку игрока в рейтинге и нажмите «Добавить в друзья».';h.appendChild(e);return}
+  var t=document.createElement('h4');t.textContent='Друзья'+(fr.length?' ('+fr.length+')':'');h.appendChild(t);
+  if(!fr.length){var e2=document.createElement('p');e2.className='cmt';e2.style.textAlign='center';e2.textContent='Друзей пока нет.';h.appendChild(e2)}
+  fr.forEach(function(p){
+    var r=document.createElement('div');r.className='pfr';
+    var dot=document.createElement('span');dot.className='on'+(p.on?' y':'');dot.title=p.on?'В сети':'Не в сети';r.appendChild(dot);
+    r.appendChild(frAv(p,24));
+    var n=document.createElement('span');n.className='pfn2';n.textContent=p.n+(p.on?' · в сети':'');r.appendChild(n);
+    var b=document.createElement('button');b.className='alt';b.textContent='Удалить';b.onclick=function(){if(!confirm('Удалить «'+p.n+'» из друзей?'))return;api('/api/friend/del',{id:p.id}).then(function(res){frRender(res);frRefreshPlayer()}).catch(function(){pfMsg('Не удалось.')})};r.appendChild(b);
+    h.appendChild(r);
+  });
+  if(inc.length){
+    var ti=document.createElement('h4');ti.style.marginTop='12px';ti.textContent='Заявки в друзья';h.appendChild(ti);
+    inc.forEach(function(p){
+      var r=document.createElement('div');r.className='pfr';r.appendChild(frAv(p,24));
+      var n=document.createElement('span');n.className='pfn2';n.textContent=p.n;r.appendChild(n);
+      var a=document.createElement('button');a.textContent='Принять';a.onclick=function(){api('/api/friend/accept',{id:p.id}).then(function(res){frRender(res);frRefreshPlayer()}).catch(function(e){pfMsg(e&&e.error==='full'?'Достигнут предел друзей.':'Не удалось.')})};r.appendChild(a);
+      var d=document.createElement('button');d.className='alt';d.textContent='Отклонить';d.onclick=function(){api('/api/friend/decline',{id:p.id}).then(function(res){frRender(res);frRefreshPlayer()}).catch(function(){pfMsg('Не удалось.')})};r.appendChild(d);
+      h.appendChild(r);
+    });
+  }
+  if(out.length){
+    var to=document.createElement('h4');to.style.marginTop='12px';to.textContent='Отправленные заявки';h.appendChild(to);
+    out.forEach(function(p){
+      var r=document.createElement('div');r.className='pfr';r.appendChild(frAv(p,24));
+      var n=document.createElement('span');n.className='pfn2';n.textContent=p.n;r.appendChild(n);
+      var c=document.createElement('button');c.className='alt';c.textContent='Отменить';c.onclick=function(){api('/api/friend/del',{id:p.id}).then(function(res){frRender(res);frRefreshPlayer()}).catch(function(){pfMsg('Не удалось.')})};r.appendChild(c);
+      h.appendChild(r);
+    });
+  }
+}
+function frLoad(){if(!tok){$('pffr').innerHTML='';return}api('/api/friends').then(frRender).catch(function(){})}
+// Приглашения в комнату с друзьями (сама комната — в Танчиках)
+function rmPoll(){if(!tok)return;api('/api/room/state').then(function(j){rmInv(j.inv||[])}).catch(function(){})}
+function rmInv(L){
+  var w=$('rinv');w.innerHTML='';w.className=L.length?'on':'';
+  L.forEach(function(v){
+    var d=document.createElement('div');d.className='ri';
+    var t=document.createElement('div');var b=document.createElement('b');b.textContent=(v.from&&v.from.n)||'Игрок';t.appendChild(b);t.appendChild(document.createTextNode(' приглашает в комнату'));d.appendChild(t);
+    var rb=document.createElement('div');rb.className='rb';
+    var a=document.createElement('button');a.textContent='Принять';a.onclick=function(){a.disabled=true;api('/api/room/accept',{id:v.id}).then(function(){location.href='tanki.html'}).catch(function(e){a.disabled=false;var m={full:'Комната заполнена.',in_room:'Вы уже в другой комнате.',busy:'Вы сейчас в бою.',no_inv:'Приглашение уже недействительно.'};var er=document.createElement('div');er.textContent=(e&&m[e.error])||'Не удалось войти в комнату.';d.appendChild(er)})};rb.appendChild(a);
+    var x=document.createElement('button');x.className='alt';x.textContent='Отклонить';x.onclick=function(){api('/api/room/decline',{id:v.id}).then(rmPoll).catch(function(){})};rb.appendChild(x);
+    d.appendChild(rb);w.appendChild(d);
+  });
+}
+var PLP=null;
+function frRefreshPlayer(){if(PLP&&$('plov').classList.contains('show'))openPlayer(PLP)}
 
 // ====== Украшения и ник ======
 var CM=null;
@@ -352,6 +425,7 @@ function renderAuth(){
     if(me.a&&me.a.indexOf('https://')===0){var im=document.createElement('img');im.src=me.a;im.alt='';b.appendChild(im)}
     var n=document.createElement('span');n.textContent=me.n;b.appendChild(n);
     b.onclick=function(){openProfile()};a.appendChild(b);
+    frPing();rmPoll();
   }else{
     var l=document.createElement('button');l.className='alt';l.textContent='Войти';l.onclick=openLogin;a.appendChild(l);
   }
@@ -380,7 +454,7 @@ function showBoard(){
 // ====== Карточка игрока ======
 function openPlayer(p){
   var id=typeof p==='string'?p:p.id;if(!id)return;
-  $('plov').classList.add('show');$('plpv').innerHTML='';$('pln').textContent=(p&&p.n)||'…';$('plst').innerHTML='';$('plrl').style.display='none';$('plmsg').textContent='Загрузка…';$('plidw').style.display='none';$('plsteam').style.display='none';
+  $('plov').classList.add('show');$('plpv').innerHTML='';$('pln').textContent=(p&&p.n)||'…';$('plst').innerHTML='';$('plrl').style.display='none';$('plfr').style.display='none';$('plfr').innerHTML='';$('plmsg').textContent='Загрузка…';$('plidw').style.display='none';$('plsteam').style.display='none';PLP=p||{id:id};
   api('/api/player?id='+encodeURIComponent(id)).then(function(j){
     $('plmsg').textContent='';$('pln').textContent=j.n;
     var cp=$('plpv'),ct=document.createElement('table'),cr=document.createElement('tr'),cd=document.createElement('td');ct.style.cssText='width:100%;height:100%;border-collapse:collapse';cd.style.cssText='text-align:center;padding:0;border:0';
@@ -408,10 +482,29 @@ function openPlayer(p){
         var ic=document.createElement('i');if(r.i)ic.textContent=r.i;else ic.className='d';e.appendChild(ic);e.appendChild(document.createTextNode(r.n));w.appendChild(e)});
       rb.appendChild(h);rb.appendChild(w);rb.style.display=''}
     if(j.id){$('plidw').style.display='';$('plid').textContent=j.id;$('plidc').textContent='Копировать';$('plidc').onclick=function(){copyText(j.id,$('plidc'))}}
+    plFriend(j,id);
     if(j.steam){var a=$('plsteam');a.href='https://steamcommunity.com/profiles/'+id;a.style.display=''}
   }).catch(function(e){$('plmsg').textContent=(e&&e.error==='not_found')?'Игрок не найден.':'Не удалось загрузить профиль.'});
 }
-$('plcl').onclick=function(){$('plov').classList.remove('show')};
+$('plcl').onclick=function(){$('plov').classList.remove('show');PLP=null};
+function plFriend(j,id){
+  var fb=$('plfr');fb.innerHTML='';fb.style.display='none';
+  if(!me||me.sid===id||!j.fr)return;
+  fb.style.display='';
+  function btn(el,label,cls,fn){var b=document.createElement('button');if(cls)b.className=cls;b.textContent=label;b.onclick=fn;fb.appendChild(b);return b}
+  function msg(t){$('plmsg').textContent=t}
+  if(j.fr==='friend'){
+    var bd=document.createElement('span');bd.className='frbadge';bd.textContent='✓ Друг';fb.appendChild(bd);
+    btn('','Удалить из друзей','alt',function(){api('/api/friend/del',{id:id}).then(function(){j.fr='none';plFriend(j,id);frLoad()}).catch(function(){msg('Не удалось.')})}).style.marginLeft='8px';
+  }else if(j.fr==='in'){
+    btn('','Принять заявку','',function(){api('/api/friend/accept',{id:id}).then(function(){j.fr='friend';plFriend(j,id);frLoad()}).catch(function(e){msg(e&&e.error==='full'?'Достигнут предел друзей.':'Не удалось.')})});
+    btn('','Отклонить','alt',function(){api('/api/friend/decline',{id:id}).then(function(){j.fr='none';plFriend(j,id);frLoad()}).catch(function(){msg('Не удалось.')})}).style.marginLeft='8px';
+  }else if(j.fr==='out'){
+    var s=document.createElement('span');s.className='cmt';s.style.cssText='display:block;text-align:center';s.textContent='Заявка в друзья отправлена. Ждём ответа.';fb.appendChild(s);
+  }else{
+    btn('','Добавить в друзья','',function(){api('/api/friend/ask',{id:id}).then(function(r){j.fr=r&&r.st==='friend'?'friend':'out';plFriend(j,id);frLoad()}).catch(function(e){msg(e&&e.error==='not_found'?'Игрок не найден.':e&&e.error==='busy'?'Слишком много заявок. Попробуйте позже.':e&&(e.error==='many'||e.error==='full')?'Достигнут предел заявок или друзей.':'Не удалось отправить заявку.')})});
+  }
+}
 function copyText(t,b){
   function ok(){b.textContent='Скопировано ✓'}
   function old(){var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){b.textContent='Выделите и скопируйте'}document.body.removeChild(a)}
@@ -469,7 +562,9 @@ document.addEventListener('scroll',function(e){var w=e.target;if(!w||!w.classLis
 var _h=location.hash,_lk=/[#&]linked=(steam|discord)/.test(_h),_lkw=(_h.match(/[#&]linked=([a-z]+)/)||[])[1],_er=(_h.match(/[#&]error=([a-z_]+)/)||[])[1];
 loadSession();renderAuth();
 $('pfcl').onclick=function(){$('pfov').classList.remove('show')};$('lgcl').onclick=function(){$('lgov').classList.remove('show')};
-if(tok)api('/api/me').then(rememberMethods).catch(function(){});$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}
+if(tok)api('/api/me').then(rememberMethods).catch(function(){});
+setInterval(frPing,30000);
+setInterval(function(){if(tok)rmPoll()},4000);$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}
 // Перед выходом отправляем несохранённое в облако: иначе монеты и прогресс, не успевшие на сервер, пропадут вместе с данными телефона.
 // Части строятся из 'tk', номера версий берём из 'tk-cloud', эпоха из 'tk-ep' — без эпохи не отправляем: сервер мог сбросить прогресс.
 function tkFlushBeforeLogout(){
