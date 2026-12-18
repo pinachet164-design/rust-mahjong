@@ -642,34 +642,6 @@ async function apiTank(req, env, json) {
 // Запись раздела принимается, только если игра знает его актуальную версию; иначе сервер возвращает свою и не перезаписывает.
 // Для tanks (открытые танки объединяются) и waves (рекорды берутся по максимуму) устаревшая запись сливается, а не отбрасывается.
 const TK_PARTS = ['tanks', 'xp', 'mods', 'skills', 'ammo', 'waves'];
-// ===== Очки прокачки (движковый гараж) =====
-// Баланс — журнал tk_pt (как монеты в tk_ledger): клиент присылает только прибавку, списание идёт через /api/tkup.
-// Цена уровня: ступень танка T (id l1..h10), G = 1.55^(T-1); модуль L=2: 10*G, L=3: 20*G; навык r=1..5: (10+5r)*G.
-const PT_STEP = 1.55, PT_MODP = [0, 0, 10, 20];
-const ptPrice = (base, tier) => Math.max(1, Math.round(base * Math.pow(PT_STEP, Math.max(0, (tier | 0) - 1))));
-const ptModPrice = (tier, L) => ptPrice(PT_MODP[L] || 0, tier);
-const ptSkillPrice = (tier, r) => ptPrice(10 + 5 * r, tier);
-async function ptCompact(env, sid) { // операции старше 3 часов → одна строка 'snap' (баланс не меняется)
-  if (!cmpDue('p:' + sid, 20000)) return;
-  const cut = Date.now() - 3 * 3600000, P = "sid = ?1 AND op <> 'snap' AND t < ?2";
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO tk_pt (sid, op, d, t) SELECT ?1, 'snap', COALESCE(SUM(d), 0), ?2 FROM tk_pt WHERE " + P + " ON CONFLICT(sid, op) DO UPDATE SET d = d + excluded.d, t = excluded.t").bind(sid, cut),
-    env.DB.prepare('DELETE FROM tk_pt WHERE ' + P).bind(sid, cut),
-  ]);
-}
-async function ptBalance(env, sid) {
-  const x = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b, COUNT(*) AS c FROM tk_pt WHERE sid = ?1').bind(sid).first();
-  if (x && Number(x.c) > 25) ptCompact(env, sid).catch(() => {});
-  return Number(x && x.b) || 0;
-}
-async function ptSpend(env, sid, price) { // списать очки одной операцией; проверка баланса в том же запросе
-  const before = await ptBalance(env, sid);
-  if (before < price) return { ok: false, bal: before };
-  const op = 'upg-' + crypto.randomUUID();
-  const r = await env.DB.prepare("INSERT OR IGNORE INTO tk_pt (sid, op, d, t) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COALESCE(SUM(d), 0) FROM tk_pt WHERE sid = ?1) + ?3 >= 0").bind(sid, op, -price, Date.now()).run();
-  if (!(r.meta && r.meta.changes)) return { ok: false, bal: await ptBalance(env, sid) };
-  return { ok: true, op, bal: before - price };
-}
 async function tkTables(env) { await dbEnsure(env); } // таблицы и колонки создаются в одном месте — dbEnsure в конце файла
 // ===== «Танк в бою»: одна живая запись на аккаунт =====
 // Вход в бой пишет строку на 15:30. Конец боя, смерть и выход снимают её тем же запросом сохранения (/api/tkp с end:1).
@@ -759,7 +731,7 @@ async function apiTkp(req, env, json) {
   if (!env.DB) return json({ error: 'no_db' }, 503);
   let body = {};
   try { body = await req.json(); } catch (e) { /* пусто */ }
-  const ops = Array.isArray(body.ops) ? body.ops.slice(0, 20) : [], pops = Array.isArray(body.pops) ? body.pops.slice(0, 20) : [], parts = Array.isArray(body.parts) ? body.parts.slice(0, 10) : [];
+  const ops = Array.isArray(body.ops) ? body.ops.slice(0, 20) : [], parts = Array.isArray(body.parts) ? body.parts.slice(0, 10) : [];
   await tkTables(env);
   const DB = env.DB, sid = season(env, 'TANK_PROGRESS_SEASON') + '|' + s.sid;
   const live = tkLiveId(body.live), ended = body.end === 1 || body.end === true; // выход из боя: снимаем блокировку и сообщаем, свободен ли танк
@@ -774,7 +746,7 @@ async function apiTkp(req, env, json) {
   cnt.a = led.a;
   let ep = 0;
   try { await supTables(env); const er = await DB.prepare('SELECT ep FROM sup_ep WHERE acc = ?1').bind(s.sid).first(); ep = (er && er.ep) || 0; } catch (e) { /* без эпохи */ }
-  if (body.ep !== undefined && !body.load && Number(body.ep) !== ep) return json({ stale: true, ep, bal: 0, ptBal: 0, empty: false, rejected: [], parts: {} }); // данные игрока сбросили в админке: старое сохранение не принимаем, игра перезагрузит прогресс
+  if (body.ep !== undefined && !body.load && Number(body.ep) !== ep) return json({ stale: true, ep, bal: 0, empty: false, rejected: [], parts: {} }); // данные игрока сбросили в админке: старое сохранение не принимаем, игра перезагрузит прогресс
   const empty = !cnt.a && !cnt.b;
   let bal = Number(led.s) || 0;
   // Свёртка журнала: операции старше 3 часов складываются в одну итоговую строку 'snap' (баланс не меняется)
@@ -786,14 +758,6 @@ async function apiTkp(req, env, json) {
     if (d < 0 && bal + d < 0) { rejected.push(o.op); continue; } // потратить больше, чем есть, нельзя
     const r = await DB.prepare('INSERT OR IGNORE INTO tk_ledger (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(sid, o.op, d, Date.now()).run();
     if (r.meta && r.meta.changes) bal += d;
-  }
-  // Очки прокачки: клиент присылает только прибавку (d > 0); списание — только через /api/tkup.
-  let ptBal = await ptBalance(env, sid);
-  for (const o of pops) {
-    const d = Number(o && o.d);
-    if (!o || typeof o.op !== 'string' || o.op.length < 6 || o.op.length > 64 || !Number.isInteger(d) || d <= 0 || d > 10000000) { if (o && typeof o.op === 'string') rejected.push('pt:' + o.op); continue; }
-    const r = await DB.prepare('INSERT OR IGNORE INTO tk_pt (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(sid, o.op, d, Date.now()).run();
-    if (r.meta && r.meta.changes) ptBal += d;
   }
   const res = {};
   for (const p of parts) {
@@ -826,7 +790,7 @@ async function apiTkp(req, env, json) {
       res[k] = { rev: row.rev, v: cur };
     } else res[k] = { rev: row.rev, v: cur };
   }
-  const out = { bal, ptBal, empty, rejected, parts: res, ep };
+  const out = { bal, empty, rejected, parts: res, ep };
   if (body.load || ended) { // состояние «танк в бою» для меню: свой бой не показываем; на обычном сохранении лишнего запроса нет
     let lv = null;
     try {
@@ -843,74 +807,6 @@ async function apiTkp(req, env, json) {
     for (const r of l.results || []) { try { out.all[r.k] = { rev: r.rev, v: JSON.parse(r.v) }; } catch (e) { /* пусто */ } }
   }
   return json(out);
-}
-
-// Покупка уровня гаража прокачки за очки: сервер проверяет владение танком, максимум, правило навыков и баланс.
-async function apiTkUpgrade(req, env, json) {
-  const s = await session(req, env);
-  if (!s) return json({ error: 'unauthorized' }, 401);
-  if (!env.DB) return json({ error: 'no_db' }, 503);
-  let b = {};
-  try { b = await req.json(); } catch (e) { /* пусто */ }
-  const tank = String(b.tank || ''), stat = String(b.stat || '');
-  const tm = /^([lmh])(\d{1,2})[a-z]?$/.exec(tank);
-  if (!tm || !/^[gtekfdnv]$/.test(stat)) return json({ error: 'bad_data' }, 400);
-  const isMod = 'gtek'.includes(stat), tier = Math.max(1, Math.min(10, parseInt(tm[2], 10) || 1));
-  await tkTables(env);
-  if (!(await ownedTank(env, s, tank))) return json({ error: 'not_owned' }, 400);
-  const sid = season(env, 'TANK_PROGRESS_SEASON') + '|' + s.sid, pk = isMod ? 'mods' : 'skills';
-  const row = await env.DB.prepare('SELECT rev, v FROM tk_part WHERE sid = ?1 AND k = ?2').bind(sid, pk).first();
-  let v = {};
-  try { v = row ? JSON.parse(row.v) : {}; } catch (e) { v = {}; }
-  if (!v || typeof v !== 'object' || Array.isArray(v)) v = {};
-  let price, level;
-  if (isMod) {
-    const md = v.mod && typeof v.mod === 'object' ? v.mod : (v.mod = {});
-    const mt = md[tank] && typeof md[tank] === 'object' ? md[tank] : (md[tank] = {});
-    level = Math.max(1, Math.floor(Number(mt[stat]) || 1)) + 1;
-    if (level > 3) return json({ error: 'max_level' }, 400);
-    price = ptModPrice(tier, level);
-  } else {
-    const mrow = await env.DB.prepare('SELECT v FROM tk_part WHERE sid = ?1 AND k = ?2').bind(sid, 'mods').first();
-    let mv = {};
-    try { mv = mrow ? JSON.parse(mrow.v) : {}; } catch (e) { mv = {}; }
-    const mt = (mv && mv.mod && mv.mod[tank]) || {};
-    if (!['g', 't', 'e', 'k'].every((m) => Math.max(1, Math.floor(Number(mt[m]) || 1)) >= 3)) return json({ error: 'skills_locked' }, 400);
-    const sk = v.sk && typeof v.sk === 'object' ? v.sk : (v.sk = {});
-    const st = sk[tank] && typeof sk[tank] === 'object' ? sk[tank] : (sk[tank] = { on: '' });
-    level = Math.max(0, Math.floor(Number(st[stat]) || 0)) + 1;
-    if (level > 5) return json({ error: 'max_level' }, 400);
-    price = ptSkillPrice(tier, level);
-  }
-  const spend = await ptSpend(env, sid, price);
-  if (!spend.ok) return json({ error: 'no_points', need: price, have: spend.bal }, 400);
-  if (isMod) {
-    const eq = v.eq && typeof v.eq === 'object' ? v.eq : (v.eq = {});
-    (v.mod[tank] = v.mod[tank] && typeof v.mod[tank] === 'object' ? v.mod[tank] : {})[stat] = level;
-    (eq[tank] = eq[tank] && typeof eq[tank] === 'object' ? eq[tank] : {})[stat] = level;
-  } else {
-    const st = v.sk[tank] && typeof v.sk[tank] === 'object' ? v.sk[tank] : (v.sk[tank] = { on: '' });
-    st[stat] = level;
-    if (!st.on) st.on = stat;
-  }
-  const vs = JSON.stringify(v);
-  const refund = async () => { try { await env.DB.prepare('DELETE FROM tk_pt WHERE sid = ?1 AND op = ?2').bind(sid, spend.op).run(); } catch (e) { /* пусто */ } };
-  if (vs.length > 30000) { await refund(); return json({ error: 'bad_data' }, 400); }
-  let rev = 1;
-  if (row) {
-    const r = await env.DB.prepare('UPDATE tk_part SET rev = rev + 1, v = ?3 WHERE sid = ?1 AND k = ?2 AND rev = ?4').bind(sid, pk, vs, row.rev).run();
-    if (!(r.meta && r.meta.changes)) {
-      await refund();
-      const cr = await env.DB.prepare('SELECT rev, v FROM tk_part WHERE sid = ?1 AND k = ?2').bind(sid, pk).first();
-      let cv = {}; try { cv = cr ? JSON.parse(cr.v) : {}; } catch (e) { cv = {}; }
-      return json({ error: 'conflict', part: cr ? { rev: cr.rev, v: cv } : null, ptBal: spend.bal + price }, 409);
-    }
-    rev = row.rev + 1;
-  } else {
-    const r = await env.DB.prepare('INSERT OR IGNORE INTO tk_part (sid, k, rev, v) VALUES (?1, ?2, 1, ?3)').bind(sid, pk, vs).run();
-    if (!(r.meta && r.meta.changes)) { await refund(); return json({ error: 'conflict', ptBal: spend.bal + price }, 409); }
-  }
-  return json({ ok: true, kind: pk, part: { rev, v }, ptBal: spend.bal, tank, stat, level });
 }
 
 // ===== Достижения и титулы Танчиков =====
@@ -2380,7 +2276,7 @@ async function apiAdminPay(req, env, json) {
 // ===== Бэкап базы: основные таблицы одним файлом JSON =====
 // Список фиксированный: пользовательские данные и всё, что настраивается в админке (украшения и погоны, цены,
 // ТТХ, события и мировой босс), без служебных таблиц (покупки, сохранения, урон босса, привязки входов).
-const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'tk_pt', 'pay_log', 'tk_cosdef', 'tk_cfg', 'tk_tstats', 'tk_event'];
+const DUMP_TABLES = ['tk_rate', 'pf_prof', 'pf_cos', 'tk_inv_log', 'tk_ledger', 'pay_log', 'tk_cosdef', 'tk_cfg', 'tk_tstats', 'tk_event'];
 // Таблицы, которые админка создаёт сама: импорт заводит их на новой базе, не дожидаясь, пока админ откроет вкладку.
 const ADMIN_TABLES = [['tk_cosdef', SQL_COSDEF], ['tk_tstats', SQL_TSTATS], ['tk_cfg', SQL_CFG], ['tk_event', SQL_EVENT]];
 // Строк на таблицу: дамп собирается в памяти изолята, поэтому большая таблица читается не целиком.
@@ -3457,7 +3353,6 @@ async function supSnap(env, acc, kind, adm) {
     d.sid = sidp;
     d.parts = (await env.DB.prepare('SELECT k, rev, v FROM tk_part WHERE sid = ?1').bind(sidp).all()).results || [];
     d.ledger = (await env.DB.prepare('SELECT op, d, t FROM tk_ledger WHERE sid = ?1').bind(sidp).all()).results || [];
-    d.pt = (await env.DB.prepare('SELECT op, d, t FROM tk_pt WHERE sid = ?1').bind(sidp).all()).results || [];
   } else if (kind === 'rate') {
     d.tk = (await env.DB.prepare('SELECT * FROM tk_rate WHERE id = ?1').bind(acc).all()).results || [];
     d.mj = {};
@@ -3507,7 +3402,7 @@ async function supResetProg(env, acc, what) {
     P.ammo.st = {}; P.ammo.am = {}; delete P.ammo.lg; ch.add('ammo'); }
   const st = [];
   for (const k of ch) st.push(env.DB.prepare('UPDATE tk_part SET rev = rev + 1, v = ?3 WHERE sid = ?1 AND k = ?2').bind(sidp, k, JSON.stringify(P[k])));
-  if (W.has('coins')) { st.push(env.DB.prepare('DELETE FROM tk_ledger WHERE sid = ?1').bind(sidp)); st.push(env.DB.prepare('DELETE FROM tk_pt WHERE sid = ?1').bind(sidp)); }
+  if (W.has('coins')) st.push(env.DB.prepare('DELETE FROM tk_ledger WHERE sid = ?1').bind(sidp));
   st.push(up);
   await env.DB.batch(st);
 }
@@ -3635,14 +3530,13 @@ async function apiAdminSup(req, env, json) {
     const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
     const parts = (await env.DB.prepare('SELECT k, v FROM tk_part WHERE sid = ?1').bind(sidp).all()).results || [];
     const led = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_ledger WHERE sid = ?1').bind(sidp).first();
-    const ledPt = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_pt WHERE sid = ?1').bind(sidp).first();
     const inv = (await env.DB.prepare("SELECT item, SUM(d) AS n FROM tk_inv_log WHERE sid = ?1 AND item <> 'daily' GROUP BY item").bind(sidp).all()).results || [];
     const er = await env.DB.prepare('SELECT ep FROM sup_ep WHERE acc = ?1').bind(pl.sid).first();
     const d = new Date(), pad = (x) => String(x).padStart(2, '0'), items = {};
     for (const r of inv) if (Number(r.n) > 0) items[r.item] = Math.round(Number(r.n));
     const out = {
       v: 1, t: d.toISOString(), site: env.SITE_URL || '', acc: pl.sid, nick: pl.nick || '', season: sn, ep: (er && er.ep) || 0,
-      coins: Number(led && led.b) || 0, points: Number(ledPt && ledPt.b) || 0, items,
+      coins: Number(led && led.b) || 0, items,
       parts: parts.map((r) => { let v = r.v; try { v = JSON.parse(r.v); } catch (e) { /* \u043F\u0443\u0441\u0442\u043E */ } return { k: r.k, v }; }),
     };
     const name = 'rust-mahjong-progress-' + pl.sid + '-' + d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + '.json';
@@ -3669,14 +3563,13 @@ async function apiAdminSup(req, env, json) {
       parts.push({ k, v: s });
     }
     const coins = Math.max(0, Math.min(1e12, Math.round(Number(f.coins) || 0))), items = [];
-    const hasPt = f.points !== undefined && f.points !== null, points = hasPt ? Math.max(0, Math.min(1e12, Math.round(Number(f.points) || 0))) : null;
     const fi = f.items && typeof f.items === 'object' && !Array.isArray(f.items) ? f.items : {};
     for (const k of Object.keys(fi)) {
       if (!INV_ITEMS.includes(k)) { bad.push('\u043F\u0440\u0435\u0434\u043C\u0435\u0442 ' + k.slice(0, 16)); continue; }
       const q = Math.max(0, Math.min(1e9, Math.round(Number(fi[k]) || 0)));
       if (q) items.push({ item: k, n: q });
     }
-    if (!parts.length && !coins && !items.length && !(points > 0)) bad.push('\u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043D\u0438 \u0447\u0430\u0441\u0442\u0435\u0439, \u043D\u0438 \u043C\u043E\u043D\u0435\u0442, \u043D\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432');
+    if (!parts.length && !coins && !items.length) bad.push('\u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043D\u0438 \u0447\u0430\u0441\u0442\u0435\u0439, \u043D\u0438 \u043C\u043E\u043D\u0435\u0442, \u043D\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442\u043E\u0432');
     if (bad.length) return json({ error: 'bad_progress', bad: bad.slice(0, 8) }, 400);
     const pl = await who(b.who || f.acc);
     if (pl.error) return json({ error: pl.error }, 404);
@@ -3685,20 +3578,19 @@ async function apiAdminSup(req, env, json) {
     if (String(f.acc || '') && String(f.acc) !== pl.sid) return json({ error: 'acc_mismatch', acc: pl.sid }, 409);
     const sn = season(env, 'TANK_PROGRESS_SEASON'), sidp = sn + '|' + pl.sid;
     const led = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_ledger WHERE sid = ?1').bind(sidp).first();
-    const ledPt = await env.DB.prepare('SELECT COALESCE(SUM(d), 0) AS b FROM tk_pt WHERE sid = ?1').bind(sidp).first();
     const inv = (await env.DB.prepare("SELECT item, SUM(d) AS n FROM tk_inv_log WHERE sid = ?1 AND item <> 'daily' GROUP BY item").bind(sidp).all()).results || [];
     const pc = await env.DB.prepare('SELECT COUNT(*) AS c FROM tk_part WHERE sid = ?1').bind(sidp).first();
     const er = await env.DB.prepare('SELECT ep FROM sup_ep WHERE acc = ?1').bind(pl.sid).first();
     const now = {}, have = {};
     for (const r of inv) if (Number(r.n) > 0) now[r.item] = Math.round(Number(r.n));
     for (const x of items) have[x.item] = x.n;
-    const hash = await restoreHash(points !== null ? { acc: pl.sid, parts, coins, items, points } : { acc: pl.sid, parts, coins, items });
+    const hash = await restoreHash({ acc: pl.sid, parts, coins, items });
     const rep = {
       ok: true, dry: !!b.dry, hash, sid: pl.sid, nick: pl.nick || '',
       from: typeof f.season === 'string' ? f.season.slice(0, 20) : '', season: sn,
       ep: (er && er.ep) || 0, epFile: Math.max(0, Math.round(Number(f.ep) || 0)),
       parts: parts.map((x) => x.k), partsNow: (pc && pc.c) || 0,
-      coins, coinsNow: Number(led && led.b) || 0, points, pointsNow: Number(ledPt && ledPt.b) || 0, items: have, itemsNow: now,
+      coins, coinsNow: Number(led && led.b) || 0, items: have, itemsNow: now,
     };
     if (b.dry) return json(rep);
     if (!b.expect) return json({ ...rep, ok: false, error: 'expect_required' }, 400);
@@ -3711,10 +3603,6 @@ async function apiAdminSup(req, env, json) {
     ];
     if (parts.length) st.push(env.DB.prepare('INSERT INTO tk_part (sid, k, rev, v) VALUES ' + parts.map((_, i) => '(?1, ?' + (i * 2 + 2) + ', 1, ?' + (i * 2 + 3) + ')').join(', ')).bind(sidp, ...parts.flatMap((x) => [x.k, x.v])));
     if (coins > 0) st.push(env.DB.prepare("INSERT INTO tk_ledger (sid, op, d, t) VALUES (?1, 'snap', ?2, ?3)").bind(sidp, coins, Date.now()));
-    if (points !== null) {
-      st.push(env.DB.prepare('DELETE FROM tk_pt WHERE sid = ?1').bind(sidp));
-      if (points > 0) st.push(env.DB.prepare("INSERT INTO tk_pt (sid, op, d, t) VALUES (?1, 'snap', ?2, ?3)").bind(sidp, points, Date.now()));
-    }
     for (const x of items) st.push(env.DB.prepare("INSERT INTO tk_inv_log (sid, op, item, d, t) VALUES (?1, 'snap', ?2, ?3, ?4)").bind(sidp, x.item, x.n, Date.now()));
     st.push(env.DB.prepare('INSERT INTO sup_ep (acc, ep) VALUES (?1, 1) ON CONFLICT(acc) DO UPDATE SET ep = ep + 1').bind(pl.sid));
     await env.DB.batch(st);
@@ -3730,10 +3618,9 @@ async function apiAdminSup(req, env, json) {
     try { d = JSON.parse(r.data); } catch (e) { return json({ error: 'bad_backup' }, 500); }
     await tkTables(env);
     if (r.kind === 'prog') {
-      const st = [env.DB.prepare('DELETE FROM tk_part WHERE sid = ?1').bind(d.sid), env.DB.prepare('DELETE FROM tk_ledger WHERE sid = ?1').bind(d.sid), env.DB.prepare('DELETE FROM tk_pt WHERE sid = ?1').bind(d.sid)];
+      const st = [env.DB.prepare('DELETE FROM tk_part WHERE sid = ?1').bind(d.sid), env.DB.prepare('DELETE FROM tk_ledger WHERE sid = ?1').bind(d.sid)];
       for (const x of d.parts || []) st.push(env.DB.prepare('INSERT INTO tk_part (sid, k, rev, v) VALUES (?1, ?2, ?3, ?4)').bind(d.sid, x.k, (x.rev | 0) + 1, x.v));
       for (const x of d.ledger || []) st.push(env.DB.prepare('INSERT OR REPLACE INTO tk_ledger (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(d.sid, x.op, x.d, x.t));
-      for (const x of d.pt || []) st.push(env.DB.prepare('INSERT OR REPLACE INTO tk_pt (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(d.sid, x.op, x.d, x.t));
       st.push(env.DB.prepare('INSERT INTO sup_ep (acc, ep) VALUES (?1, 1) ON CONFLICT(acc) DO UPDATE SET ep = ep + 1').bind(r.acc));
       await env.DB.batch(st);
     } else {
@@ -3753,7 +3640,6 @@ function cacheDrop(env) { try { if (env) kvDrop(env, ['tanks:wave', 'tanks:boss'
 // Новую таблицу добавляем строкой в DDL, новую колонку — строкой в ALTER_COLS. Больше мест нет.
 const DDL = [
   'CREATE TABLE IF NOT EXISTS tk_ledger (sid TEXT NOT NULL, op TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (sid, op))',
-  'CREATE TABLE IF NOT EXISTS tk_pt (sid TEXT NOT NULL, op TEXT NOT NULL, d INTEGER NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (sid, op))',
   'CREATE TABLE IF NOT EXISTS tk_part (sid TEXT NOT NULL, k TEXT NOT NULL, rev INTEGER NOT NULL, v TEXT NOT NULL, PRIMARY KEY (sid, k))',
   'CREATE TABLE IF NOT EXISTS tk_rate (ss TEXT NOT NULL, id TEXT NOT NULL, n TEXT, a TEXT, s INTEGER DEFAULT 0, b INTEGER DEFAULT 0, wl INTEGER DEFAULT 0, wm INTEGER DEFAULT 0, wh INTEGER DEFAULT 0, kl INTEGER DEFAULT 0, km INTEGER DEFAULT 0, kh INTEGER DEFAULT 0, tl TEXT, tm TEXT, th TEXT, PRIMARY KEY (ss, id))',
   'CREATE TABLE IF NOT EXISTS acc_ident (prov TEXT NOT NULL, subj TEXT NOT NULL, acc TEXT NOT NULL, PRIMARY KEY (prov, subj))',
@@ -3870,7 +3756,6 @@ export default {
         case '/api/tanks': return await apiTanks(url, env, json);
         case '/api/board': return await apiBoardAll(env, json);
         case '/api/tkp': return await apiTkp(req, env, json);
-        case '/api/tkup': return await apiTkUpgrade(req, env, json);
         case '/api/boss': return await apiBoss(req, env, json);
         case '/api/boss/start': return await apiBossStart(req, env, json);
         case '/api/boss/finish': return await apiBossFinish(req, env, json);
