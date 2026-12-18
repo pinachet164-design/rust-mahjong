@@ -256,7 +256,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #rmw .bt button{flex:1;margin:0;padding:12px 8px;font-size:16px;min-width:110px;border-radius:12px;background:#2e5a9a;color:#fff;border:0}
 #rmw .bt button.x{background:rgba(255,255,255,.12);color:#e6edf9;flex:0 0 auto;padding:12px 16px}
 #rmw .bt button:disabled{opacity:.5}
-#rinv{position:fixed;left:50%;top:calc(10px + var(--sat,env(safe-area-inset-top,0px)));transform:translateX(-50%);z-index:20;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
+#rinv{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
 #rinv.on{display:flex}
 #rinv .ri{background:#112a55;border:2px solid #4aa8ff;border-radius:14px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:#e6edf9;font-size:14px;display:flex;flex-direction:column;gap:8px;zoom:var(--mz,1)}
 #rinv .ri .rb{display:flex;gap:8px}
@@ -2271,13 +2271,13 @@ $('#adb').onclick=adOpen;
 function mzFit(){const z=(innerWidth>=900&&innerHeight>=600)?Math.max(1,Math.min(2.2,Math.min(innerWidth/1000,innerHeight/800))):1;document.documentElement.style.setProperty('--mz',z.toFixed(2))}
 mzFit();addEventListener('resize',mzFit);
 /* ===== Комната с друзьями (до 3 игроков): создание, приглашение друзей, вход и старт боя хозяином ===== */
-let RMO=null,RMVO=[],RMF=[],rmAuto=0,rmMsg='',rmShow=0;
+let RMO=null,RMVO=[],RMD=[],RMF=[],rmAuto=0,rmMsg='',rmShow=0;
 function rmAv(p,sz){if(window.PFX)return PFX.el(p.a||'',p.n||'Игрок',p.f||['','',''],sz);const im=document.createElement('img');im.className='av';if((p.a||'').indexOf('https://')===0)im.src=p.a;im.alt='';im.style.width=im.style.height=sz+'px';return im}
 function rmErr(e){const m={not_friend:'Этот игрок не у вас в друзьях.',already:'Он уже в комнате.',in_room:'Игрок уже в другой комнате.',busy:'Друг сейчас в бою — приглашение не отправлено.',full:'Комната заполнена (3 игрока).',many:'Слишком много приглашений, попробуйте позже.',not_host:'Это может сделать только хозяин комнаты.',no_room:'Комната уже закрыта.',no_inv:'Приглашение уже недействительно.'};return m[e&&e.error]||'Не удалось.'}
 function rmApply(j){
   if(!j)return;
   const had=!!RMO;
-  RMO=j.room||null;RMVO=j.inv||[];
+  RMO=j.room||null;RMVO=j.inv||[];RMD=j.dec||[];
   const b=$('#rmb');if(b)b.textContent=RMO?'👥 Комната ('+RMO.players.length+'/'+(RMO.max||3)+')':'👥 Комната с друзьями';
   if(had&&!RMO&&rmShow)rmMsg='Комната закрыта.';
   rmInvRender();
@@ -2330,6 +2330,7 @@ function rmRender(){
       if(!fr.length)h+='<p>Друзей, которых можно пригласить, пока нет. Добавьте друзей в профиле на главной странице.</p>';
       else fr.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'"></span><span class="frn">'+esc(p.n)+'</span><button data-inv="'+esc(p.id)+'">Пригласить</button></div>'});
     }
+    if(isHost&&RMD.length)h+='<div style="margin-top:8px">'+RMD.map(p=>'<div class="no" style="margin:4px 0">'+esc(p.n)+' отклонил приглашение</div>').join('')+'</div>';
     if(rmMsg)h+='<p class="no" style="margin-top:8px">'+esc(rmMsg)+'</p>';
     h+='<div class="bt">'+(isHost?'<button id="rms">⚔ В бой</button>':'')+'<button class="x" id="rml">Выйти</button><button class="x" id="rmx">Закрыть</button></div>';
   }else{

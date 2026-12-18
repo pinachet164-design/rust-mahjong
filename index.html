@@ -115,7 +115,7 @@ a.btn{display:inline-block;background:#1b2838;color:#fff;text-decoration:none;bo
 .lb tr.ch td,.lb tr.cm td{border-bottom:0;padding-top:4px;padding-bottom:4px}.lb tr.ch td{padding-top:9px}
 .lb tr.ce td{padding-top:4px;padding-bottom:9px}.lb td.rk{vertical-align:top;padding-top:11px}
 @media (max-width:700px){h1{font-size:1.8rem}.top{justify-content:center}}
-#rinv{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:2000;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
+#rinv{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2000;display:none;flex-direction:column;gap:8px;width:min(360px,calc(100vw - 20px))}
 #rinv.on{display:flex}
 #rinv .ri{background:var(--panel);border:1px solid #4aa8ff;border-top:3px solid #4aa8ff;border-radius:10px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);color:var(--text);font-size:.9rem;display:flex;flex-direction:column;gap:8px;text-align:left}
 #rinv .ri .rb{display:flex;gap:8px}
@@ -307,9 +307,10 @@ function openProfile(msg){
 function frPing(){if(!tok)return;api('/api/friend/ping',{}).catch(function(){})}
 function frAv(j,sz){if(window.PFX)return PFX.el(j.a||'',j.n||'Игрок',j.f||['','',''],sz);var im=document.createElement('img');if((j.a||'').indexOf('https://')===0)im.src=j.a;im.alt='';im.style.cssText='width:'+sz+'px;height:'+sz+'px;border-radius:50%';return im}
 function frRender(j){
+  try{FRJ=JSON.stringify(j)}catch(e){}
   var h=$('pffr');h.innerHTML='';
-  var inc=j.inc||[],fr=j.friends||[],out=j.out||[];
-  if(!inc.length&&!fr.length&&!out.length){var e=document.createElement('p');e.className='cmt';e.style.textAlign='center';e.textContent='Друзей пока нет. Откройте карточку игрока в рейтинге и нажмите «Добавить в друзья».';h.appendChild(e);return}
+  var inc=j.inc||[],fr=j.friends||[],out=j.out||[],dec=j.dec||[];
+  if(!inc.length&&!fr.length&&!out.length&&!dec.length){var e=document.createElement('p');e.className='cmt';e.style.textAlign='center';e.textContent='Друзей пока нет. Откройте карточку игрока в рейтинге и нажмите «Добавить в друзья».';h.appendChild(e);return}
   var t=document.createElement('h4');t.textContent='Друзья'+(fr.length?' ('+fr.length+')':'');h.appendChild(t);
   if(!fr.length){var e2=document.createElement('p');e2.className='cmt';e2.style.textAlign='center';e2.textContent='Друзей пока нет.';h.appendChild(e2)}
   fr.forEach(function(p){
@@ -339,8 +340,18 @@ function frRender(j){
       h.appendChild(r);
     });
   }
+  if(dec.length){
+    var td=document.createElement('h4');td.style.marginTop='12px';td.textContent='Отклонённые заявки';h.appendChild(td);
+    dec.forEach(function(p){
+      var r=document.createElement('div');r.className='pfr';r.appendChild(frAv(p,24));
+      var n=document.createElement('span');n.className='pfn2';n.textContent=p.n+' отклонил заявку';r.appendChild(n);
+      var c=document.createElement('button');c.className='alt';c.textContent='Убрать';c.onclick=function(){api('/api/friend/del',{id:p.id}).then(function(res){frRender(res);frRefreshPlayer()}).catch(function(){pfMsg('Не удалось.')})};r.appendChild(c);
+      h.appendChild(r);
+    });
+  }
 }
-function frLoad(){if(!tok){$('pffr').innerHTML='';return}api('/api/friends').then(frRender).catch(function(){})}
+var FRJ='';
+function frLoad(){if(!tok){$('pffr').innerHTML='';return}api('/api/friends').then(function(j){var s=JSON.stringify(j);if(s===FRJ)return;FRJ=s;frRender(j)}).catch(function(){})}
 // Приглашения в комнату с друзьями (сама комната — в Танчиках)
 function rmPoll(){if(!tok)return;api('/api/room/state').then(function(j){rmInv(j.inv||[])}).catch(function(){})}
 function rmInv(L){
@@ -488,7 +499,7 @@ function openPlayer(p){
 }
 $('plcl').onclick=function(){$('plov').classList.remove('show');PLP=null};
 function plFriend(j,id){
-  var fb=$('plfr');fb.innerHTML='';fb.style.display='none';
+  var fb=$('plfr');fb.innerHTML='';fb.style.display='none';fb.setAttribute('data-fr',(me&&j&&j.fr)||'');
   if(!me||me.sid===id||!j.fr)return;
   fb.style.display='';
   function btn(el,label,cls,fn){var b=document.createElement('button');if(cls)b.className=cls;b.textContent=label;b.onclick=fn;fb.appendChild(b);return b}
@@ -502,6 +513,7 @@ function plFriend(j,id){
   }else if(j.fr==='out'){
     var s=document.createElement('span');s.className='cmt';s.style.cssText='display:block;text-align:center';s.textContent='Заявка в друзья отправлена. Ждём ответа.';fb.appendChild(s);
   }else{
+    if(j.fr==='declined'){var ds=document.createElement('span');ds.className='cmt';ds.style.cssText='display:block;text-align:center;margin-bottom:6px';ds.textContent='Игрок отклонил заявку.';fb.appendChild(ds)}
     btn('','Добавить в друзья','',function(){api('/api/friend/ask',{id:id}).then(function(r){j.fr=r&&r.st==='friend'?'friend':'out';plFriend(j,id);frLoad()}).catch(function(e){msg(e&&e.error==='not_found'?'Игрок не найден.':e&&e.error==='busy'?'Слишком много заявок. Попробуйте позже.':e&&(e.error==='many'||e.error==='full')?'Достигнут предел заявок или друзей.':'Не удалось отправить заявку.')})});
   }
 }
@@ -564,6 +576,17 @@ loadSession();renderAuth();
 $('pfcl').onclick=function(){$('pfov').classList.remove('show')};$('lgcl').onclick=function(){$('lgov').classList.remove('show')};
 if(tok)api('/api/me').then(rememberMethods).catch(function(){});
 setInterval(frPing,30000);
+setInterval(function(){
+  if(!tok||document.hidden)return;
+  if($('pfov').classList.contains('show'))frLoad();
+  if(PLP&&PLP.id&&$('plov').classList.contains('show')&&me&&me.sid!==PLP.id){
+    var id=PLP.id;
+    api('/api/player?id='+encodeURIComponent(id)).then(function(k){
+      if(!PLP||PLP.id!==id||!$('plov').classList.contains('show'))return;
+      if((k.fr||'')!==($('plfr').getAttribute('data-fr')||''))plFriend(k,id);
+    }).catch(function(){});
+  }
+},5000);
 setInterval(function(){if(tok)rmPoll()},4000);$('pfsp').onclick=function(){SUP.open(api,logout)};try{UPD.init();UPD.mount($('pfup'))}catch(e){}
 // Перед выходом отправляем несохранённое в облако: иначе монеты и прогресс, не успевшие на сервер, пропадут вместе с данными телефона.
 // Части строятся из 'tk', номера версий берём из 'tk-cloud', эпоха из 'tk-ep' — без эпохи не отправляем: сервер мог сбросить прогресс.

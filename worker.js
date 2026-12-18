@@ -2887,21 +2887,22 @@ async function apiPlayer(req, url, env, json) {
     }
   } catch (e) { /* без ролей */ }
   if (roles.length) out.roles = roles;
-  if (s && s.sid !== id) { // связь со мной для кнопки в карточке: none | out (заявка отправлена) | in (заявка мне) | friend
+  if (s && s.sid !== id) { // связь со мной для кнопки в карточке: none | out (заявка отправлена) | in (заявка мне) | friend | declined (получатель отклонил)
     const f = await env.DB.prepare('SELECT a, b, st FROM tk_friend WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1) LIMIT 1').bind(s.sid, id).first();
-    out.fr = !f ? 'none' : f.st === 1 ? 'friend' : f.a === s.sid ? 'out' : 'in';
+    out.fr = !f ? 'none' : f.st === 1 ? 'friend' : f.st === -1 ? (f.a === s.sid ? 'declined' : 'none') : f.a === s.sid ? 'out' : 'in';
   }
   if (admin) out.id = id;
   return json(out, 200, { 'Cache-Control': 'no-store' });
 }
 // ===== Друзья =====
-// tk_friend: одна строка на пару (a — кто отправил заявку, b — кому; st: 0 — заявка ждёт, 1 — друзья).
+// tk_friend: одна строка на пару (a — кто отправил заявку, b — кому; st: 0 — заявка ждёт, 1 — друзья, -1 — получатель отклонил).
 // Онлайн — пульс в tk_presence раз в 30 с; «в сети», если пульс был не больше 90 с назад. Все действия — только по сессии.
 const FR_ONLINE_MS = 90000, FR_MAX = 100, FR_ASK_PENDING = 30, FR_ASK_MINUTE = 10;
 async function frPing(env, sid) {
   const now = Date.now();
   await env.DB.prepare('INSERT INTO tk_presence (sid, t) VALUES (?1, ?2) ON CONFLICT(sid) DO UPDATE SET t = excluded.t').bind(sid, now).run();
   if (Math.random() < 0.01) { try { await env.DB.prepare('DELETE FROM tk_presence WHERE t < ?1').bind(now - 86400000).run(); } catch (e) { /* пусто */ } }
+  if (Math.random() < 0.01) { try { await env.DB.prepare('DELETE FROM tk_friend WHERE st = -1 AND t < ?1').bind(now - 2592000000).run(); } catch (e) { /* старые отклонённые заявки (30 дней) */ } }
 }
 async function frProfiles(env, ids, online) {
   const uniq = [...new Set(ids.map(String))], out = {};
@@ -2921,9 +2922,10 @@ async function frProfiles(env, ids, online) {
 }
 async function frList(env, me) {
   const rows = (await env.DB.prepare('SELECT a, b, st FROM tk_friend WHERE a = ?1 OR b = ?1').bind(me).all()).results || [];
-  const fr = [], inc = [], out = [];
+  const fr = [], inc = [], out = [], dec = [];
   for (const r of rows) {
     if (r.st === 1) fr.push(r.a === me ? r.b : r.a);
+    else if (r.st === -1) { if (r.a === me) dec.push(r.b); } // я отправил заявку, получатель её отклонил
     else if (r.b === me) inc.push(r.a);
     else out.push(r.b);
   }
@@ -2932,9 +2934,9 @@ async function frList(env, me) {
     const pr = (await env.DB.prepare('SELECT sid FROM tk_presence WHERE t > ?1').bind(Date.now() - FR_ONLINE_MS).all()).results || [];
     for (const r of pr) online.add(r.sid);
   }
-  const map = await frProfiles(env, [...fr, ...inc, ...out], online);
+  const map = await frProfiles(env, [...fr, ...inc, ...out, ...dec], online);
   const pick = (arr) => arr.map((id) => map[id]).filter(Boolean);
-  return { friends: pick(fr).sort((x, y) => (Number(y.on) - Number(x.on)) || x.n.localeCompare(y.n, 'ru')), inc: pick(inc), out: pick(out) };
+  return { friends: pick(fr).sort((x, y) => (Number(y.on) - Number(x.on)) || x.n.localeCompare(y.n, 'ru')), inc: pick(inc), out: pick(out), dec: pick(dec) };
 }
 async function apiFriends(req, env, json) {
   const s = await session(req, env);
@@ -2957,7 +2959,7 @@ async function apiFriendOp(req, env, json, op) {
   if (!/^[A-Za-z0-9_.:-]{3,64}$/.test(x)) return json({ error: 'bad_id' }, 400);
   if (x === me) return json({ error: 'self' }, 400);
   const now = Date.now();
-  const row = await env.DB.prepare('SELECT a, b, st FROM tk_friend WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1) LIMIT 1').bind(me, x).first();
+  let row = await env.DB.prepare('SELECT a, b, st FROM tk_friend WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1) LIMIT 1').bind(me, x).first();
   const cntBoth = async () => env.DB.prepare('SELECT (SELECT COUNT(*) FROM tk_friend WHERE st = 1 AND (a = ?1 OR b = ?1)) AS mine, (SELECT COUNT(*) FROM tk_friend WHERE st = 1 AND (a = ?2 OR b = ?2)) AS his').bind(me, x).first();
   if (op === 'del') {
     await env.DB.prepare('DELETE FROM tk_friend WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)').bind(me, x).run();
@@ -2965,6 +2967,17 @@ async function apiFriendOp(req, env, json, op) {
   }
   if (row && row.st === 1) return json({ error: 'already' }, 409);
   if (op === 'ask') {
+    if (row && row.st === -1) { // заявка уже была: повторная после отказа или новая после моего отказа
+      if (row.a === me) { // я отправлял, получил отказ — можно попросить снова
+        const c0 = await env.DB.prepare('SELECT (SELECT COUNT(*) FROM tk_friend WHERE st = 1 AND (a = ?1 OR b = ?1)) AS f, (SELECT COUNT(*) FROM tk_friend WHERE a = ?1 AND st = 0) AS p').bind(me).first();
+        if (c0 && c0.f >= FR_MAX) return json({ error: 'full' }, 400);
+        if (c0 && c0.p >= FR_ASK_PENDING) return json({ error: 'many' }, 400);
+        await env.DB.prepare('UPDATE tk_friend SET st = 0, t = ?3 WHERE a = ?1 AND b = ?2').bind(me, x, now).run();
+        return json(Object.assign({ ok: true, st: 'out' }, await frList(env, me)));
+      }
+      await env.DB.prepare('DELETE FROM tk_friend WHERE a = ?1 AND b = ?2 AND st = -1').bind(x, me).run();
+      row = null;
+    }
     if (row) { // встречная заявка — сразу друзья; своя уже отправлена — второй раз не пишем
       if (row.b === me) {
         const c = await cntBoth();
@@ -2991,7 +3004,7 @@ async function apiFriendOp(req, env, json, op) {
     return json(Object.assign({ ok: true }, await frList(env, me)));
   }
   if (op === 'decline') {
-    await env.DB.prepare('DELETE FROM tk_friend WHERE a = ?1 AND b = ?2 AND st = 0').bind(x, me).run();
+    await env.DB.prepare('UPDATE tk_friend SET st = -1, t = ?3 WHERE a = ?1 AND b = ?2 AND st = 0').bind(x, me, now).run(); // отправитель увидит отказ
     return json(Object.assign({ ok: true }, await frList(env, me)));
   }
   return json({ error: 'bad_op' }, 400);
@@ -3029,10 +3042,16 @@ async function rmState(env, me) {
     const map = await frProfiles(env, ids, online);
     room = { id: r.id, host: r.host, st: r.st, you: me, max: r.mg || RM_MAX, players: ids.filter((id) => map[id]).map((id) => Object.assign({}, map[id], { host: id === r.host })) };
   }
-  const invs = (await env.DB.prepare('SELECT i.id, i.from_sid FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.to_sid = ?1 AND r.st = 0 ORDER BY i.t DESC LIMIT 10').bind(me).all()).results || [];
+  const invs = (await env.DB.prepare('SELECT i.id, i.from_sid FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.to_sid = ?1 AND r.st = 0 AND i.st = 0 ORDER BY i.t DESC LIMIT 10').bind(me).all()).results || [];
   const imap = await frProfiles(env, invs.map((x) => x.from_sid), null);
   const inv = invs.map((x) => ({ id: x.id, from: imap[x.from_sid] || { id: x.from_sid, n: 'Игрок', a: '', f: ['', '', ''], on: false } }));
-  return { room, inv };
+  const res = { room, inv };
+  if (r && r.host === me) { // хозяину комнаты — кто отклонил приглашение
+    const dr = (await env.DB.prepare('SELECT to_sid FROM tk_rinv WHERE id = ?1 AND st = 1 ORDER BY t DESC LIMIT 5').bind(r.id).all()).results || [];
+    const dm = await frProfiles(env, dr.map((x) => x.to_sid), null);
+    res.dec = dr.map((x) => dm[x.to_sid] || { id: x.to_sid, n: 'Игрок', a: '', f: ['', '', ''], on: false });
+  }
+  return res;
 }
 async function apiRoom(req, env, json, op) {
   const s = await session(req, env);
@@ -3083,15 +3102,15 @@ async function apiRoom(req, env, json, op) {
     if (await rmInBattle(env, x)) return json({ error: 'busy' }, 409); // друг в бою — приглашение не отправляется
     const c = await env.DB.prepare('SELECT COUNT(*) AS c FROM tk_rinv WHERE id = ?1 AND t > ?2').bind(mine.id, now - RM_INV_MS).first();
     if (c && c.c >= RM_INV_MAX) return json({ error: 'many' }, 429);
-    await env.DB.prepare('INSERT INTO tk_rinv (id, to_sid, from_sid, st, t) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT(id, to_sid) DO UPDATE SET from_sid = excluded.from_sid, t = excluded.t').bind(mine.id, x, me, now).run();
+    await env.DB.prepare('INSERT INTO tk_rinv (id, to_sid, from_sid, st, t) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT(id, to_sid) DO UPDATE SET from_sid = excluded.from_sid, t = excluded.t, st = 0').bind(mine.id, x, me, now).run();
     return done({ invited: x });
   }
   if (op === 'decline') {
-    await env.DB.prepare('DELETE FROM tk_rinv WHERE id = ?1 AND to_sid = ?2').bind(rid, me).run();
+    await env.DB.prepare('UPDATE tk_rinv SET st = 1, t = ?3 WHERE id = ?1 AND to_sid = ?2 AND st = 0').bind(rid, me, now).run(); // хозяин увидит отказ
     return done();
   }
   if (op === 'accept') {
-    const inv = await env.DB.prepare('SELECT i.id FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.id = ?1 AND i.to_sid = ?2 AND r.st = 0 AND i.t > ?3').bind(rid, me, now - RM_INV_MS).first();
+    const inv = await env.DB.prepare('SELECT i.id FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.id = ?1 AND i.to_sid = ?2 AND r.st = 0 AND i.st = 0 AND i.t > ?3').bind(rid, me, now - RM_INV_MS).first();
     if (!inv) return json({ error: 'no_inv' }, 404);
     if (mine && mine.id !== rid) return json({ error: 'in_room' }, 409);
     if (await rmInBattle(env, me)) return json({ error: 'busy' }, 409);
