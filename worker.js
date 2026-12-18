@@ -3013,6 +3013,8 @@ async function apiFriendOp(req, env, json, op) {
 // tk_room — комната (host, st: 0 — сбор, 1 — бой начат, mg — предел игроков); tk_room_p — участники; tk_rinv — приглашения друзьям (живут 5 минут).
 // Комнату создаёт и начинает только её хозяин. Приглашать можно только друзей; того, кто в бою (tk_live), приглашение не уходит.
 const RM_MAX = 3, RM_LIVE_MS = 1800000, RM_BATTLE_MS = 3600000, RM_INV_MS = 300000, RM_INV_MAX = 20;
+// Общий босс комнаты: здоровье общее для участников, бой идёт RM_BOSS_SEC секунд; урон на игрока ограничен по времени боя (RM_BOSS_DPS в секунду). Награда — монеты за урон, как у мирового босса.
+const RM_BOSS_HP = 9000, RM_BOSS_SEC = 180, RM_BOSS_DPS = 120, RM_BOSS_HIT = 3000, RM_BOSS_SLACK = 600;
 async function rmInBattle(env, sid) {
   try {
     const row = await env.DB.prepare('SELECT t, hold FROM tk_live WHERE ss = ?1').bind(tkLiveSid(env, sid)).first();
@@ -3022,6 +3024,7 @@ async function rmInBattle(env, sid) {
 async function rmDrop(env, id) {
   await env.DB.prepare('DELETE FROM tk_room_p WHERE id = ?1').bind(id).run();
   await env.DB.prepare('DELETE FROM tk_rinv WHERE id = ?1').bind(id).run();
+  await env.DB.prepare('DELETE FROM tk_rb WHERE id = ?1').bind(id).run(); // tk_rb_dmg остаётся: награду можно забрать и после закрытия комнаты
   await env.DB.prepare('DELETE FROM tk_room WHERE id = ?1').bind(id).run();
 }
 async function rmClean(env) {
@@ -3029,6 +3032,7 @@ async function rmClean(env) {
   const old = (await env.DB.prepare('SELECT id FROM tk_room WHERE (st = 0 AND t < ?1) OR (st = 1 AND t < ?2) LIMIT 50').bind(now - RM_LIVE_MS, now - RM_BATTLE_MS).all()).results || [];
   for (const r of old) await rmDrop(env, r.id);
   await env.DB.prepare('DELETE FROM tk_rinv WHERE t < ?1').bind(now - RM_INV_MS).run();
+  await env.DB.prepare('DELETE FROM tk_rb_dmg WHERE t < ?1').bind(now - 172800000).run(); // старые записи боя с боссом комнаты — 2 дня
 }
 async function rmState(env, me) {
   await rmClean(env);
@@ -3040,7 +3044,20 @@ async function rmState(env, me) {
     const pr = (await env.DB.prepare('SELECT sid FROM tk_presence WHERE t > ?1').bind(Date.now() - FR_ONLINE_MS).all()).results || [];
     const online = new Set(pr.map((x) => x.sid));
     const map = await frProfiles(env, ids, online);
-    room = { id: r.id, host: r.host, st: r.st, you: me, max: r.mg || RM_MAX, players: ids.filter((id) => map[id]).map((id) => Object.assign({}, map[id], { host: id === r.host })) };
+    let btl = null;
+    if (r.st === 1) {
+      const rb = await env.DB.prepare('SELECT bhp, bm, t, be, st FROM tk_rb WHERE id = ?1').bind(r.id).first();
+      if (rb) {
+        let bs = rb.st | 0;
+        if (bs === 0 && rb.bhp <= 0) bs = 1;
+        if (bs === 0 && Date.now() >= rb.be) { bs = 2; await env.DB.prepare('UPDATE tk_rb SET st = 2 WHERE id = ?1 AND st = 0').bind(r.id).run(); }
+        const dm = {}, cl = {};
+        for (const d of ((await env.DB.prepare('SELECT sid, dmg, cl FROM tk_rb_dmg WHERE id = ?1').bind(r.id).all()).results || [])) { dm[d.sid] = d.dmg || 0; cl[d.sid] = d.cl | 0; }
+        btl = { hp: Math.max(0, rb.bhp), max: rb.bm, t: rb.t, end: rb.be, st: bs, dmg: dm[me] || 0, cl: !!cl[me], dmap: dm };
+      }
+    }
+    room = { id: r.id, host: r.host, st: r.st, you: me, max: r.mg || RM_MAX, players: ids.filter((id) => map[id]).map((id) => Object.assign({}, map[id], { host: id === r.host, dmg: btl ? (btl.dmap[id] || 0) : 0 })) };
+    if (btl) { delete btl.dmap; room.battle = btl; }
   }
   const invs = (await env.DB.prepare('SELECT i.id, i.from_sid FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.to_sid = ?1 AND r.st = 0 AND i.st = 0 ORDER BY i.t DESC LIMIT 10').bind(me).all()).results || [];
   const imap = await frProfiles(env, invs.map((x) => x.from_sid), null);
@@ -3123,8 +3140,48 @@ async function apiRoom(req, env, json, op) {
   if (op === 'start') {
     if (!mine) return json({ error: 'no_room' }, 409);
     if (mine.host !== me) return json({ error: 'not_host' }, 403);
-    if (mine.st === 0) await env.DB.prepare('UPDATE tk_room SET st = 1, tb = ?2, t = ?2 WHERE id = ?1').bind(mine.id, now).run();
+    if (mine.st === 0) {
+      await env.DB.prepare('UPDATE tk_room SET st = 1, tb = ?2, t = ?2 WHERE id = ?1').bind(mine.id, now).run();
+      await env.DB.prepare('INSERT OR REPLACE INTO tk_rb (id, bhp, bm, t, be, st) VALUES (?1, ?2, ?2, ?3, ?4, 0)').bind(mine.id, RM_BOSS_HP, now, now + RM_BOSS_SEC * 1000).run();
+    }
     return done();
+  }
+  if (op === 'hit') { // урон по общему боссу: только участник комнаты в бою, с потолком по времени и остатку здоровья
+    if (!mine || mine.st !== 1) return json({ error: 'no_battle' }, 409);
+    const rb = await env.DB.prepare('SELECT bhp, bm, t, be, st FROM tk_rb WHERE id = ?1').bind(mine.id).first();
+    if (!rb) return json({ error: 'no_battle' }, 409);
+    if (rb.st !== 0 || rb.bhp <= 0) return json({ error: 'over' }, 409);
+    if (now >= rb.be) {
+      await env.DB.prepare('UPDATE tk_rb SET st = 2 WHERE id = ?1 AND st = 0').bind(mine.id).run();
+      return json({ error: 'over' }, 409);
+    }
+    const d0 = Math.floor(Number(body.dmg));
+    if (!Number.isFinite(d0) || d0 < 0) return json({ error: 'bad_data' }, 400);
+    const was = await env.DB.prepare('SELECT dmg FROM tk_rb_dmg WHERE id = ?1 AND sid = ?2').bind(mine.id, me).first();
+    const cap = Math.floor(Math.max(0, Math.min(RM_BOSS_SEC * 1000, now - rb.t)) / 1000 * RM_BOSS_DPS) + RM_BOSS_SLACK;
+    const want = Math.min(d0, RM_BOSS_HIT, Math.max(0, cap - ((was && was.dmg) || 0)));
+    let applied = 0, bhp = rb.bhp, bst = 0;
+    for (let i = 0; i < 4 && want > 0; i++) {
+      const cur = await env.DB.prepare('SELECT bhp FROM tk_rb WHERE id = ?1').bind(mine.id).first();
+      if (!cur || cur.bhp <= 0) { bhp = cur ? cur.bhp : 0; break; }
+      const a = Math.min(want, cur.bhp);
+      const u = await env.DB.prepare('UPDATE tk_rb SET bhp = bhp - ?1 WHERE id = ?2 AND bhp = ?3').bind(a, mine.id, cur.bhp).run();
+      if (u.meta && u.meta.changes) { applied = a; bhp = cur.bhp - a; break; }
+    }
+    if (applied > 0) await env.DB.prepare('INSERT INTO tk_rb_dmg (id, sid, dmg, cl, t) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT(id, sid) DO UPDATE SET dmg = dmg + excluded.dmg, t = excluded.t').bind(mine.id, me, applied, now).run();
+    if (bhp <= 0) { await env.DB.prepare('UPDATE tk_rb SET st = 1 WHERE id = ?1 AND st = 0').bind(mine.id).run(); bst = 1; }
+    return done({ hit: { applied, bhp: Math.max(0, bhp), bm: rb.bm, st: bst } });
+  }
+  if (op === 'claim') { // награда за бой: монеты за урон, один раз на игрока
+    if (!/^[A-Za-z0-9-]{8,64}$/.test(rid)) return json({ error: 'bad_id' }, 400);
+    const row = await env.DB.prepare('SELECT dmg, cl FROM tk_rb_dmg WHERE id = ?1 AND sid = ?2').bind(rid, me).first();
+    if (!row) return json({ error: 'no_battle' }, 404);
+    const coins = Math.floor((row.dmg || 0) / bossRate(env));
+    if (coins > 0 && !row.cl) {
+      const u = await env.DB.prepare('UPDATE tk_rb_dmg SET cl = 1 WHERE id = ?1 AND sid = ?2 AND cl = 0').bind(rid, me).run();
+      if (u.meta && u.meta.changes) await env.DB.prepare('INSERT OR IGNORE INTO tk_ledger (sid, op, d, t) VALUES (?1, ?2, ?3, ?4)').bind(season(env, 'TANK_PROGRESS_SEASON') + '|' + me, 'rbr:' + rid, coins, now).run();
+    }
+    return json({ ok: true, coins, dmg: row.dmg || 0, rate: bossRate(env), bal: await bossBalance(env, s) });
   }
   return json({ error: 'bad_op' }, 400);
 }
@@ -3918,6 +3975,8 @@ const DDL = [
   'CREATE TABLE IF NOT EXISTS tk_room_p (id TEXT NOT NULL, sid TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, sid))',
   'CREATE INDEX IF NOT EXISTS tk_room_p_sid ON tk_room_p (sid)',
   'CREATE TABLE IF NOT EXISTS tk_rinv (id TEXT NOT NULL, to_sid TEXT NOT NULL, from_sid TEXT NOT NULL, st INTEGER DEFAULT 0, t INTEGER NOT NULL, PRIMARY KEY (id, to_sid))',
+  'CREATE TABLE IF NOT EXISTS tk_rb (id TEXT PRIMARY KEY, bhp INTEGER NOT NULL, bm INTEGER NOT NULL, t INTEGER NOT NULL, be INTEGER NOT NULL, st INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS tk_rb_dmg (id TEXT NOT NULL, sid TEXT NOT NULL, dmg INTEGER DEFAULT 0, cl INTEGER DEFAULT 0, t INTEGER, PRIMARY KEY (id, sid))',
 ];
 const ALTER_COLS = [ // колонки, добавленные позже схемы: ошибка «такая колонка уже есть» — норма
   'ALTER TABLE tk_rate ADD COLUMN kx TEXT', // убито врагов по типам (JSON) — для достижений
@@ -4048,6 +4107,8 @@ export default {
         case '/api/room/decline': return await apiRoom(req, env, json, 'decline');
         case '/api/room/leave': return await apiRoom(req, env, json, 'leave');
         case '/api/room/start': return await apiRoom(req, env, json, 'start');
+        case '/api/room/hit': return await apiRoom(req, env, json, 'hit');
+        case '/api/room/claim': return await apiRoom(req, env, json, 'claim');
         case '/api/cos/equip': return await apiCosEquip(req, env, json);
         case '/pay/yoomoney': return await payYoomoney(req, env);
         case '/api/inv': return await apiInv(req, env, json);

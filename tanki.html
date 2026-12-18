@@ -159,6 +159,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #wbh.on .b.h{animation:wbglow .7s ease-out}
 @keyframes wbglow{0%{box-shadow:0 0 0 rgba(255,177,71,0)}35%{box-shadow:0 0 16px 3px rgba(255,177,71,.55),inset 0 0 12px rgba(255,177,71,.3)}100%{box-shadow:0 0 0 rgba(255,177,71,0)}}
 @media (prefers-reduced-motion:reduce){#wbh.on,#wbh.on .b.h,#wbh.on .b.h i{animation:none}}
+#wbrb{display:none;font-size:12px;text-align:center;margin-top:2px;opacity:.95}#wbrb.on{display:block}
 #ppt{white-space:pre-line}
 @media (max-height:480px){#wbh{top:calc(var(--sat,env(safe-area-inset-top,0px)) + 44px);width:min(50vw,380px)}#wbh .b{height:12px}#wbh .b span{line-height:12px;font-size:10px}#wbh .r1{font-size:12px}}
 #evw .ig{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
@@ -272,7 +273,7 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 <canvas id="c"></canvas>
 <div id="hud"><div><div class="l">Очки</div><div id="sc">0</div></div><div style="text-align:center"><div class="l">Волна</div><div id="wv">1</div><div id="bt"></div></div><div style="text-align:right"><div class="l">Броня</div><div id="bar"><div id="hp"></div><span id="hpt"></span></div><div id="am"></div></div></div>
 <div id="ban"></div>
-<div id="wbh"><div class="r1"><span id="wbn">👹 Грозовой титан</span><span id="wbt"></span></div><div class="b h"><i id="wbhp"></i><span id="wbhpt"></span></div><div class="b c" id="wbcb"><i id="wbch"></i><span id="wbct">⚡ РАЗРЯД</span></div></div>
+<div id="wbh"><div class="r1"><span id="wbn">👹 Грозовой титан</span><span id="wbt"></span></div><div class="b h"><i id="wbhp"></i><span id="wbhpt"></span></div><div class="b c" id="wbcb"><i id="wbch"></i><span id="wbct">⚡ РАЗРЯД</span></div><div id="wbrb"></div></div>
 <div id="up" class="h"></div>
 <button id="mn" aria-label="Меню">☰</button><button id="ps" aria-label="Пауза">⏸</button>
 <div id="pz"><button id="rs">▶ Продолжить</button></div>
@@ -1220,7 +1221,7 @@ const wbMsgIn=m=>{try{banner(m)}catch(e){}};
 function wbSetup(){wbBtns();wbStats(wb&&wb.ev&&wb.ev.st);wbload();const cx=GW/2,cy=GH/2;wave=1;p.x=cx-S*8;p.y=cy;p.a=0;p.t=0;RK=Object.assign({},RK);
  ob=ob.filter(o=>{const m=Math.max(o.w,o.h)/2;return Math.hypot(o.x+o.w/2-cx,o.y+o.h/2-cy)>S*6+m&&Math.hypot(o.x+o.w/2-p.x,o.y+o.h/2-p.y)>S*3+m});
  const ab=refT('h',10).ab*WB_AR,b={type:'W',tier:10,hp:1e9,mh:0,hp0:1e9,bv:0,sp:WB_SP,c:'#7b4fc2',r:1.7*wbZS(),ez:wbZS(),pts:0,cdMax:WB_CDM,x:cx+S*2,y:cy,a:PI,t:PI,cd:2,ph:0,w:0,rc:0,fl:0,tr:0,heRes:WB_HE,ar:[ab,ab*ASIDE,ab*AREAR],pen:1e6,dmg:p.mhp*WB_DM,wt:400,vk:1,blife:1.7,aimT:0};
- en=[b];wbBoss=b;queue=[];$('#wv').textContent='👹';$('#wbh').classList.add('on');const wst=wb.ev.stl&&wb.ev.stl.t,wbn=$('#wbn');wbn.removeAttribute('style');evSty(wbn,wst);banner('👹 '+(wb.ev.title||'Мировой босс'),wst);$('#wbn').textContent='👹 '+(wb.ev.title||'Мировой босс');wbHud()}
+ en=[b];wbBoss=b;queue=[];$('#wv').textContent='👹';$('#wbh').classList.add('on');const wst=wb.ev.stl&&wb.ev.stl.t,wbn=$('#wbn');wbn.removeAttribute('style');evSty(wbn,wst);banner('👹 '+(wb.ev.title||'Мировой босс'),wst);$('#wbn').textContent='👹 '+(wb.ev.title||'Мировой босс');const rbw=$('#wbrb');if(rbw){rbw.classList.toggle('on',wb.mode==='room');rbw.textContent=''}wbHud()}
 function wbClamp(){if(!wbBoss)return;for(const e of[p,wbBoss]){const r=e.r*S;e.x=C(e.x,r,GW-r);e.y=C(e.y,r,GH-r)}}
 const wbCh=()=>wb?C((wb.t-wb.last)/wb.iv,0,1):0;
 function wbAI(e,dt,d,dx,dy){if(!wb||over)return;const ang=Math.atan2(dy,dx),want=6*S,mv=d<want*.65?-.5:d>want*1.5?.7:0;
@@ -1240,8 +1241,8 @@ function wbTick(dt){if(!wb||wb.done)return;const b=wbBoss;
    if(wbHit(w)){dtxt(p.x,p.y-p.r*S*2.2,'⚡ РАЗРЯД','#ffd34a',1);hitP(p.mhp*WB_HIT*(TKc.inm||1))}
    else if(!over)dtxt(p.x,p.y-p.r*S*1.6,'увернулся!','#6fe08a')}
   if(!over&&wb.t>=wb.dur){banner('⏱ Время вышло!');wbEnd('time')}}
- wbHud()}
-function wbHud(){if(!wb||!wbBoss)return;const dealt=Math.max(0,wbBoss.hp0-wbBoss.hp),left=Math.max(0,wb.hp0-dealt),ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t));
+ if(wb.mode==='room')rmHitTick(dt);wbHud()}
+function wbHud(){if(!wb||!wbBoss)return;if(wb.mode==='room'){const ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t)),dealt=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp)),left=Math.max(0,Math.round(wb.rb.hp));$('#wbt').textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' · урон '+dealt.toLocaleString('ru-RU');$('#wbhp').style.width=Math.max(0,left/Math.max(1,wb.rb.max)*100)+'%';$('#wbhpt').textContent=left.toLocaleString('ru-RU')+' / '+wb.rb.max.toLocaleString('ru-RU')+' HP';$('#wbch').style.width=ch*100+'%';$('#wbcb').classList.toggle('hot',hot);$('#wbct').textContent=wb.warn?'⚡ РАЗРЯД! УХОДИТЕ ИЗ ЗОНЫ':'⚡ разряд '+Math.round(ch*100)+'%';const rb=$('#wbrb');if(rb){const s=(wb.parts||[]).slice().sort((a,b)=>(b.dmg||0)-(a.dmg||0)).map(p=>(p.n||'Игрок')+' '+Math.round(p.dmg||0)).join(' · ');if(rb.textContent!==s)rb.textContent=s}return}const dealt=Math.max(0,wbBoss.hp0-wbBoss.hp),left=Math.max(0,wb.hp0-dealt),ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t));
  $('#wbt').textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' · урон '+Math.round(dealt).toLocaleString('ru-RU');
  $('#wbhp').style.width=Math.max(0,left/(wb.ev.hp||1)*100)+'%';$('#wbhpt').textContent=Math.round(left).toLocaleString('ru-RU')+' HP';
  $('#wbch').style.width=ch*100+'%';$('#wbcb').classList.toggle('hot',hot);$('#wbct').textContent=wb.warn?'⚡ РАЗРЯД! УХОДИТЕ ИЗ ЗОНЫ':'⚡ разряд '+Math.round(ch*100)+'%'}
@@ -1254,6 +1255,7 @@ function wbDraw(){const b=wbBoss;if(!wb||!b)return;const ch=wbCh(),w=wb.warn;
  const gr_=b.r*S*(1.3+ch*.9),gd=x.createRadialGradient(b.x,b.y,b.r*S*.4,b.x,b.y,gr_);gd.addColorStop(0,'rgba(170,130,255,'+(.15+ch*.45)+')');gd.addColorStop(1,'rgba(170,130,255,0)');x.save();x.fillStyle=gd;x.beginPath();x.arc(b.x,b.y,gr_,0,7);x.fill();
  if(ch>.6){x.strokeStyle='rgba(200,230,255,'+(.4+ch*.5)+')';x.lineWidth=2.5;x.lineCap='round';const n=3+(ch*4|0);for(let i=0;i<n;i++){let a=(i/n)*2*PI+(last/400),px=b.x+Math.cos(a)*b.r*S,py=b.y+Math.sin(a)*b.r*S;x.beginPath();x.moveTo(px,py);for(let k=0;k<4;k++){a+=R(-.35,.35);px+=Math.cos(a)*S*.55;py+=Math.sin(a)*S*.55;x.lineTo(px,py)}x.stroke()}}x.restore()}
 async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=why=='lost'?0:Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on'); // лок потерян (вкладка спала, танк забрали): урон не отправляем
+ if(wb.mode==='room'){rmBattleFinish(why);return}
  await new Promise(r=>setTimeout(r,why=='dead'?900:350));wbSubmit()}
 function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dmg:w.dmg}).then(j=>{coFrom(j);evLoad();wbResult(w,j)}).catch(e=>{
   if(e&&e.error)ppShow('Урон не засчитан',e.error=='already_done'?'Этот бой уже был засчитан.':'Сервер отклонил результат ('+e.error+').',[['В меню',wbMenu]]);
@@ -1262,9 +1264,9 @@ function wbResult(w,j){const ev=w.ev,me=j.me||{left:0,price:null},t=w.why=='time
  if(w.why=='lost')return ppShow('Бой прерван','Танк заняло другое устройство, пока вкладка спала: бой прерван, урон не засчитан, награда не начислена.\nПопытка списана. У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP',[['В меню',wbMenu]]);
  const lines=['Нанесено урона: '+w.dmg.toLocaleString('ru-RU')+(j.capped?' (засчитано '+j.applied.toLocaleString('ru-RU')+')':''),'Награда: +'+j.reward.toLocaleString('ru-RU')+' 🪙 (1 за '+(j.rate||300)+' урона)'+(j.dayLimited?'\nДостигнут дневной лимит урона':''),'У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP'+(j.dead?'\n☠ Босс побеждён!':''),'Попыток сегодня: '+me.left+' из '+ev.att];if(j.drops&&(j.drops.key||j.drops.gem))lines.splice(2,0,'Выпало: '+(j.drops.key?'🔑 ×'+j.drops.key+' ':'')+(j.drops.gem?'💎 ×'+j.drops.gem:''));
  const btns=[];if(me.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(me.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+me.price+' 🪙',()=>{wbMenu();coAsk('сброс попыток',me.price,()=>wbReset(ev))}]);if(me.left<=0&&me.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+me.gprice+' 💎',()=>{wbMenu();wbBuy(ev,me.gprice)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
-function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');endScr('🪖 Танчики');evLoad()}
-function wbDz(){const q=$('#dz p');if(!q)return;if(!wbDz.o)wbDz.o=q.textContent;q.textContent=wb?'Выйти из боя? Нанесённый урон будет засчитан, а попытка сгорит.':wbDz.o;$('#dsr').textContent=wb?'Выйти из боя':'Дезертировать'}
-addEventListener('pagehide',()=>{if(wb&&!wb.done&&wbBoss){const d=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp));if(d>0)api('/api/boss/finish',{run:wb.run,dmg:d},{ka:1}).catch(()=>{})}});
+function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;$('#wbh').classList.remove('on');const rbw=$('#wbrb');if(rbw){rbw.classList.remove('on');rbw.textContent=''}endScr('🪖 Танчики');evLoad()}
+function wbDz(){const q=$('#dz p');if(!q)return;if(!wbDz.o)wbDz.o=q.textContent;q.textContent=wb?(wb.mode==='room'?'Выйти из боя? Урон засчитается. Если вы хозяин комнаты, она закроется для всех.':'Выйти из боя? Нанесённый урон будет засчитан, а попытка сгорит.'):wbDz.o;$('#dsr').textContent=wb?'Выйти из боя':'Дезертировать'}
+addEventListener('pagehide',()=>{if(wb&&!wb.done&&wbBoss){const d=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp));if(d>0){if(wb.mode==='room'){const dl=d-wb.sent;if(dl>0)api('/api/room/hit',{dmg:dl},{ka:1}).catch(()=>{})}else api('/api/boss/finish',{run:wb.run,dmg:d},{ka:1}).catch(()=>{})}}});
 
 /* ===== Инвентарь: предметы хранятся на сервере ===== */
 const BTN={x:'salvo',s:'shield',d:'dbl',r:'repair',a:'aim'},REPAIR_K=.5,ITEMS=[ // REPAIR_K — доля максимального здоровья, которую возвращает ремкомплект
@@ -2281,8 +2283,47 @@ function rmApply(j){
   const b=$('#rmb');if(b)b.textContent=RMO?'👥 Комната ('+RMO.players.length+'/'+(RMO.max||3)+')':'👥 Комната с друзьями';
   if(had&&!RMO&&rmShow)rmMsg='Комната закрыта.';
   rmInvRender();
+  if(wb&&wb.mode==='room'){ // идёт общий бой: только обновляем состояние с сервера
+    const bt=RMO&&RMO.battle;
+    if(!bt){rmBattleFinish('closed');return}
+    wb.rb.hp=bt.hp;wb.rb.max=bt.max;wb.rb.st=bt.st;wb.rb.end=bt.end;wb.parts=RMO.players||[];
+    if(bt.st!==0||bt.hp<=0){rmBattleFinish(bt.st===2?'time':'won');return}
+    return;
+  }
   if(rmShow)rmRender();
+  if(RMO&&RMO.st===1&&tok){rmBattleStart();return}
   if(RMO&&!rmAuto&&!started&&!$('#ov').classList.contains('h')&&!$('#evw').classList.contains('on')){rmAuto=1;rmOpenWin()}
+}
+/* ===== Общий бой с боссом в комнате: здоровье босса и урон участников на сервере ===== */
+function rmBattleStart(){
+  if(!tok||wb||!RMO||RMO.st!==1)return;
+  const bt=RMO.battle;if(!bt)return;
+  const left=Math.max(0,Math.round((bt.end-Date.now())/1000));
+  wb={mode:'room',used:{},ev:{id:'room',title:'Босс комнаты',hp:bt.max,stl:null,skin:'',skinZ:1},run:null,t:0,dur:Math.max(1,Math.min(300,left+1)),last:0,iv:WB_CD,n:0,warn:null,fx:null,hp0:1e9,done:0,rg:0,kit:25,me:null,rb:{id:RMO.id,hp:bt.hp,max:bt.max,end:bt.end,st:bt.st},sent:0,sendT:0,sending:0,fin:0,parts:RMO.players||[]};
+  if(bt.st!==0||bt.hp<=0||left<=0){over=true;wb.done=1;rmBattleFinish(bt.st===2?'time':'won');return}
+  wbPend=null;rmCloseWin();rmAuto=1;startBattle();
+}
+function rmHitTick(dt){if(!wb||wb.mode!=='room'||wb.fin||wb.sending)return;const b=wbBoss;if(!b)return;const dealt=Math.max(0,Math.round(b.hp0-b.hp)),d=dealt-wb.sent;wb.sendT+=dt;if(d<1||wb.sendT<1.5)return;wb.sent+=d;wb.sendT=0;wb.sending=1;api('/api/room/hit',{dmg:d}).then(j=>{wb.sending=0;const bt=j&&j.room&&j.room.battle;if(bt){wb.rb.hp=bt.hp;wb.rb.st=bt.st;wb.parts=(j.room.players)||wb.parts;if(bt.st!==0||bt.hp<=0)rmBattleFinish(bt.st===2?'time':'won')}}).catch(e=>{wb.sending=0;wb.sent=Math.max(0,wb.sent-d);if(e&&(e.error==='over'||e.error==='no_battle'))rmBattleFinish(e.error==='no_battle'?'closed':'time')})}
+async function rmBattleFinish(why){
+  const w=wb;if(!w||w.mode!=='room'||w.fin)return;w.fin=1;
+  if(!w.done){w.done=1;over=true;setPause(0);$('#wbh').classList.remove('on');try{svs();cloudFlush()}catch(e){}}
+  const b=wbBoss,dealt=Math.max(0,Math.round(b?b.hp0-b.hp:0)),delta=dealt-w.sent;
+  if(delta>0){try{await api('/api/room/hit',{dmg:delta});w.sent+=delta}catch(e){}}
+  const rid=w.rb.id;let cl=null;try{await api('/api/room/state').then(j=>{RMO=j.room||null;RMVO=j.inv||[];RMD=j.dec||[]})}catch(e){}
+  try{cl=await api('/api/room/claim',{id:rid})}catch(e){}
+  if(cl&&cl.bal!==undefined)coFrom(cl);
+  const b2=RMO&&RMO.battle||null,hp=b2?Math.max(0,b2.hp):w.rb.hp;
+  const won=(why==='won')||(!!b2&&(b2.st===1||b2.hp<=0));
+  const ttl=why==='time'?'⏱ Время вышло':why==='dead'?'Танк уничтожен':why==='exit'?'Выход из боя':why==='closed'?'Комната закрыта':won?'👹 Босс побеждён!':'Бой окончен';
+  const mine=cl?cl.dmg:dealt,lines=['Ваш урон: '+Math.round(mine).toLocaleString('ru-RU')];
+  if(cl)lines.push(cl.coins>0?('Награда: +'+cl.coins.toLocaleString('ru-RU')+' 🪙'):'Награда: монет пока нет');
+  if(!won&&hp>0)lines.push('У босса осталось: '+Math.round(hp).toLocaleString('ru-RU')+' HP');
+  const pls=(RMO&&RMO.players)||[];
+  if(pls.length)lines.push('Участники:',pls.slice().sort((a,b)=>(b.dmg||0)-(a.dmg||0)).map(p=>'• '+p.n+' — '+Math.round(p.dmg||0).toLocaleString('ru-RU')).join('\n'));
+  ppShow(ttl,lines.join('\n'),[['В меню',rmAfterBattle]]);
+}
+function rmAfterBattle(){
+  api('/api/room/leave',{}).then(j=>{RMO=j.room||null;RMVO=j.inv||[];RMD=j.dec||[];const b=$('#rmb');if(b)b.textContent=RMO?'👥 Комната ('+RMO.players.length+'/'+(RMO.max||3)+')':'👥 Комната с друзьями';rmInvRender()}).catch(()=>{RMO=null;RMVO=[]}).then(wbMenu);
 }
 function rmPoll(){if(!tok||document.hidden)return;api('/api/room/state').then(rmApply).catch(()=>{})}
 function rmInvRender(){
@@ -2334,7 +2375,7 @@ function rmRender(){
     if(rmMsg)h+='<p class="no" style="margin-top:8px">'+esc(rmMsg)+'</p>';
     h+='<div class="bt">'+(isHost?'<button id="rms">⚔ В бой</button>':'')+'<button class="x" id="rml">Выйти</button><button class="x" id="rmx">Закрыть</button></div>';
   }else{
-    h='<h2>Бой начался ⚔</h2><p>Хозяин комнаты нажал «В бой». Игроки: '+RMO.players.map(p=>esc(p.n)).join(', ')+'.</p><p>Общий бой с боссом подключим на следующем этапе.</p>'+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
+    h='<h2>Бой с боссом ⚔</h2><p>Игроки: '+RMO.players.map(p=>esc(p.n)).join(', ')+'.</p>'+(RMO.battle?'<p>Босс: '+Math.round(RMO.battle.hp).toLocaleString('ru-RU')+' / '+RMO.battle.max.toLocaleString('ru-RU')+' HP</p>':'')+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
     h+='<div class="bt"><button class="x" id="rml">Выйти из комнаты</button><button class="x" id="rmx">Закрыть</button></div>';
   }
   w.innerHTML='<div class="bx"><div class="bs">'+h+'</div></div>';
