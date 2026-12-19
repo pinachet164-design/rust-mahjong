@@ -259,6 +259,10 @@ body:has(#ov:not(.h)) #hud,body:has(#up:not(.h)) #hud{visibility:hidden}
 #rmw .rp .pfx{margin:0;flex:0 0 auto}
 #rmw .rp .frn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rmw .rp .hb{font-size:11px;color:#f2c14e;border:1px solid rgba(242,193,78,.6);border-radius:999px;padding:1px 7px}
+#rmw .st{font-size:11px;border-radius:999px;padding:1px 7px;border:1px solid rgba(160,200,255,.35);color:#a9bddd;flex:0 0 auto}
+#rmw .st.ok{color:#8fd48a;border-color:rgba(143,212,138,.6)}
+#rmw .st.no{color:#ff9a8a;border-color:rgba(255,154,138,.6)}
+#rmw .rp button:disabled{opacity:.45}
 #rmw .rp .on{width:8px;height:8px;border-radius:50%;background:#3a4a66;flex:0 0 8px}
 #rmw .rp .on.y{background:#6fe08a;box-shadow:0 0 6px #6fe08a}
 #rmw .rp button{min-width:0;padding:5px 10px;font-size:13px;border-radius:10px;background:#22406e;color:#e6edf9;border:1px solid rgba(160,200,255,.3)}
@@ -2356,7 +2360,10 @@ mzFit();addEventListener('resize',mzFit);
 /* ===== Комната с друзьями (до 3 игроков): совместный бой с мировым боссом ===== */
 let RMO=null,RMVO=[],RMD=[],RMF=[],rmAuto=0,rmMsg='',rmShow=0,RMEV=null;
 function rmAv(p,sz){if(window.PFX)return PFX.el(p.a||'',p.n||'Игрок',p.f||['','',''],sz);const im=document.createElement('img');im.className='av';if((p.a||'').indexOf('https://')===0)im.src=p.a;im.alt='';im.style.width=im.style.height=sz+'px';return im}
-function rmErr(e){const m={not_friend:'Этот игрок не у вас в друзьях.',already:'Он уже в комнате.',in_room:'Игрок уже в другой комнате.',busy:'Друг сейчас в бою — приглашение не отправлено.',full:'Комната заполнена (3 игрока).',many:'Слишком много приглашений, попробуйте позже.',not_host:'Это может сделать только хозяин комнаты.',no_room:'Комната уже закрыта.',no_inv:'Приглашение уже недействительно.',not_active:'Босс сейчас не активен.',no_event:'Событие не найдено.'};return m[e&&e.error]||'Не удалось.'}
+function rmErr(e){const m={not_friend:'Этот игрок не у вас в друзьях.',already:'Он уже в комнате.',in_room:'Игрок уже в другой комнате.',busy:'Друг сейчас в бою — приглашение не отправлено.',full:'Комната заполнена (3 игрока).',many:'Слишком много приглашений, попробуйте позже.',not_host:'Это может сделать только хозяин комнаты.',no_room:'Комната уже закрыта.',no_inv:'Приглашение уже недействительно.',not_active:'Босс сейчас не активен.',no_event:'Событие не найдено.',no_try:'Нет попыток на этого босса, и получить новую нельзя.',day_cap:'Дневной лимит урона исчерпан.',not_ready:'Не все участники готовы.'};return m[e&&e.error]||'Не удалось.'}
+const RM_WHY={ok:'Готов',off:'Не в сети',busy:'В бою',day_cap:'Лимит урона',no_try:'Нет попыток'};
+function rmWhyTxt(w){return RM_WHY[w]||'Не готов'}
+function rmWaitNames(list){const m={};((RMO&&RMO.players)||[]).forEach(p=>m[p.id]=p.n||'Игрок');return (list||[]).map(x=>(m[x.id]||'Игрок')+' — '+rmWhyTxt(x.why||'no_try').toLowerCase()).join(', ')}
 function rmApply(j){
   if(!j)return;
   const had=!!RMO;
@@ -2389,7 +2396,7 @@ function rmBattleGo(ev){
 function rmAfterBattle(){
   api('/api/room/leave',{}).then(j=>{RMO=j.room||null;RMVO=j.inv||[];RMD=j.dec||[];rmInvRender()}).catch(()=>{RMO=null;RMVO=[]}).then(()=>{wbMenu();if(RMO&&rmShow)rmRender()});
 }
-function rmPoll(){if(!tok||document.hidden)return;api('/api/room/state').then(rmApply).catch(()=>{})}
+function rmPoll(){if(!tok||document.hidden)return;api('/api/room/state').then(j=>{rmApply(j);if(rmShow&&RMO&&RMO.host===(me&&me.sid)&&(RMO.st|0)===0)rmFriends()}).catch(()=>{})}
 function rmInvRender(){
   const w=$('#rinv');w.innerHTML='';
   if((started&&!over)||!tok){w.classList.remove('on');return} // в бою уведомления не мешают
@@ -2404,8 +2411,13 @@ function rmInvRender(){
     d.appendChild(rb);w.appendChild(d);
   });
 }
-function rmFriends(){if(!tok)return;api('/api/friends').then(j=>{RMF=j.friends||[];if(rmShow)rmRender()}).catch(()=>{})}
-function rmOpenEv(e){RMEV={id:e.id,title:e.title||'Мировой босс'};rmOpenWin()}
+function rmFriends(){if(!tok)return;const own=RMO&&RMO.host===(me&&me.sid)&&(RMO.st|0)===0;api(own?'/api/room/friends':'/api/friends',own?{}:undefined).then(j=>{RMF=j.friends||[];if(rmShow)rmRender()}).catch(()=>{})}
+function rmOpenEv(e){RMEV={id:e.id,title:e.title||'Мировой босс',can:null,why:'',me:null};rmOpenWin();if(!RMO)rmCanLoad()}
+async function rmCanLoad(){if(!RMEV||RMO)return;const id=RMEV.id;try{const j=await api('/api/room/can',{eid:id});if(RMEV&&RMEV.id===id){RMEV.can=!!j.can;RMEV.why=j.why||'';RMEV.me=j.me||null}}catch(e){if(RMEV&&RMEV.id===id){RMEV.can=false;RMEV.why=(e&&e.error)||'no_try';RMEV.me=null}}if(rmShow&&!RMO)rmRender()}
+async function rmBuyAct(){if(!RMEV)return;try{const j=await api('/api/boss/buy',{id:RMEV.id});invSet(j);await evLoad();rmMsg='Попытка куплена.'}catch(e){rmMsg=({no_gems:'Не хватает кристаллов.',no_more:'Докупить больше нельзя: на сегодня лимит.',busy:'Повторите через секунду.',not_active:'Босс сейчас не активен.'})[e&&e.error]||'Не удалось купить попытку.';await invLoad()}await rmCanLoad();if(rmShow)rmRender()}
+async function rmResetAct(){if(!RMEV)return;try{const j=await api('/api/boss/reset',{id:RMEV.id});coFrom(j);await evLoad();rmMsg='Попытки восстановлены.'}catch(e){const c=e&&e.error;rmMsg=c=='no_gold'?'Не хватает монет: нужно '+e.need+' 🪙, у вас '+e.bal+' 🪙.':c=='no_resets'?'Сбросы на сегодня закончились.':c=='nothing_to_reset'?'Попытки ещё не тратились.':'Не удалось сбросить попытки.'}await rmCanLoad();if(rmShow)rmRender()}
+async function rmRoomBuy(){if(!RMO||!RMO.eid)return;try{const j=await api('/api/boss/buy',{id:RMO.eid});invSet(j);rmMsg='Попытка куплена.'}catch(e){rmMsg=({no_gems:'Не хватает кристаллов.',no_more:'Докупить больше нельзя: на сегодня лимит.',busy:'Повторите через секунду.',not_active:'Босс сейчас не активен.'})[e&&e.error]||'Не удалось купить попытку.';await invLoad()}rmPoll();if(rmShow)rmRender()}
+async function rmRoomReset(){if(!RMO||!RMO.eid)return;try{const j=await api('/api/boss/reset',{id:RMO.eid});coFrom(j);rmMsg='Попытки восстановлены.'}catch(e){const c=e&&e.error;rmMsg=c=='no_gold'?'Не хватает монет: нужно '+e.need+' 🪙, у вас '+e.bal+' 🪙.':c=='no_resets'?'Сбросы на сегодня закончились.':c=='nothing_to_reset'?'Попытки ещё не тратились.':'Не удалось сбросить попытки.'}rmPoll();if(rmShow)rmRender()}
 function rmOpenWin(){
   if(!tok){banner('Войдите в аккаунт, чтобы создать комнату');return}
   rmShow=1;$('#rmw').classList.add('on');rmRender();
@@ -2416,30 +2428,59 @@ function rmRender(){
   if(!rmShow)return;
   const w=$('#rmw');if(!w)return;
   const esc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const stHtml=p=>'<span class="st '+(p.rdy?'ok':'no')+'">'+esc(rmWhyTxt(p.why))+'</span>';
   let h='';
   if(!tok){h='<h2>Комната с друзьями</h2><p>Войдите в аккаунт, чтобы создать комнату и приглашать друзей.</p>';w.innerHTML='<div class="bx"><div class="bs">'+h+'<div class="bt"><button class="x" id="rmx">Закрыть</button></div></div></div>';$('#rmx').onclick=rmCloseWin;return}
   if(!RMO){
-    const ev=RMEV;
-    h='<h2>Комната с друзьями</h2>'+(ev?'<p>Босс: «'+esc(ev.title)+'»</p><p>Создайте комнату и пригласите друзей. В комнате до 3 игроков, бой начинает хозяин. Каждый участник начинает свою попытку боя с этим боссом, награды — как у мирового босса.</p>':'<p>Откройте событие мирового босса и нажмите «👥 С друзьями».</p>')+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
-    w.innerHTML='<div class="bx"><div class="bs">'+h+'<div class="bt">'+(ev?'<button id="rmc">Создать комнату</button>':'')+'<button class="x" id="rmx">Закрыть</button></div></div></div>';
-    const cb=$('#rmc');if(cb)cb.onclick=()=>{rmMsg='';api('/api/room/create',{eid:ev.id}).then(j=>{rmApply(j);rmFriends()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
+    const ev=RMEV,mev=ev&&ev.me,can=!!(ev&&ev.can===true),why=ev&&ev.why;
+    let note='';
+    if(ev&&ev.can===null)note='Проверяем попытки…';
+    else if(ev&&!can){
+      if(why==='day_cap')note='Дневной лимит урона на сегодня исчерпан — комната будет доступна завтра.';
+      else if(why==='not_active')note='Босс сейчас не активен.';
+      else if(mev&&(mev.canBuy||mev.canReset))note='Попыток на сегодня нет. Докупите попытку или сбросьте их за монеты — тогда комнату можно будет создать.';
+      else if(mev&&(mev.gprice!=null||(mev.price!=null&&mev.used>0)))note='Попыток на сегодня нет. Докупить или сбросить их сейчас не на что: не хватает кристаллов или монет. Ждите завтра.';
+      else note='Попыток на сегодня нет, и получить новую нельзя: докупка и сброс недоступны. Ждите завтра.';
+    }
+    h='<h2>Комната с друзьями</h2>'+(ev?'<p>Босс: «'+esc(ev.title)+'»</p><p>Создайте комнату и пригласите друзей. В комнате до 3 игроков, бой начинает хозяин. Каждый участник начинает свою попытку боя с этим боссом, награды — как у мирового босса.</p>':'<p>Откройте событие мирового босса и нажмите «👥 С друзьями».</p>');
+    if(note)h+='<p class="no">'+esc(note)+'</p>';
+    if(ev&&!can&&why==='no_try'&&mev){
+      if(mev.gprice!=null)h+='<div class="bt" style="margin-top:4px"><button id="rmb"'+(mev.canBuy?'':' disabled')+'>💎 Докупить попытку · '+mev.gprice+' 💎</button></div>';
+      if(mev.price!=null&&mev.used>0)h+='<div class="bt" style="margin-top:4px"><button id="rmrs"'+(mev.canReset?'':' disabled')+'>🔄 Сбросить попытки · '+mev.price+' 🪙</button></div>';
+    }
+    if(rmMsg)h+='<p class="no" style="margin-top:8px">'+esc(rmMsg)+'</p>';
+    w.innerHTML='<div class="bx"><div class="bs">'+h+'<div class="bt">'+(ev?'<button id="rmc"'+(can?'':' disabled')+'>Создать комнату</button>':'')+'<button class="x" id="rmx">Закрыть</button></div></div></div>';
+    const cb=$('#rmc');if(cb)cb.onclick=()=>{if(!can)return;rmMsg='';api('/api/room/create',{eid:ev.id}).then(j=>{rmApply(j);rmFriends()}).catch(e=>{rmMsg=rmErr(e);rmRender();rmCanLoad()})};
+    const bb=$('#rmb');if(bb&&!bb.disabled)bb.onclick=()=>{rmMsg='';gemAsk('попытку босса',RMEV.me.gprice,()=>rmBuyAct())};
+    const rb=$('#rmrs');if(rb&&!rb.disabled)rb.onclick=()=>{rmMsg='';coAsk('сброс попыток',RMEV.me.price,()=>rmResetAct())};
     $('#rmx').onclick=rmCloseWin;return;
   }
   const meId=me&&me.sid,isHost=RMO.host===meId,st=RMO.st|0;
   if(st===0){
     h='<h2>Комната · '+RMO.players.length+'/'+(RMO.max||3)+'</h2>'+(RMO.etitle?'<p>Босс: «'+esc(RMO.etitle)+'»</p>':'')+'<div>';
-    RMO.players.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'" title="'+(p.on?'В сети':'Не в сети')+'"></span><span class="frn">'+esc(p.n)+(p.id===meId?' (вы)':'')+'</span>'+(p.host?'<span class="hb">хозяин</span>':'')+'</div>'});
+    RMO.players.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'" title="'+(p.on?'В сети':'Не в сети')+'"></span><span class="frn">'+esc(p.n)+(p.id===meId?' (вы)':'')+'</span>'+stHtml(p)+(p.host?'<span class="hb">хозяин</span>':'')+'</div>'});
     h+='</div>';
+    const rme=RMO.me;
+    if(rme&&!rme.rdy){
+      const t={off:'Статус «в сети» ещё не подтверждён — подождите пару секунд.',busy:'Вы сейчас в бою.',day_cap:'Дневной лимит урона исчерпан — бой возможен завтра.',no_try:(rme.canBuy||rme.canReset)?'Попытки закончились. Докупите попытку или сбросьте их за монеты.':'Попытки закончились. Докупить или сбросить их сейчас не на что: не хватает кристаллов или монет. Ждите завтра.'}[rme.why]||'Вы не готовы.';
+      h+='<p class="no" style="margin-top:8px">'+esc(t)+'</p>';
+      if(rme.why==='no_try'){
+        if(rme.gprice!=null)h+='<div class="bt" style="margin-top:4px"><button id="rmgb"'+(rme.canBuy?'':' disabled')+'>💎 Докупить попытку · '+rme.gprice+' 💎</button></div>';
+        if(rme.price!=null&&rme.used>0)h+='<div class="bt" style="margin-top:4px"><button id="rmgr"'+(rme.canReset?'':' disabled')+'>🔄 Сбросить попытки · '+rme.price+' 🪙</button></div>';
+      }
+    }
     if(isHost){
       const ids={};RMO.players.forEach(p=>ids[p.id]=1);
       const fr=(RMF||[]).filter(x=>!ids[x.id]);
       h+='<h2 style="font-size:16px;margin-top:12px">Пригласить друга</h2>';
       if(!fr.length)h+='<p>Друзей, которых можно пригласить, пока нет. Добавьте друзей в профиле на главной странице.</p>';
-      else fr.forEach(p=>{h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'"></span><span class="frn">'+esc(p.n)+'</span><button data-inv="'+esc(p.id)+'">Пригласить</button></div>'});
+      else fr.forEach(p=>{const ok=p.can!==false,lb=ok?'Пригласить':(p.why==='day_cap'?'Лимит урона':'Нет попыток');h+='<div class="rp">'+rmAv(p,28).outerHTML+'<span class="on'+(p.on?' y':'')+'"></span><span class="frn">'+esc(p.n)+'</span><button data-inv="'+esc(p.id)+'"'+(ok?'':' disabled title="Друг не может получить попытку на этого босса"')+'>'+lb+'</button></div>'});
     }
     if(isHost&&RMD.length)h+='<div style="margin-top:8px">'+RMD.map(p=>'<div class="no" style="margin:4px 0">'+esc(p.n)+' отклонил приглашение</div>').join('')+'</div>';
     if(rmMsg)h+='<p class="no" style="margin-top:8px">'+esc(rmMsg)+'</p>';
-    h+='<div class="bt">'+(isHost?'<button id="rms">⚔ В бой</button>':'')+'<button class="x" id="rml">Выйти</button><button class="x" id="rmx">Закрыть</button></div>';
+    const notRdy=isHost?RMO.players.filter(p=>!p.rdy):[],waitTxt=notRdy.map(p=>esc(p.n)+' — '+esc(rmWhyTxt(p.why).toLowerCase())).join(', ');
+    if(isHost&&waitTxt)h+='<p class="no" style="margin-top:8px">Ждём: '+waitTxt+'</p>';
+    h+='<div class="bt">'+(isHost?'<button id="rms"'+(notRdy.length?' disabled':'')+'>⚔ В бой</button>':'')+'<button class="x" id="rml">Выйти</button><button class="x" id="rmx">Закрыть</button></div>';
   }else{
     h='<h2>Бой с боссом ⚔</h2><p>'+(RMO.etitle?'Босс: «'+esc(RMO.etitle)+'». ':'')+'Игроки: '+RMO.players.map(p=>esc(p.n)).join(', ')+'.</p>'+(RMO.battle?'<p>Здоровье босса: '+Math.round(RMO.battle.hp).toLocaleString('ru-RU')+' / '+Math.round(RMO.battle.max).toLocaleString('ru-RU')+' HP</p>':'')+(rmMsg?'<p class="no">'+esc(rmMsg)+'</p>':'');
     h+='<div class="bt"><button class="x" id="rml">Выйти из комнаты</button><button class="x" id="rmx">Закрыть</button></div>';
@@ -2447,8 +2488,10 @@ function rmRender(){
   w.innerHTML='<div class="bx"><div class="bs">'+h+'</div></div>';
   const xb=$('#rmx');if(xb)xb.onclick=rmCloseWin;
   const lb=$('#rml');if(lb)lb.onclick=()=>{rmMsg='';api('/api/room/leave',{}).then(j=>{rmApply(j);rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
-  const sb=$('#rms');if(sb)sb.onclick=()=>{sb.disabled=true;rmMsg='';api('/api/room/start',{}).then(j=>{rmApply(j);rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})};
-  w.querySelectorAll('[data-inv]').forEach(b=>{b.onclick=()=>{const id=b.getAttribute('data-inv');b.disabled=true;api('/api/room/invite',{id:id}).then(j=>{rmApply(j);rmMsg='Приглашение отправлено.';rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})}});
+  const sb=$('#rms');if(sb&&!sb.disabled)sb.onclick=()=>{if(sb.disabled)return;sb.disabled=true;rmMsg='';api('/api/room/start',{}).then(j=>{rmApply(j);rmRender()}).catch(e=>{rmMsg=e&&e.error==='not_ready'?'Ещё не готовы: '+rmWaitNames(e.wait):rmErr(e);rmPoll();rmRender()})};
+  const gb=$('#rmgb');if(gb&&!gb.disabled)gb.onclick=()=>{rmMsg='';gemAsk('попытку босса',RMO.me.gprice,()=>rmRoomBuy())};
+  const gr=$('#rmgr');if(gr&&!gr.disabled)gr.onclick=()=>{rmMsg='';coAsk('сброс попыток',RMO.me.price,()=>rmRoomReset())};
+  w.querySelectorAll('[data-inv]').forEach(b=>{if(b.disabled)return;b.onclick=()=>{const id=b.getAttribute('data-inv');b.disabled=true;api('/api/room/invite',{id:id}).then(j=>{rmApply(j);rmMsg='Приглашение отправлено.';rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})}});
 }
 const rmTick=()=>{if(tok)rmPoll()};rmTick();setInterval(rmTick,3000);
 const frPing=()=>{if(tok)api('/api/friend/ping',{}).catch(()=>{})};frPing();setInterval(frPing,30000);

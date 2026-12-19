@@ -3032,6 +3032,80 @@ async function rmClean(env) {
   for (const r of old) await rmDrop(env, r.id);
   await env.DB.prepare('DELETE FROM tk_rinv WHERE t < ?1').bind(now - RM_INV_MS).run();
 }
+// ---- Попытки для комнаты: готовность и возможность получить попытку (считает сервер) ----
+async function rmDays(env, e, sids) { // потраченные попытки, сбросы, дневной урон и докупки за сегодня
+  const out = {};
+  for (const id of sids) out[id] = { used: 0, resets: 0, dmg: 0, gx: 0 };
+  if (!e || !sids.length) return out;
+  try {
+    const rows = (await env.DB.prepare('SELECT sid, used, resets, dmg, gx FROM tk_boss_day WHERE eid = ?1 AND day = ?2 AND sid IN (' + sids.map((_, i) => '?' + (i + 3)).join(',') + ')').bind(e.id, bossDay(), ...sids).all()).results || [];
+    for (const r of rows) if (out[r.sid]) out[r.sid] = { used: r.used | 0, resets: r.resets | 0, dmg: Number(r.dmg) || 0, gx: r.gx | 0 };
+  } catch (x) { /* таблиц может не быть — считаем, что попытки не тратились */ }
+  return out;
+}
+async function rmBusySet(env, sids) { // кто из участников сейчас в бою (tk_live)
+  const out = {};
+  if (!sids.length) return out;
+  try {
+    const pre = season(env, 'TANK_PROGRESS_SEASON') + '|', now = Date.now();
+    const rows = (await env.DB.prepare('SELECT ss, t, hold FROM tk_live WHERE ss IN (' + sids.map((_, i) => '?' + (i + 1)).join(',') + ')').bind(...sids.map((id) => pre + String(id))).all()).results || [];
+    for (const r of rows) {
+      if (typeof r.ss !== 'string' || r.ss.indexOf(pre) !== 0) continue;
+      if (r.t + (r.hold ? TK_PARK_MS : TK_LIVE_MS) > now) out[r.ss.slice(pre.length)] = 1;
+    }
+  } catch (x) { /* нет таблиц — не в бою */ }
+  return out;
+}
+async function rmFunds(env, sids) { // кристаллы и монеты участников: хватит ли на докупку попытки или сброс
+  const out = {};
+  for (const id of sids) out[id] = { gem: 0, coin: 0 };
+  if (!sids.length) return out;
+  try {
+    for (const r of ((await env.DB.prepare("SELECT sid, COALESCE(SUM(d), 0) AS n FROM tk_inv_log WHERE item = 'gem' AND sid IN (" + sids.map((_, i) => '?' + (i + 1)).join(',') + ') GROUP BY sid').bind(...sids).all()).results || [])) if (out[r.sid]) out[r.sid].gem = Math.max(0, Number(r.n) || 0);
+    const pre = season(env, 'TANK_PROGRESS_SEASON') + '|';
+    for (const r of ((await env.DB.prepare('SELECT sid, COALESCE(SUM(d), 0) AS n FROM tk_ledger WHERE sid IN (' + sids.map((_, i) => '?' + (i + 1)).join(',') + ') GROUP BY sid').bind(...sids.map((id) => pre + String(id))).all()).results || [])) {
+      const id = typeof r.sid === 'string' && r.sid.indexOf(pre) === 0 ? r.sid.slice(pre.length) : '';
+      if (out[id]) out[id].coin = Math.max(0, Number(r.n) || 0);
+    }
+  } catch (x) { /* нет таблиц — считаем, что средств нет */ }
+  return out;
+}
+const rmZeroDay = { used: 0, resets: 0, dmg: 0, gx: 0 };
+function rmTry(env, e, d, fund) { // попытки и цены игрока на босса; can — попытку можно получить сейчас, докупкой или сбросом
+  d = d || rmZeroDay;
+  const gp = bossGemPrices(env), pr = bossPrices(env, e), rst = e.rst | 0;
+  const left = Math.max(0, (e.att | 0) + (d.gx | 0) - (d.used | 0));
+  const dayCap = bossDayCap(env, e), dayLeft = Math.max(0, dayCap - (d.dmg || 0));
+  const gprice = (d.gx | 0) < gp.length ? gp[d.gx | 0] : null;
+  const price = (d.resets | 0) < Math.min(rst, pr.length) ? pr[d.resets | 0] : null;
+  const canBuy = gprice != null && (fund ? fund.gem : 0) >= gprice;
+  const canReset = price != null && (d.used | 0) > 0 && (fund ? fund.coin : 0) >= price;
+  let why = '';
+  if (dayLeft <= 0) why = 'day_cap';
+  else if (left <= 0 && !canBuy && !canReset) why = 'no_try';
+  return { left, dayLeft, dayCap, dayDmg: d.dmg || 0, used: d.used | 0, resets: d.resets | 0, rst, gx: d.gx | 0, gmax: gp.length, gprice, price, canBuy, canReset, can: !why, why: why || 'ok' };
+}
+function rmReadyWhy(t, on, busy) { // почему участник не готов: не в сети, в бою, лимит урона, нет попытки
+  if (!on) return 'off';
+  if (busy) return 'busy';
+  if (t.dayLeft <= 0) return 'day_cap';
+  if (t.left <= 0) return 'no_try';
+  return 'ok';
+}
+async function rmReady(env, e, ids, days, online) { // готовность участников: есть попытка, есть лимит урона, не в бою, в сети
+  const dm = days || await rmDays(env, e, ids), busy = await rmBusySet(env, ids);
+  let on = online;
+  if (!on) {
+    const pr = (await env.DB.prepare('SELECT sid FROM tk_presence WHERE t > ?1').bind(Date.now() - FR_ONLINE_MS).all()).results || [];
+    on = new Set(pr.map((x) => x.sid));
+  }
+  const out = {};
+  for (const id of ids) {
+    const t = rmTry(env, e, dm[id], null), why = rmReadyWhy(t, on.has(id), !!busy[id]);
+    out[id] = { rdy: why === 'ok', why, left: t.left, dayLeft: t.dayLeft };
+  }
+  return out;
+}
 async function rmState(env, me) {
   await rmClean(env);
   const r = await env.DB.prepare('SELECT r.id, r.host, r.st, r.mg, r.tb, r.eid FROM tk_room_p p JOIN tk_room r ON r.id = p.id WHERE p.sid = ?1 LIMIT 1').bind(me).first();
@@ -3085,7 +3159,15 @@ async function rmState(env, me) {
       const t = tkSel[id], s0 = t && skRaw[id].sks && typeof skRaw[id].sks === 'object' ? skRaw[id].sks[t] : null, sel = s0 && typeof s0.sel === 'string' ? s0.sel : '';
       if (/^[a-z0-9_-]{1,16}$/.test(sel)) skSel[id] = sel;
     }
-    room = { id: r.id, host: r.host, st, you: me, max: r.mg || RM_MAX, eid: r.eid || '', etitle: e ? (e.title || 'Мировой босс') : '', players: ids.filter((id) => map[id]).map((id) => Object.assign({}, map[id], { host: id === r.host, dmg: dm[id] || 0, bs: bs[id] || 0, tank: tkSel[id] || '', skin: skSel[id] || 'g' })) };
+    // Готовность к бою: попытка, лимит урона, не в бою, в сети. Цены и средства — только для себя
+    const days = e && ids.length ? await rmDays(env, e, ids) : {};
+    const rdy = e && ids.length ? await rmReady(env, e, ids, days, online) : {};
+    let rmMe = null;
+    if (e) {
+      const fs = await rmFunds(env, [me]), t0 = rmTry(env, e, days[me], fs[me]), r0 = rdy[me] || {};
+      rmMe = Object.assign({ sid: me }, t0, { rdy: !!r0.rdy, why: r0.why || rmReadyWhy(t0, online.has(me), false) });
+    }
+    room = { id: r.id, host: r.host, st, you: me, max: r.mg || RM_MAX, eid: r.eid || '', etitle: e ? (e.title || 'Мировой босс') : '', me: rmMe, players: ids.filter((id) => map[id]).map((id) => Object.assign({}, map[id], { host: id === r.host, dmg: dm[id] || 0, bs: bs[id] || 0, tank: tkSel[id] || '', skin: skSel[id] || 'g', rdy: !!(rdy[id] && rdy[id].rdy), why: (rdy[id] && rdy[id].why) || '' })) };
     if (btl) room.battle = btl;
   }
   const invs = (await env.DB.prepare('SELECT i.id, i.from_sid, r.eid FROM tk_rinv i JOIN tk_room r ON r.id = i.id WHERE i.to_sid = ?1 AND r.st = 0 AND i.st = 0 ORDER BY i.t DESC LIMIT 10').bind(me).all()).results || [];
@@ -3114,12 +3196,28 @@ async function apiRoom(req, env, json, op) {
   try { body = await req.json(); } catch (e) { /* пусто */ }
   const rid = String(body.id || '');
   const mine = await env.DB.prepare('SELECT r.id, r.host, r.st, r.mg, r.eid, (SELECT COUNT(*) FROM tk_room_p WHERE id = r.id) AS n FROM tk_room_p p JOIN tk_room r ON r.id = p.id WHERE p.sid = ?1 LIMIT 1').bind(me).first();
+  if (op === 'can') { // можно ли мне получить попытку на этого босса (для экрана создания комнаты)
+    const e = await bossEvent(env, body.eid);
+    if (!e || !bossLive(e)) return json({ ok: true, can: false, why: 'not_active', me: null }, 200, { 'Cache-Control': 'no-store' });
+    const ds = await rmDays(env, e, [me]), fs = await rmFunds(env, [me]), t = rmTry(env, e, ds[me], fs[me]);
+    return json({ ok: true, can: t.can, why: t.why, me: t }, 200, { 'Cache-Control': 'no-store' });
+  }
+  if (op === 'friends') { // друзья хозяина комнаты: можно ли каждому получить попытку на босса комнаты
+    if (!mine || mine.host !== me || (mine.st | 0) !== 0) return json({ error: 'no_room' }, 409);
+    const e = mine.eid ? await bossEvent(env, mine.eid) : null, live = !!(e && bossLive(e));
+    const frs = (await frList(env, me)).friends || [], fids = frs.map((x) => x.id);
+    const days = live && fids.length ? await rmDays(env, e, fids) : {}, funds = live && fids.length ? await rmFunds(env, fids) : {};
+    const friends = frs.map((x) => (live ? Object.assign({}, x, (() => { const t = rmTry(env, e, days[x.id], funds[x.id]); return { can: t.can, why: t.why }; })()) : Object.assign({}, x, { can: false, why: 'not_active' })));
+    return json({ ok: true, friends }, 200, { 'Cache-Control': 'no-store' });
+  }
   if (op === 'create') {
     if (mine) return json({ error: 'in_room' }, 409);
     if (await rmInBattle(env, me)) return json({ error: 'busy' }, 409);
     const eid = String(body.eid || body.id || '').slice(0, 40);
     const e = eid ? await bossEvent(env, eid) : null;
     if (!e || !bossLive(e)) return json({ error: 'not_active' }, 400);
+    const ds = await rmDays(env, e, [me]), fs = await rmFunds(env, [me]), ti = rmTry(env, e, ds[me], fs[me]);
+    if (!ti.can) return json({ error: ti.why === 'day_cap' ? 'day_cap' : 'no_try', me: ti }, 400); // создать комнату можно, только если попытку можно получить
     await rmClean(env);
     const cnt = await env.DB.prepare('SELECT COUNT(*) AS c FROM tk_room WHERE host = ?1 AND t > ?2').bind(me, now - 3600000).first();
     if (cnt && cnt.c >= 10) return json({ error: 'many' }, 429);
@@ -3151,6 +3249,10 @@ async function apiRoom(req, env, json, op) {
     const other = await env.DB.prepare('SELECT 1 AS x FROM tk_room_p WHERE sid = ?1 LIMIT 1').bind(x).first();
     if (other) return json({ error: 'in_room' }, 409);
     if (await rmInBattle(env, x)) return json({ error: 'busy' }, 409); // друг в бою — приглашение не отправляется
+    const e0 = mine.eid ? await bossEvent(env, mine.eid) : null;
+    if (!e0 || !bossLive(e0)) return json({ error: 'not_active' }, 400);
+    const ds = await rmDays(env, e0, [x]), fs = await rmFunds(env, [x]), ti = rmTry(env, e0, ds[x], fs[x]);
+    if (!ti.can) return json({ error: ti.why === 'day_cap' ? 'day_cap' : 'no_try' }, 400); // пригласить можно, только если друг может получить попытку
     const c = await env.DB.prepare('SELECT COUNT(*) AS c FROM tk_rinv WHERE id = ?1 AND t > ?2').bind(mine.id, now - RM_INV_MS).first();
     if (c && c.c >= RM_INV_MAX) return json({ error: 'many' }, 429);
     await env.DB.prepare('INSERT INTO tk_rinv (id, to_sid, from_sid, st, t) VALUES (?1, ?2, ?3, 0, ?4) ON CONFLICT(id, to_sid) DO UPDATE SET from_sid = excluded.from_sid, t = excluded.t, st = 0').bind(mine.id, x, me, now).run();
@@ -3177,6 +3279,10 @@ async function apiRoom(req, env, json, op) {
     if (mine.st === 0) {
       const e = mine.eid ? await bossEvent(env, mine.eid) : null;
       if (!e || !bossLive(e)) return json({ error: 'not_active' }, 400);
+      const rows = (await env.DB.prepare('SELECT sid FROM tk_room_p WHERE id = ?1 ORDER BY t').bind(mine.id).all()).results || [];
+      const ids = rows.map((r) => r.sid), rd = await rmReady(env, e, ids);
+      const wait = ids.filter((id) => !rd[id] || !rd[id].rdy).map((id) => ({ id, why: (rd[id] && rd[id].why) || 'no_try' }));
+      if (wait.length) return json({ error: 'not_ready', wait }, 409); // бой начинается, только когда все готовы
       await env.DB.prepare('UPDATE tk_room SET st = 1, tb = ?2, t = ?2 WHERE id = ?1').bind(mine.id, now).run();
     }
     return done();
@@ -4098,6 +4204,8 @@ export default {
         case '/api/friend/del': return await apiFriendOp(req, env, json, 'del');
         case '/api/friend/ping': return await apiFriendOp(req, env, json, 'ping');
         case '/api/room/state': return await apiRoom(req, env, json, 'state');
+        case '/api/room/can': return await apiRoom(req, env, json, 'can');
+        case '/api/room/friends': return await apiRoom(req, env, json, 'friends');
         case '/api/room/create': return await apiRoom(req, env, json, 'create');
         case '/api/room/invite': return await apiRoom(req, env, json, 'invite');
         case '/api/room/accept': return await apiRoom(req, env, json, 'accept');
