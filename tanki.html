@@ -865,7 +865,7 @@ function update(dt){camUpd();
  shake*=Math.pow(.003,dt);hurt=Math.max(0,hurt-dt);
  if(wb)wbTick(dt);$('#sc').textContent=score+' · '+TKc.n+' · 🪙'+sv.co;document.querySelectorAll('#sb button').forEach(b=>{const k=b.dataset.s;b.style.opacity=(INV&&INV[BTN[k]]>0&&!(wb&&wb.used[k]))?1:.35});{const k=Math.max(0,p.hp/p.mhp),h=$('#hp');h.style.width=k*100+'%';h.style.background=k>.5?'#6fcf6a':k>.25?'#e8a73a':'#e85a4a';$('#hpt').textContent=Math.ceil(Math.max(0,p.hp))+'/'+Math.round(p.mhp);hudAm()}}
 
-function tank(e,col){const r=e.r*S,k=tkey(e),hi=e===p?pimg('hull'):k&&TI[k+'-hull'],ti=e===p?pimg('tur'):k&&TI[k+'-tur'],z=r*TSZ;x.save();x.translate(e.x,e.y);x.rotate(e.a);
+function tank(e,col){const r=e.r*S,k=tkey(e),isP=e===p,al=e.ally?e:null,pim=part=>isP?pimg(part):al?(TI['p-'+part+'-'+al.tid+'-'+al.sk]||tint(TI['p-'+part+'-'+al.tid],al.sk,(skX(al.tid,al.sk)||{}).c)||TI['p-'+al.sk+'-'+part]):(k&&TI[k+'-'+part]),hi=pim('hull'),ti=pim('tur'),z=r*TSZ;x.save();x.translate(e.x,e.y);x.rotate(e.a);
  if(hi)timg(hi,z,e.fl>0);else{x.fillStyle='#161814';x.fillRect(-r*.95,-r*.85,r*1.9,r*.42);x.fillRect(-r*.95,r*.43,r*1.9,r*.42);
  x.fillStyle=e.fl>0?'#fff':col;x.fillRect(-r*.8,-r*.55,r*1.6,r*1.1);x.fillStyle='rgba(0,0,0,.18)';x.fillRect(-r*.8,-r*.1,r*1.6,r*.2)}x.restore();
  x.save();x.translate(e.x,e.y);x.rotate(e.t);
@@ -1216,7 +1216,7 @@ function wbGo(ev){A();try{if(ac&&ac.state==='suspended')ac.resume()}catch(e){}
  wbPend=ev;tryGo()}
 async function wbBegin(){const ev=wbPend,room=wbRoom;wbRoom=0;try{await syncNow();const j=await api('/api/boss/start',{id:ev.id,tank:sv.tank,live:LIVE});
   liveMine=1;wb={used:{},ev,run:j.run,t:0,dur:Math.min(WB_DUR,j.maxSec||120),last:0,iv:WB_CD,n:0,warn:null,fx:null,hp0:j.hpNow,done:0,rg:0,kit:25,me:j.me};
-  if(room){wb.mode='room';wb.rb={hp:j.hpNow,max:ev.hp||j.hpNow,dead:false};wb.parts=(RMO&&RMO.players)||[];wb.ally={}}
+  if(room){wb.mode='room';wb.rb={hp:j.hpNow,max:ev.hp||j.hpNow,dead:false};wb.parts=(RMO&&RMO.players)||[];wb.ally={};wb.ashots=[]}
   startBattle()}
  catch(e){wbPend=null;wbFail(e,ev)}}
 function wbFail(e,ev){const c=e&&e.error;
@@ -1233,18 +1233,19 @@ const wbMsgIn=m=>{try{banner(m)}catch(e){}};
 function wbSetup(){wbBtns();wbStats(wb&&wb.ev&&wb.ev.st);wbload();const cx=GW/2,cy=GH/2;wave=1;p.x=cx-S*8;p.y=cy;p.a=0;p.t=0;RK=Object.assign({},RK);
  ob=ob.filter(o=>{const m=Math.max(o.w,o.h)/2;return Math.hypot(o.x+o.w/2-cx,o.y+o.h/2-cy)>S*6+m&&Math.hypot(o.x+o.w/2-p.x,o.y+o.h/2-p.y)>S*3+m});
  const ab=refT('h',10).ab*WB_AR,b={type:'W',tier:10,hp:1e9,mh:0,hp0:1e9,bv:0,sp:WB_SP,c:'#7b4fc2',r:1.7*wbZS(),ez:wbZS(),pts:0,cdMax:WB_CDM,x:cx+S*2,y:cy,a:PI,t:PI,cd:2,ph:0,w:0,rc:0,fl:0,tr:0,heRes:WB_HE,ar:[ab,ab*ASIDE,ab*AREAR],pen:1e6,dmg:p.mhp*WB_DM,wt:400,vk:1,blife:1.7,aimT:0};
- en=[b];wbBoss=b;queue=[];$('#wv').textContent='👹';$('#wbh').classList.add('on');const wst=wb.ev.stl&&wb.ev.stl.t,wbn=$('#wbn');wbn.removeAttribute('style');evSty(wbn,wst);banner('👹 '+(wb.ev.title||'Мировой босс'),wst);$('#wbn').textContent='👹 '+(wb.ev.title||'Мировой босс');const rbw=$('#wbrb');if(rbw){rbw.classList.toggle('on',wb.mode==='room');rbw.textContent='';rbw.dataset.sig=''}wbHud()}
+ en=[b];wbBoss=b;queue=[];$('#wv').textContent='👹';$('#wbh').classList.add('on');const wst=wb.ev.stl&&wb.ev.stl.t,wbn=$('#wbn');wbn.removeAttribute('style');evSty(wbn,wst);banner('👹 '+(wb.ev.title||'Мировой босс'),wst);$('#wbn').textContent='👹 '+(wb.ev.title||'Мировой босс');const rbw=$('#wbrb');if(rbw){rbw.classList.toggle('on',wb.mode==='room');rbw.textContent='';rbw.dataset.sig=''}wbHud();if(wb.mode==='room')wbAllySync()}
 function wbClamp(){if(!wbBoss)return;for(const e of[p,wbBoss]){const r=e.r*S;e.x=C(e.x,r,GW-r);e.y=C(e.y,r,GH-r)}}
 const wbCh=()=>wb?C((wb.t-wb.last)/wb.iv,0,1):0;
 function wbAI(e,dt,d,dx,dy){if(!wb||over)return;const ang=Math.atan2(dy,dx),want=6*S,mv=d<want*.65?-.5:d>want*1.5?.7:0;
  if(mv)moveT(e,Math.cos(ang)*mv,Math.sin(ang)*mv,dt);e.a=la(e.a,ang,dt*1.5);e.t=la(e.t,ang,dt*2.2);e.cd-=dt;
  if(e.cd<=0&&!wb.warn&&inV(e,S*.6)){const fury=wb.t>wb.dur/2,n=fury?2:1,t0=e.t;for(let i=-n;i<=n;i++){e.t=t0+i*.22;shoot(e,false,.03,i!=0)}e.t=t0;e.cd=fury?1.5:2.1}
  const pr=(e.r+p.r)*S;if(d<pr&&d>.01){const sh=pushShare(e,p),ov=pr-d;if(sh<1)pushP(dx/d*ov*(1-sh),dy/d*ov*(1-sh));if(e.ramT<=0&&p.spd>S*1.5)ram(e)}}
-function wbHit(w){const d=Math.hypot(p.x-w.x,p.y-w.y);return w.shape=='r'?d>=WB_RI*S&&d<=WB_RO*S:d<=w.R*S}
+function wbHitPt(w,x,y){const d=Math.hypot(x-w.x,y-w.y);return w.shape=='r'?d>=WB_RI*S&&d<=WB_RO*S:d<=w.R*S}
+function wbHit(w){return wbHitPt(w,p.x,p.y)}
 const wbNew=()=>{const sh=['p','c','r'][wb.n%3];return sh=='p'?{shape:'p',x:p.x,y:p.y,R:WB_RP,t0:wb.t}:{shape:sh,x:wbBoss.x,y:wbBoss.y,R:WB_R,t0:wb.t}}
 function wbTick(dt){if(!wb||wb.done)return;const b=wbBoss;
  if(wb.fx){wb.fx.t+=dt;if(wb.fx.t>.6)wb.fx=null}
- if(!over&&!wb.done){wb.t+=dt;
+ if(!over&&!wb.done){wb.t+=dt;wbAllyTick(dt);
   wb.rg+=dt;if(wb.rg>=1){wb.rg=0;const room=TKc.cap-rtot(RK);if(room>0)RK.ap+=Math.min(room,Math.max(1,Math.round(TKc.cap*.012)))}
   wb.kit-=dt;if(wb.kit<=0){wb.kit=28;const a=R(2*PI),r=R(5,8)*S;pk.push({x:C(b.x+Math.cos(a)*r,S,GW-S),y:C(b.y+Math.sin(a)*r,S,GH-S),t:'r',l:14})}
   const left=wb.iv-(wb.t-wb.last);
@@ -1262,7 +1263,7 @@ function wbBar(rb){
  rb.innerHTML=pls.map(p=>{const mine=!!(me&&p.id===me.sid),b=p.bs|0,ic=b===1?'<span class="rs go" title="сейчас в бою">⚔</span>':b===2?'<span class="rs dn" title="бой завершён">✓</span>':p.on?'<span class="rs on" title="в сети">●</span>':'<span class="rs off" title="не в сети">○</span>';
   return '<div class="rc'+(mine?' me':'')+(b===1?' bt':'')+'"><span class="ra">'+rmAv(p,22).outerHTML+'</span><span class="rn">'+es(p.n||'Игрок')+(mine?' (вы)':'')+'</span><span class="rd">'+Math.round(p.dmg||0).toLocaleString('ru-RU')+'</span>'+ic+'</div>'}).join('')
 }
-function wbHud(){if(!wb||!wbBoss)return;if(wb.mode==='room'){const ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t)),dealt=Math.max(0,Math.round(wbBoss.hp0-wbBoss.hp)),left=Math.max(0,Math.round(wb.rb.hp));$('#wbt').textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' · урон '+dealt.toLocaleString('ru-RU');$('#wbhp').style.width=Math.max(0,left/Math.max(1,wb.rb.max)*100)+'%';$('#wbhpt').textContent=left.toLocaleString('ru-RU')+' / '+wb.rb.max.toLocaleString('ru-RU')+' HP';$('#wbch').style.width=ch*100+'%';$('#wbcb').classList.toggle('hot',hot);$('#wbct').textContent=wb.warn?'⚡ РАЗРЯД! УХОДИТЕ ИЗ ЗОНЫ':'⚡ разряд '+Math.round(ch*100)+'%';const rb=$('#wbrb');if(rb)wbBar(rb);return}const dealt=Math.max(0,wbBoss.hp0-wbBoss.hp),left=Math.max(0,wb.hp0-dealt),ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t));
+function wbHud(){if(!wb||!wbBoss)return;if(wb.mode==='room'){const ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t)),left=Math.max(0,Math.round(wb.rb.hp)),dealt=Math.max(0,Math.round(wb.rb.max)-left);$('#wbt').textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' · урон '+dealt.toLocaleString('ru-RU');$('#wbhp').style.width=Math.max(0,left/Math.max(1,wb.rb.max)*100)+'%';$('#wbhpt').textContent=left.toLocaleString('ru-RU')+' / '+wb.rb.max.toLocaleString('ru-RU')+' HP';$('#wbch').style.width=ch*100+'%';$('#wbcb').classList.toggle('hot',hot);$('#wbct').textContent=wb.warn?'⚡ РАЗРЯД! УХОДИТЕ ИЗ ЗОНЫ':'⚡ разряд '+Math.round(ch*100)+'%';const rb=$('#wbrb');if(rb)wbBar(rb);return}const dealt=Math.max(0,wbBoss.hp0-wbBoss.hp),left=Math.max(0,wb.hp0-dealt),ch=wbCh(),hot=!!wb.warn||ch>.85,q=Math.max(0,Math.ceil(wb.dur-wb.t));
  $('#wbt').textContent='⏱ '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' · урон '+Math.round(dealt).toLocaleString('ru-RU');
  $('#wbhp').style.width=Math.max(0,left/(wb.ev.hp||1)*100)+'%';$('#wbhpt').textContent=Math.round(left).toLocaleString('ru-RU')+' HP';
  $('#wbch').style.width=ch*100+'%';$('#wbcb').classList.toggle('hot',hot);$('#wbct').textContent=wb.warn?'⚡ РАЗРЯД! УХОДИТЕ ИЗ ЗОНЫ':'⚡ разряд '+Math.round(ch*100)+'%'}
@@ -1274,24 +1275,75 @@ function wbDraw(){const b=wbBoss;if(!wb||!b)return;const ch=wbCh(),w=wb.warn;
   if(f.shape!='r')x.arc(f.x,f.y,f.R*S,0,7);else{x.arc(f.x,f.y,WB_RO*S,0,7);x.moveTo(f.x+WB_RI*S,f.y);x.arc(f.x,f.y,WB_RI*S,0,7,true)}x.fill('evenodd');x.restore()}
  const gr_=b.r*S*(1.3+ch*.9),gd=x.createRadialGradient(b.x,b.y,b.r*S*.4,b.x,b.y,gr_);gd.addColorStop(0,'rgba(170,130,255,'+(.15+ch*.45)+')');gd.addColorStop(1,'rgba(170,130,255,0)');x.save();x.fillStyle=gd;x.beginPath();x.arc(b.x,b.y,gr_,0,7);x.fill();
  if(ch>.6){x.strokeStyle='rgba(200,230,255,'+(.4+ch*.5)+')';x.lineWidth=2.5;x.lineCap='round';const n=3+(ch*4|0);for(let i=0;i<n;i++){let a=(i/n)*2*PI+(last/400),px=b.x+Math.cos(a)*b.r*S,py=b.y+Math.sin(a)*b.r*S;x.beginPath();x.moveTo(px,py);for(let k=0;k<4;k++){a+=R(-.35,.35);px+=Math.cos(a)*S*.55;py+=Math.sin(a)*S*.55;x.lineTo(px,py)}x.stroke()}}x.restore();if(wb.mode==='room')wbAllyDraw()}
-function wbAllyDraw(){ // танки друзей в бою комнаты: позиции с сервера, плавно догоняют цель
- if(!wb||!wb.ally)return;const now=Date.now();
- for(const k in wb.ally){const a=wb.ally[k];if(!a||now-a.ts>8000)continue;
-  a.x+=(a.nx*GW-a.x)*.22;a.y+=(a.ny*GH-a.y)*.22;a.a=la(a.a,a.ta,.28);a.t=la(a.t,a.tt,.28);
-  const col=a.c||'#4f9d62',e={x:a.x,y:a.y,a:a.a,t:a.t,r:p.r,c:col,fl:0,rc:0,type:'',ek:null};tank(e,col);
-  const r=p.r*S,pw=Math.max(r*2,S*1.4),ph=5,px=a.x-pw/2,py=a.y-r*1.5-ph,hk=C(a.hp,0,1);
-  x.fillStyle='rgba(0,0,0,.6)';x.fillRect(px-1,py-1,pw+2,ph+2);x.fillStyle=hk>.5?'#6fcf6a':hk>.25?'#e8a73a':'#e85a4a';x.fillRect(px,py,pw*hk,ph);
-  const nm=a.n||'Игрок';x.font='bold '+Math.max(10,Math.round(S*.42))+'px system-ui,sans-serif';x.textAlign='center';x.textBaseline='bottom';x.lineWidth=3;x.strokeStyle='rgba(0,0,0,.8)';x.lineJoin='round';x.strokeText(nm,a.x,py-2);x.fillStyle='#bfe3ff';x.fillText(nm,a.x,py-2)}
+/* Танки друзей в бою комнаты — боты-имитация по танку и скину из сохранения (без HP и без урона) */
+const RM_LD={};
+function allyLoad(tid,sk){
+ const t=TANKS.find(q=>q.id===tid);if(!t)return;const id=t.id,d=TDIR(t),ld=(k,f,...a2)=>{if(!RM_LD[k]){RM_LD[k]=1;tload(k,f,...a2)}};
+ ld('p-hull-'+id,d+'hull.png','player-hull-'+id+'.png');ld('p-tur-'+id,d+'tur.png','player-tur-'+id+'.png');
+ if(sk&&sk!='g'){const sx=skX(id,sk)||{},im=(sx.im||'').replace(/\/$/,''),IM=f=>im?[im+'/'+f]:[],PP=part=>part=='hull'?sx.hp:sx.tp;for(const part of['hull','tur']){ld('p-'+part+'-'+id+'-'+sk,...(PP(part)?[PP(part)]:[]),...IM(part+'.png'),d+part+'-'+sk+'.png','player-'+part+'-'+id+'-'+sk+'.png')}}
 }
-async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;wb.ally={};over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=why=='lost'?0:Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on'); // лок потерян (вкладка спала, танк забрали): урон не отправляем
+function rmHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function wbAllyNew(rp){
+ const sid=String(rp.id||''),h=rmHash(sid),t0=rp.tank&&TANKS.find(q=>q.id===rp.tank),t=t0||TANKS.find(q=>q.id==='l1')||TANKS[0],tid=t.id;
+ const sk=(t0&&rp.skin&&/^[a-z0-9_-]{1,16}$/.test(rp.skin))?rp.skin:'g';allyLoad(tid,sk);
+ const b=wbBoss,cx=b?b.x:GW/2,cy=b?b.y:GH/2,ang=(h%628)/100,dir=(h>>3)&1?-1:1,rad=(4.6+((h>>5)%4)*.55)*S;
+ return {sid,tid,sk,n:rp.n||'Игрок',r:t.r,c:(skX(tid,sk)||{}).c||'#4f9d62',sp:2.6+((h>>7)%8)*.12,ang,dir,rad,ph:((h>>11)%100)/100*PI*2,
+  x:C(cx+Math.cos(ang)*rad,t.r*S,GW-t.r*S),y:C(cy+Math.sin(ang)*rad,t.r*S,GH-t.r*S),a:ang+dir*PI/2,t:ang+PI,fl:0,rc:0,cd:.5+((h>>9)%12)*.16,shots:0,dead:0,dt:0};
+}
+function wbAllyKill(a){if(!a||a.dead)return;a.dead=1;a.dt=0}
+function wbAllySync(){ // боты по составу комнаты: живы, пока участник не завершил попытку (bs=2) и не вышел
+ if(!wb||wb.mode!=='room'||wb.done||!wb.ally)return;
+ const pls=(RMO&&RMO.players)||[],ids={};
+ for(const rp of pls){if(!rp||!rp.id||rp.id===(me&&me.sid))continue;ids[rp.id]=1;
+  if((rp.bs|0)===2){const a=wb.ally[rp.id];if(a)wbAllyKill(a);continue}
+  const a=wb.ally[rp.id];
+  if(!a){if(wbBoss&&TANKS.length)wb.ally[rp.id]=wbAllyNew(rp)}else if(!a.dead)a.n=rp.n||a.n;
+ }
+ for(const k in wb.ally){if(!ids[k])wbAllyKill(wb.ally[k])}
+}
+function wbAllyTick(dt){
+ if(!wb||wb.mode!=='room'||!wbBoss||!wb.ally)return;
+ const b=wbBoss;
+ if(wb.ashots){for(const q of wb.ashots){q.x+=q.vx*dt;q.y+=q.vy*dt;q.l-=dt}wb.ashots=wb.ashots.filter(q=>q.l>0&&Math.hypot(q.x-b.x,q.y-b.y)>b.r*S*.9)}
+ for(const k in wb.ally){const a=wb.ally[k];if(!a)continue;
+  if(a.dead){a.dt+=dt;if(a.dt>.55)delete wb.ally[k];continue}
+  a.ang+=a.dir*Math.min(1.25,a.sp*.34)/Math.max(1,a.rad/S)*dt;
+  let rr=a.rad,tx=C(b.x+Math.cos(a.ang)*rr,S,GW-S),ty=C(b.y+Math.sin(a.ang)*rr,S,GH-S);
+  if(wb.warn&&wbHitPt(wb.warn,tx,ty)){rr+=3.2*S;tx=C(b.x+Math.cos(a.ang)*rr,S,GW-S);ty=C(b.y+Math.sin(a.ang)*rr,S,GH-S)}
+  const dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy);
+  if(d>S*.2){const kk=Math.min(1,d/(S*.9));moveT(a,dx/d*kk,dy/d*kk,dt);a.a=la(a.a,Math.atan2(dy,dx),dt*3.4)}
+  const dpx=a.x-p.x,dpy=a.y-p.y,dp=Math.hypot(dpx,dpy),mr=(a.r+p.r)*S;
+  if(dp<mr&&dp>.01){a.x=C(a.x+dpx/dp*(mr-dp),a.r*S,GW-a.r*S);a.y=C(a.y+dpy/dp*(mr-dp),a.r*S,GH-a.r*S)}
+  const ta=Math.atan2(b.y-a.y,b.x-a.x);a.t=la(a.t,ta+Math.sin(wb.t*.7+a.ph)*.10,dt*3.8);
+  if(a.fl>0)a.fl-=dt;
+  a.cd-=dt;
+  if(a.cd<=0){a.cd=1.15+((rmHash(a.sid+':'+(++a.shots))%100)/100)*1.5;a.fl=.09;
+   const mx=a.x+Math.cos(a.t)*a.r*S*1.25,my=a.y+Math.sin(a.t)*a.r*S*1.25,sg=Math.atan2(b.y-my,b.x-mx)+R(-.03,.03),sv2=15*S;
+   if(!wb.ashots)wb.ashots=[];if(wb.ashots.length<40)wb.ashots.push({x:mx,y:my,vx:Math.cos(sg)*sv2,vy:Math.sin(sg)*sv2,l:.45});
+  }
+ }
+}
+function wbAllyDraw(){
+ if(!wb||!wb.ally)return;
+ for(const k in wb.ally){const a=wb.ally[k];if(!a)continue;
+  if(a.dead){const u=Math.max(0,1-a.dt/.55),rr=S*(.9+1.7*(1-u));x.save();x.globalAlpha=u*.85;x.fillStyle='rgb(255,170,70)';x.beginPath();x.arc(a.x,a.y,rr,0,7);x.fill();x.globalAlpha=u*.5;x.fillStyle='rgb(70,70,70)';x.beginPath();x.arc(a.x,a.y-S*.5*(1-u),rr*1.5,0,7);x.fill();x.restore();continue}
+  const col=a.c||'#4f9d62',e={x:a.x,y:a.y,a:a.a,t:a.t,r:a.r,c:col,fl:a.fl,rc:0,type:'',ek:null,ally:1,tid:a.tid,sk:a.sk};
+  tank(e,col);
+  const r=a.r*S,nm=a.n||'Игрок',ry=a.y-r*1.55;x.font='bold '+Math.max(10,Math.round(S*.42))+'px system-ui,sans-serif';x.textAlign='center';x.textBaseline='bottom';x.lineWidth=3;x.strokeStyle='rgba(0,0,0,.8)';x.lineJoin='round';x.strokeText(nm,a.x,ry);x.fillStyle='#bfe3ff';x.fillText(nm,a.x,ry);
+ }
+ for(const q of wb.ashots||[]){x.fillStyle='rgba(255,236,160,.95)';x.beginPath();x.arc(q.x,q.y,Math.max(1.5,S*.09),0,7);x.fill()}
+}
+async function wbEnd(why){if(!wb||wb.done)return;wb.done=1;wb.ally={};wb.ashots=[];over=true;setPause(0);try{svs();cloudFlush()}catch(e){}const b=wbBoss;wb.dmg=why=='lost'?0:Math.max(0,Math.round(b?b.hp0-b.hp:0));wb.why=why;$('#wbh').classList.remove('on'); // лок потерян (вкладка спала, танк забрали): урон не отправляем
  await new Promise(r=>setTimeout(r,why=='dead'?900:350));wbSubmit()}
-function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dmg:w.dmg}).then(j=>{coFrom(j);evLoad();wbResult(w,j)}).catch(e=>{
+function wbSubmit(){const w=wb;if(!w)return;api('/api/boss/finish',{run:w.run,dmg:w.dmg}).then(j=>{coFrom(j);evLoad();
+ const st=w.mode==='room'?api('/api/room/state').then(s=>{if(s&&s.room){RMO=s.room;RMVO=s.inv||[];RMD=s.dec||[];rmInvRender()}return s}).catch(()=>null):Promise.resolve(null);
+ st.then(s=>wbResult(w,j,s))}).catch(e=>{
   if(e&&e.error)ppShow('Урон не засчитан',e.error=='already_done'?'Этот бой уже был засчитан.':'Сервер отклонил результат ('+e.error+').',[['В меню',wbMenu]]);
   else ppShow('Нет связи','Урон '+w.dmg+' пока не отправлен. Повторить?',[['Повторить',wbSubmit],['В меню',wbMenu]])})}
-function wbResult(w,j){const ev=w.ev,mi=j.me||{left:0,price:null},t=w.why=='time'?'Время вышло':w.why=='dead'?'Танк уничтожен':'Выход из боя';
+function wbResult(w,j,s){const ev=w.ev,mi=j.me||{left:0,price:null},t=w.why=='time'?'Время вышло':w.why=='dead'?'Танк уничтожен':'Выход из боя';
  if(w.why=='lost')return ppShow('Бой прерван','Танк заняло другое устройство, пока вкладка спала: бой прерван, урон не засчитан, награда не начислена.\nПопытка списана. У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP',[['В меню',wbMenu]]);
  const lines=['Нанесено урона: '+w.dmg.toLocaleString('ru-RU')+(j.capped?' (засчитано '+j.applied.toLocaleString('ru-RU')+')':''),'Награда: +'+j.reward.toLocaleString('ru-RU')+' 🪙 (1 за '+(j.rate||300)+' урона)'+(j.dayLimited?'\nДостигнут дневной лимит урона':''),'У босса осталось: '+Math.round(j.hpNow).toLocaleString('ru-RU')+' HP'+(j.dead?'\n☠ Босс побеждён!':''),'Попыток сегодня: '+mi.left+' из '+ev.att];if(j.drops&&(j.drops.key||j.drops.gem))lines.splice(2,0,'Выпало: '+(j.drops.key?'🔑 ×'+j.drops.key+' ':'')+(j.drops.gem?'💎 ×'+j.drops.gem:''));
- if(w.mode==='room'){const add=Math.round(j.applied!=null?j.applied:w.dmg);const pls=(w.parts||[]).map(p=>Object.assign({},p,{dmg:(p.dmg||0)+(p.id===me.sid?add:0)})).sort((a,b)=>(b.dmg||0)-(a.dmg||0));if(pls.length>1)lines.push('Участники:',pls.map(p=>'• '+(p.n||'Игрок')+' — '+Math.round(p.dmg||0).toLocaleString('ru-RU')).join('\n'));ppShow(t,lines.join('\n'),[['В меню',rmAfterBattle]]);return}
+ if(w.mode==='room'){const fresh=!!(s&&s.room&&s.room.players),add=Math.round(j.applied!=null?j.applied:w.dmg),src=fresh?s.room.players:(w.parts||[]);const pls=src.map(p=>Object.assign({},p,{dmg:fresh?(p.dmg||0):(p.dmg||0)+(p.id===me.sid?add:0)})).sort((a,b)=>(b.dmg||0)-(a.dmg||0));if(pls.length>1)lines.push('Участники:',pls.map(p=>'• '+(p.n||'Игрок')+' — '+Math.round(p.dmg||0).toLocaleString('ru-RU')).join('\n'));ppShow(t,lines.join('\n'),[['В меню',rmAfterBattle]]);return}
  const btns=[];if(mi.left>0&&!j.dead)btns.push(['⚔ Ещё раз',()=>{wbMenu();wbGo(ev)}]);else if(mi.price!=null&&!j.dead)btns.push(['🔄 Сбросить · '+mi.price+' 🪙',()=>{wbMenu();coAsk('сброс попыток',mi.price,()=>wbReset(ev))}]);if(mi.left<=0&&mi.gprice!=null&&!j.dead)btns.push(['💎 Докупить попытку · '+mi.gprice+' 💎',()=>{wbMenu();wbBuy(ev,mi.gprice)}]);btns.push(['В меню',wbMenu]);ppShow(t,lines.join('\n'),btns)}
 function wbMenu(){wbBtns();invLoad();wb=null;wbBoss=null;wbPend=null;wbRoom=0;$('#wbh').classList.remove('on');const rbw=$('#wbrb');if(rbw){rbw.classList.remove('on');rbw.textContent='';rbw.dataset.sig=''}endScr('🪖 Танчики');evLoad()}
 function wbDz(){const q=$('#dz p');if(!q)return;if(!wbDz.o)wbDz.o=q.textContent;q.textContent=wb?'Выйти из боя? Нанесённый урон будет засчитан, а попытка сгорит.':wbDz.o;$('#dsr').textContent=wb?'Выйти из боя':'Дезертировать'}
@@ -2315,6 +2367,7 @@ function rmApply(j){
     const bt=RMO&&RMO.battle;
     if(bt&&wb.rb){wb.rb.hp=bt.hp;wb.rb.max=bt.max;wb.rb.dead=!!bt.dead}
     if(RMO&&RMO.players)wb.parts=RMO.players;
+    wbAllySync();
     return;
   }
   if(rmShow)rmRender();
@@ -2398,23 +2451,6 @@ function rmRender(){
   w.querySelectorAll('[data-inv]').forEach(b=>{b.onclick=()=>{const id=b.getAttribute('data-inv');b.disabled=true;api('/api/room/invite',{id:id}).then(j=>{rmApply(j);rmMsg='Приглашение отправлено.';rmRender()}).catch(e=>{rmMsg=rmErr(e);rmRender()})}});
 }
 const rmTick=()=>{if(tok)rmPoll()};rmTick();setInterval(rmTick,3000);
-let rmPosBusy=0;
-function rmPosApply(list){ // чужие танки в бою комнаты: только участники, которые сейчас в бою
-  if(!wb||wb.mode!=='room'||wb.done)return;
-  const now=Date.now(),m={};
-  for(const q of list||[]){if(!q||typeof q.sid!=='string')continue;
-    const rp=RMO&&RMO.players&&RMO.players.find(x=>x.id===q.sid);if(!rp||rp.bs!==1)continue;
-    const o=wb.ally&&wb.ally[q.sid],nx=C(+q.x||0,0,1),ny=C(+q.y||0,0,1),qa=+q.a||0,qt=+q.t||0;
-    m[q.sid]={nx,ny,ta:qa,tt:qt,hp:C(+q.hp||0,0,1),c:/^#[0-9a-fA-F]{3,8}$/.test(String(q.c||''))?q.c:'#4f9d62',ts:+q.ts||now,n:rp.n||'Игрок',a:o?o.a:qa,t:o?o.t:qt,x:o?o.x:nx*GW,y:o?o.y:ny*GH};
-  }
-  wb.ally=m;
-}
-function rmPosTick(){
-  if(!tok||rmPosBusy||document.hidden||!wb||wb.mode!=='room'||wb.done||!RMO||RMO.st!==1||!p)return;
-  rmPosBusy=1;
-  api('/api/room/pos',{x:+C(p.x/GW,0,1).toFixed(4),y:+C(p.y/GH,0,1).toFixed(4),a:+p.a.toFixed(3),t:+p.t.toFixed(3),hp:+C(p.hp/Math.max(1,p.mhp),0,1).toFixed(3),c:String(p.c||'#4f9d62').slice(0,9)}).then(j=>rmPosApply(j&&j.pos)).catch(()=>{}).then(()=>{rmPosBusy=0});
-}
-setInterval(rmPosTick,330);
 const frPing=()=>{if(tok)api('/api/friend/ping',{}).catch(()=>{})};frPing();setInterval(frPing,30000);
 if(tok)api('/api/me').then(j=>{SUPR=j&&j.sup|0;renderAuth()}).catch(()=>{});tsLoad();adLoad();evLoad();invLoad();dqLoad();tinit();renderAuth();ovStat();try{const m=sessionStorage.getItem('tk-msg');if(m){sessionStorage.removeItem('tk-msg');$('#t2').textContent=m;$('#t2').style.color='#f2c14e'}}catch(e){}checkSeason().then(cloudLoad,cloudLoad);
 requestAnimationFrame(loop);
